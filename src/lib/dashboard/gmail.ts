@@ -1,13 +1,20 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
+import { loadRefreshToken, saveRefreshToken } from "@/lib/security/token-store";
 
 /**
  * Google OAuth (testing mode, single owner) + a read-only Gmail query for
- * job-related mail. The refresh token lives in .data/ (gitignored), never in
- * the browser.
+ * job-related mail. The refresh token lives in the macOS Keychain, never in
+ * the browser or on disk.
+ *
+ * Google's refresh tokens for apps whose consent screen is in "Testing" status
+ * can expire after a short period (7 days for external apps; confirmed against Google's OAuth docs 2026-10-26, exempt only when scopes are limited to name, email and profile); when that
+ * happens Google answers `invalid_grant` and the owner must sign in again, which
+ * surfaces here as ReauthRequired.
  */
 
-const TOKEN_FILE = path.join(process.cwd(), ".data", "google-token.json");
+/** Pre-Keychain location; migrated into the Keychain on first read, then deleted. */
+const LEGACY_TOKEN_FILE = path.join(process.cwd(), ".data", "google-token.json");
 export const GOOGLE_SCOPES = [
   "openid",
   "email",
@@ -42,7 +49,14 @@ type TokenResponse = {
   id_token?: string;
 };
 
-async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
+export class ReauthRequired extends Error {
+  constructor(message = "Google access expired. Reconnect Google to keep reading job mail.") {
+    super(message);
+    this.name = "ReauthRequired";
+  }
+}
+
+export async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -53,7 +67,11 @@ async function tokenRequest(body: Record<string, string>): Promise<TokenResponse
     }),
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`Google token error ${res.status}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    if ((err as { error?: string }).error === "invalid_grant") throw new ReauthRequired();
+    throw new Error(`Google token error ${res.status}`);
+  }
   return res.json();
 }
 
@@ -69,21 +87,26 @@ export async function completeSignIn(code: string): Promise<string> {
   );
   const email: string = (claims.email ?? "").toLowerCase();
   if (email && email === process.env.OWNER_EMAIL?.trim().toLowerCase() && t.refresh_token) {
-    await mkdir(path.dirname(TOKEN_FILE), { recursive: true });
-    await writeFile(TOKEN_FILE, JSON.stringify({ refresh_token: t.refresh_token }), {
-      mode: 0o600,
-    });
+    await saveRefreshToken(t.refresh_token);
   }
   return email;
 }
 
-async function accessToken(): Promise<string> {
-  let refresh: string;
+async function migrateLegacyToken(): Promise<string | null> {
   try {
-    refresh = JSON.parse(await readFile(TOKEN_FILE, "utf8")).refresh_token;
+    const token: string = JSON.parse(await readFile(LEGACY_TOKEN_FILE, "utf8")).refresh_token;
+    if (!token) return null;
+    await saveRefreshToken(token);
+    await unlink(LEGACY_TOKEN_FILE);
+    return token;
   } catch {
-    throw new Error("Gmail not connected. Sign in with Google again.");
+    return null;
   }
+}
+
+async function accessToken(): Promise<string> {
+  const refresh = (await loadRefreshToken()) ?? (await migrateLegacyToken());
+  if (!refresh) throw new ReauthRequired("Gmail not connected. Sign in with Google again.");
   return (await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh }))
     .access_token;
 }

@@ -5,23 +5,28 @@ import {
   getAlertJobs,
   getJobMail,
   googleConfigured,
+  ReauthRequired,
   type AlertJob,
   type MailItem,
   type MailStatus,
 } from "@/lib/dashboard/gmail";
 import { getLinkedInExport, type LinkedInExport } from "@/lib/dashboard/linkedin";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
+import { checkSessionSecret } from "@/lib/security/env-check";
 import { getPortfolioStats, vercelConfigured, type PortfolioStats } from "@/lib/dashboard/vercel";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
-type Loaded<T> = { data?: T; error?: string };
+type Loaded<T> = { data?: T; error?: string; reauth?: boolean };
 
 async function load<T>(fn: () => Promise<T>): Promise<Loaded<T>> {
   try {
     return { data: await fn() };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Something went wrong" };
+    return {
+      error: e instanceof Error ? e.message : "Something went wrong",
+      reauth: e instanceof ReauthRequired,
+    };
   }
 }
 
@@ -53,8 +58,16 @@ function Note({ children }: { children: React.ReactNode }) {
   return <p className="text-black/60">{children}</p>;
 }
 
+function Reconnect() {
+  return (
+    <a href="/api/auth/google" className="mt-2 inline-block rounded-full bg-black px-4 py-1.5 text-xs text-white">
+      Reconnect Google
+    </a>
+  );
+}
+
 function Gmail({ mail }: { mail: Loaded<MailItem[]> }) {
-  if (mail.error) return <Note>Gmail: {mail.error}</Note>;
+  if (mail.error) return <><Note>Gmail: {mail.error}</Note>{mail.reauth ? <Reconnect /> : null}</>;
   const items = mail.data ?? [];
   if (!items.length) return <Note>No job-related mail in the last 60 days.</Note>;
   const counts = items.reduce<Record<string, number>>((a, m) => ((a[m.status] = (a[m.status] ?? 0) + 1), a), {});
@@ -88,7 +101,7 @@ function Gmail({ mail }: { mail: Loaded<MailItem[]> }) {
 }
 
 function Alerts({ jobs }: { jobs: Loaded<AlertJob[]> }) {
-  if (jobs.error) return <Note>Job alerts: {jobs.error}</Note>;
+  if (jobs.error) return <><Note>Job alerts: {jobs.error}</Note>{jobs.reauth ? <Reconnect /> : null}</>;
   const items = jobs.data ?? [];
   if (!items.length) return <Note>No job-alert emails found in the last 30 days.</Note>;
   return (
@@ -195,8 +208,16 @@ export default async function DashboardPage({
     getLinkedInExport(),
   ]);
 
+  const secret = checkSessionSecret(process.env.SESSION_SECRET);
+
   return (
     <main className="mx-auto max-w-5xl px-6 py-16">
+      {secret.ok ? null : (
+        <p className="mb-6 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          {secret.reason} Replace it in .env.local with the output of{" "}
+          <code>openssl rand -base64 32</code>, then restart the dev server.
+        </p>
+      )}
       <div className="flex items-end justify-between">
         <SectionHeading eyebrow="Private · refreshed on every load" title="Dashboard" as="h1" />
         <form action="/api/auth/signout" method="post">
