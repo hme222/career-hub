@@ -2,7 +2,9 @@ import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { FIELD_KEYS, flattenProfile, ProfileSchema, type FieldKey, type Profile } from "./schema";
 
-export const DEFAULT_PROFILE_PATH = path.join(process.cwd(), ".data", "profile.json");
+/** CAREER_HUB_PROFILE_PATH overrides the location (used by tests). */
+export const DEFAULT_PROFILE_PATH =
+  process.env.CAREER_HUB_PROFILE_PATH ?? path.join(process.cwd(), ".data", "profile.json");
 
 export class ProfileError extends Error {
   constructor(

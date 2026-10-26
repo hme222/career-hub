@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
 import {
@@ -12,6 +13,8 @@ import {
 } from "@/lib/dashboard/gmail";
 import { getLinkedInExport, type LinkedInExport } from "@/lib/dashboard/linkedin";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
+import { openPipeline } from "@/lib/jobs/pipeline";
+import { PIPELINE_STAGES, type PipelineRecord } from "@/lib/jobs/types";
 import { checkSessionSecret } from "@/lib/security/env-check";
 import { getPortfolioStats, vercelConfigured, type PortfolioStats } from "@/lib/dashboard/vercel";
 
@@ -179,11 +182,50 @@ function LinkedIn({ data }: { data: LinkedInExport | null }) {
   );
 }
 
-export default async function DashboardPage({
+type PipelineData = { all: PipelineRecord[]; due: PipelineRecord[] };
+
+function Pipeline({ data }: { data: Loaded<PipelineData> }) {
+  if (data.error) return <Note>Pipeline: {data.error}</Note>;
+  const { all = [], due = [] } = data.data ?? {};
+  if (!all.length) return <Note>No jobs tracked yet. Ask the agent to add one, or add it through the career-hub tools.</Note>;
+  return (
+    <>
+      <p className="text-black/70">
+        {PIPELINE_STAGES.map((s) => [s, all.filter((j) => j.stage === s).length] as const)
+          .filter(([, n]) => n > 0)
+          .map(([s, n]) => `${n} ${s}`)
+          .join(" · ")}
+      </p>
+      <h3 className="mt-4 font-medium">Follow-ups due</h3>
+      {due.length ? (
+        <ul className="mt-1 divide-y divide-black/5">
+          {due.map((j) => (
+            <li key={j.id} className="py-2">
+              <span className="font-medium">{j.title}</span> · {j.company}
+              <span className="ml-2 text-black/50">{j.nextFollowUp}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Note>Nothing due.</Note>
+      )}
+    </>
+  );
+}
+
+export default function DashboardPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  return (
+    <Suspense fallback={<main className="mx-auto max-w-5xl px-6 py-16 text-sm text-black/60">Loading…</main>}>
+      <DashboardView searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+async function DashboardView({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   await connection();
   const { error } = await searchParams;
   const signedIn = await isOwnerSignedIn();
@@ -201,11 +243,20 @@ export default async function DashboardPage({
     );
   }
 
-  const [mail, alerts, stats, linkedin] = await Promise.all([
+  const today = new Date().toISOString().slice(0, 10);
+  const [mail, alerts, stats, linkedin, pipeline] = await Promise.all([
     load(() => getJobMail()),
     load(() => getAlertJobs()),
     vercelConfigured() ? load(() => getPortfolioStats()) : Promise.resolve(null),
     getLinkedInExport(),
+    load(async (): Promise<PipelineData> => {
+      const db = openPipeline();
+      try {
+        return { all: db.list(), due: db.dueFollowUps(today) };
+      } finally {
+        db.close();
+      }
+    }),
   ]);
 
   const secret = checkSessionSecret(process.env.SESSION_SECRET);
@@ -220,11 +271,15 @@ export default async function DashboardPage({
       )}
       <div className="flex items-end justify-between">
         <SectionHeading eyebrow="Private · refreshed on every load" title="Dashboard" as="h1" />
-        <form action="/api/auth/signout" method="post">
-          <button className="text-sm text-black/60 hover:underline">Sign out</button>
-        </form>
+        <div className="flex items-center gap-4 text-sm">
+          <a href="/profile" className="text-black/60 hover:underline">Profile</a>
+          <form action="/api/auth/signout" method="post">
+            <button className="text-black/60 hover:underline">Sign out</button>
+          </form>
+        </div>
       </div>
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <Card title="Pipeline and follow-ups"><Pipeline data={pipeline} /></Card>
         <Card title="Applications and replies (Gmail)"><Gmail mail={mail} /></Card>
         <Card title="Jobs from alert emails"><Alerts jobs={alerts} /></Card>
         <Card title="Portfolio visits (Vercel)"><Portfolio stats={stats} /></Card>
