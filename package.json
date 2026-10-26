@@ -8,7 +8,8 @@
     "start": "next start -H 127.0.0.1 -p 3100",
     "lint": "eslint",
     "test": "vitest run",
-    "seed-profile": "tsx scripts/seed-profile.ts"
+    "seed-profile": "tsx scripts/seed-profile.ts",
+    "export-facts": "tsx scripts/export-facts.ts"
   },
   "dependencies": {
     "geist": "^1.7.2",

@@ -5,6 +5,22 @@ from docx.shared import Pt, Inches, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
+import json
+
+# Name and contact line come from the career hub profile (standard-tier facts only).
+# Refresh with: npm run export-facts   (from the career-hub folder)
+FACTS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.data', 'profile-facts.json')
+try:
+    with open(FACTS_PATH) as f:
+        FACTS = json.load(f)
+except FileNotFoundError:
+    sys.exit('Missing .data/profile-facts.json. From the career-hub folder run: npm run export-facts')
+
+def bare(url):
+    return url.replace('https://', '').replace('http://', '')
+
+NAME = FACTS['fullName'].upper()
+CONTACT = ' | '.join([FACTS['city'], FACTS['phone'], FACTS['email'], bare(FACTS['portfolioUrl']), bare(FACTS['linkedinUrl'])])
 
 def base(size):
     d = Document()
@@ -53,9 +69,9 @@ DL = '/Users/hills_mac/Downloads/'
 d = base(9)
 d.sections[0].top_margin = d.sections[0].bottom_margin = Inches(0.4)
 d.sections[0].left_margin = d.sections[0].right_margin = Inches(0.65)
-para(d, 'HILLARY ESPOSITO', bold=True, size=18, align=WD_ALIGN_PARAGRAPH.CENTER)
+para(d, NAME, bold=True, size=18, align=WD_ALIGN_PARAGRAPH.CENTER)
 para(d, 'DIGITAL PRODUCT DESIGNER | HEALTHCARE UX RESEARCH & SERVICE DESIGN', bold=True, size=10, align=WD_ALIGN_PARAGRAPH.CENTER, after=1)
-para(d, 'New York City | 908-616-2712 | espositohillary@gmail.com | hillaryesposito.org | linkedin.com/in/hillaryesposito', size=8.5, align=WD_ALIGN_PARAGRAPH.CENTER)
+para(d, CONTACT, size=8.5, align=WD_ALIGN_PARAGRAPH.CENTER)
 heading(d, 'Professional Summary')
 para(d, 'Digital Product Designer with six years at Memorial Sloan Kettering and 13+ years of Army service. I apply human-centered design to how care work actually gets done: find where it stalls and test fixes with the staff doing it and the stakeholders who own them. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.')
 heading(d, 'Core Skills')
@@ -94,9 +110,9 @@ d = base(11)
 sec = d.sections[0]
 sec.left_margin = sec.right_margin = Inches(1.0)
 sec.top_margin = Inches(0.7); sec.bottom_margin = Inches(0.7)
-para(d, 'HILLARY ESPOSITO', bold=True, size=18, align=WD_ALIGN_PARAGRAPH.CENTER)
+para(d, NAME, bold=True, size=18, align=WD_ALIGN_PARAGRAPH.CENTER)
 para(d, 'DIGITAL PRODUCT DESIGNER | HEALTHCARE UX RESEARCH & SERVICE DESIGN', bold=True, size=9.5, align=WD_ALIGN_PARAGRAPH.CENTER, after=2)
-lh = para(d, 'New York City | 908-616-2712 | espositohillary@gmail.com | hillaryesposito.org | linkedin.com/in/hillaryesposito', size=8.5, align=WD_ALIGN_PARAGRAPH.CENTER, after=14)
+lh = para(d, CONTACT, size=8.5, align=WD_ALIGN_PARAGRAPH.CENTER, after=14)
 pPr = lh._p.get_or_add_pPr()
 b = OxmlElement('w:pBdr'); bt = OxmlElement('w:bottom')
 for k, v in (('val','single'),('sz','6'),('space','6'),('color','444444')): bt.set(qn('w:'+k), v)
