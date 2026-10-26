@@ -142,3 +142,24 @@ describe("real form fixtures", () => {
     }
   });
 });
+
+describe("start date and salary labels (review finding 1)", () => {
+  it("does not fill a work-history Start Date with the earliest start date", () => {
+    const labels = ["Employer", "Job Title", "Start Date"];
+    expect(reasonOf(labels, "Start Date")).toBe("unknown");
+    expect(matchFields(labels, profile).matched.map((m) => m.key)).not.toContain("startDate");
+  });
+  it("does not fill current, previous or historical salary with the salary expectation", () => {
+    for (const l of ["Current Salary", "Previous salary", "Salary History", "Current compensation"]) {
+      expect(keyOf([l], l), l).toBeUndefined();
+    }
+  });
+  it("still matches the expectation and availability labels", () => {
+    for (const l of ["Expected Salary", "Desired salary", "Salary expectations", "Salary requirements"]) {
+      expect(keyOf([l], l), l).toBe("salaryExpectation");
+    }
+    for (const l of ["Earliest start date", "Available start date", "When is the earliest you would want to start working with us?"]) {
+      expect(keyOf([l], l), l).toBe("startDate");
+    }
+  });
+});

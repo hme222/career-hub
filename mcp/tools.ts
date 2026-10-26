@@ -8,7 +8,7 @@ import { reviewProfile } from "@/lib/profile/review";
 import { FIELD_KEYS, FIELD_TIERS, flattenProfile, type Profile } from "@/lib/profile/schema";
 import { missingFields, readProfile, writeProfile } from "@/lib/profile/store";
 import { logToolCall } from "@/lib/security/audit";
-import { verifyApplyPage } from "@/lib/security/domain";
+import { isPlausibleEmployerDomain, verifyApplyPage } from "@/lib/security/domain";
 
 /**
  * The tool surface. There is deliberately no tool that submits a form, sends
@@ -45,6 +45,21 @@ const jobFields = {
   nextFollowUp: z.string().optional(),
   notes: z.string().optional(),
 };
+
+/**
+ * The employer domain is the trust anchor for page verification. Records that
+ * did not come from the owner typing them (emails, alerts, sites) carry a domain
+ * lifted from untrusted text, so the agent must have the owner confirm it before filling.
+ */
+function annotate(job: PipelineRecord) {
+  return { ...job, domainNeedsOwnerConfirmation: job.source !== "manual" };
+}
+
+function requirePlausibleDomain(domain: string | undefined): void {
+  if (domain === undefined) return;
+  const check = isPlausibleEmployerDomain(domain);
+  if (!check.ok) throw new Error(check.reason);
+}
 
 function standardView(p: Profile) {
   const flat = flattenProfile(p);
@@ -137,7 +152,14 @@ export function createServer(deps: Deps = {}): McpServer {
     () => run("review_profile", {}, async () => ({ result: ok({ findings: reviewProfile(await readProfile(deps.profilePath)) }) })),
   );
 
-  const pageArgs = { pageUrl: z.string(), employerDomain: z.string() };
+  const pageArgs = {
+  pageUrl: z.string(),
+  employerDomain: z.string(),
+  ownerConfirmed: z
+    .boolean()
+    .optional()
+    .describe("Set true only when the owner has said in this conversation that the company shown on the page is the right one. Applies to applicant-tracking hosts only."),
+};
 
   server.registerTool(
     "check_apply_page",
@@ -145,9 +167,9 @@ export function createServer(deps: Deps = {}): McpServer {
       description: "Verify that an application page the owner opened is on the employer's domain or a known applicant-tracking host. Call before filling anything.",
       inputSchema: pageArgs,
     },
-    ({ pageUrl, employerDomain }) =>
+    ({ pageUrl, employerDomain, ownerConfirmed }) =>
       run("check_apply_page", {}, async () => {
-        const check = verifyApplyPage(pageUrl, employerDomain);
+        const check = verifyApplyPage(pageUrl, employerDomain, { ownerConfirmed });
         return { result: ok(check), outcome: check.ok ? "ok" : "blocked" };
       }),
   );
@@ -159,8 +181,8 @@ export function createServer(deps: Deps = {}): McpServer {
         "Given the visible field labels of an application form, return the profile values to fill and the labels that must be left for the owner. Verifies the page first; on a failed check it returns a warning and no values.",
       inputSchema: { ...pageArgs, labels: z.array(z.string()).max(500) },
     },
-    ({ pageUrl, employerDomain, labels }) => {
-      const check = verifyApplyPage(pageUrl, employerDomain);
+    ({ pageUrl, employerDomain, ownerConfirmed, labels }) => {
+      const check = verifyApplyPage(pageUrl, employerDomain, { ownerConfirmed });
       return run("match_form_fields", { fields: labels, domain: check.host }, async () => {
         if (!check.ok) {
           return {
@@ -178,9 +200,11 @@ export function createServer(deps: Deps = {}): McpServer {
     "pipeline_add",
     { description: `Add a job to the private pipeline. ${UNTRUSTED_NOTE}`, inputSchema: jobFields },
     (args) =>
-      run("pipeline_add", {}, async () => ({
-        result: ok({ job: withPipeline((db) => db.add({ ...args, stage: (args.stage ?? "saved") as PipelineRecord["stage"] })) }),
-      })),
+      run("pipeline_add", {}, async () => {
+        requirePlausibleDomain(args.employerDomain);
+        const job = withPipeline((db) => db.add({ ...args, stage: (args.stage ?? "saved") as PipelineRecord["stage"] }));
+        return { result: ok({ job: annotate(job) }) };
+      }),
   );
 
   server.registerTool(
@@ -190,9 +214,10 @@ export function createServer(deps: Deps = {}): McpServer {
       inputSchema: { id: z.number().int(), ...Object.fromEntries(Object.entries(jobFields).map(([k, v]) => [k, v.optional()])) },
     },
     ({ id, ...patch }) =>
-      run("pipeline_update", {}, async () => ({
-        result: ok({ job: withPipeline((db) => db.update(id, patch as Partial<PipelineRecord>)) }),
-      })),
+      run("pipeline_update", {}, async () => {
+        requirePlausibleDomain(patch.employerDomain);
+        return { result: ok({ job: annotate(withPipeline((db) => db.update(id, patch as Partial<PipelineRecord>))) }) };
+      }),
   );
 
   server.registerTool(
@@ -200,7 +225,7 @@ export function createServer(deps: Deps = {}): McpServer {
     { description: `List pipeline records, optionally by stage. ${UNTRUSTED_NOTE}`, inputSchema: { stage: z.enum(PIPELINE_STAGES as [string, ...string[]]).optional() } },
     ({ stage }) =>
       run("pipeline_list", {}, async () => ({
-        result: ok({ jobs: withPipeline((db) => db.list(stage ? { stage: stage as PipelineRecord["stage"] } : undefined)), note: UNTRUSTED_NOTE }),
+        result: ok({ jobs: withPipeline((db) => db.list(stage ? { stage: stage as PipelineRecord["stage"] } : undefined)).map(annotate), note: UNTRUSTED_NOTE }),
       })),
   );
 
@@ -209,7 +234,7 @@ export function createServer(deps: Deps = {}): McpServer {
     { description: `List follow-ups due on or before a date (default today). ${UNTRUSTED_NOTE}`, inputSchema: { today: z.string().optional() } },
     (args) =>
       run("pipeline_due", {}, async () => ({
-        result: ok({ jobs: withPipeline((db) => db.dueFollowUps(args.today ?? today())), note: UNTRUSTED_NOTE }),
+        result: ok({ jobs: withPipeline((db) => db.dueFollowUps(args.today ?? today())).map(annotate), note: UNTRUSTED_NOTE }),
       })),
   );
 

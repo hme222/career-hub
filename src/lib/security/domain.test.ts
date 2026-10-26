@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KNOWN_ATS_HOSTS, verifyApplyPage } from "./domain";
+import { isPlausibleEmployerDomain, KNOWN_ATS_HOSTS, verifyApplyPage } from "./domain";
 
 const ok = (url: string, employer = "acme.com") => verifyApplyPage(url, employer);
 
@@ -57,5 +57,64 @@ describe("verifyApplyPage: rejected (Review Focus 2)", () => {
   it("rejects a malformed employer domain", () => {
     expect(verifyApplyPage("https://acme.com/x", "https://acme.com/path").ok).toBe(false);
     expect(verifyApplyPage("https://acme.com/x", "").ok).toBe(false);
+  });
+});
+
+describe("employer domain must be a real, owned domain (review finding 2)", () => {
+  for (const d of ["co.uk", "com.au", "github.io", "evil.github.io", "vercel.app", "evil.pages.dev", "greenhouse.io", "lever.co"]) {
+    it(`rejects ${d} as an employer domain`, () => {
+      expect(isPlausibleEmployerDomain(d).ok, d).toBe(false);
+      expect(verifyApplyPage("https://evil.co.uk/apply", d).ok).toBe(false);
+    });
+  }
+  it("still accepts ordinary and country-code employer domains", () => {
+    expect(isPlausibleEmployerDomain("acme.com").ok).toBe(true);
+    expect(isPlausibleEmployerDomain("acme.co.uk").ok).toBe(true);
+    expect(verifyApplyPage("https://careers.acme.co.uk/x", "acme.co.uk").ok).toBe(true);
+  });
+  it("does not let a page on a shared host pass for a shared-host employer", () => {
+    expect(verifyApplyPage("https://evil.github.io/apply", "github.io").ok).toBe(false);
+  });
+});
+
+describe("ATS pages must belong to the employer's tenant (review finding 4)", () => {
+  const acme = "acme.com";
+  const good = [
+    "https://boards.greenhouse.io/acme/jobs/1",
+    "https://job-boards.greenhouse.io/Acme/jobs/1",
+    "https://jobs.lever.co/acme/123",
+    "https://jobs.ashbyhq.com/acme/456",
+    "https://acme.wd5.myworkdayjobs.com/en-US/Careers",
+    "https://careers-acme.icims.com/jobs/1",
+    "https://apply.workable.com/acme/j/ABC",
+  ];
+  for (const url of good) {
+    it(`accepts ${url}`, () => expect(verifyApplyPage(url, acme).ok, url).toBe(true));
+  }
+  const bad = [
+    "https://boards.greenhouse.io/evilcorp/jobs/1",
+    "https://greenhouse.io/x",
+    "https://wellfound.com/jobs/1",
+    "https://jobs.lever.co/notacme/1",
+    "https://evilcorp.wd5.myworkdayjobs.com/en-US/Careers",
+  ];
+  for (const url of bad) {
+    it(`rejects another company's board ${url}`, () => {
+      const r = verifyApplyPage(url, acme);
+      expect(r.ok, url).toBe(false);
+      expect(r.reason).toMatch(/platform|tenant|company/i);
+    });
+  }
+  it("accepts a mismatched tenant only when the owner confirmed the company on the page", () => {
+    const url = "https://boards.greenhouse.io/acme-careers-group/jobs/1";
+    expect(verifyApplyPage(url, acme).ok).toBe(false);
+    const r = verifyApplyPage(url, acme, { ownerConfirmed: true });
+    expect(r.ok).toBe(true);
+    expect(r.reason).toMatch(/owner/i);
+  });
+  it("never lets owner confirmation rescue a spoofed or non-ATS host", () => {
+    for (const url of ["https://greenhouse.io.evil.com/x", "https://boards.greenhouse.io@evil.com/x", "https://evil.com/apply", "http://boards.greenhouse.io/acme"]) {
+      expect(verifyApplyPage(url, acme, { ownerConfirmed: true }).ok, url).toBe(false);
+    }
   });
 });

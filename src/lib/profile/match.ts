@@ -46,7 +46,7 @@ const EXACT: Record<string, FieldKey> = {
   "work authorization": "workAuthorization",
   "salary expectation": "salaryExpectation", "expected salary": "salaryExpectation",
   "desired salary": "salaryExpectation", "salary requirements": "salaryExpectation",
-  "start date": "startDate", "earliest start date": "startDate", "available start date": "startDate",
+  "earliest start date": "startDate", "available start date": "startDate",
 };
 
 /** Labels that compete for the same slot; two from one group on one form make both ambiguous. */
@@ -63,7 +63,9 @@ const ASK_OWNER =
 function containsRule(norm: string): FieldKey | undefined {
   if (norm.includes("sponsorship")) return "needsSponsorship";
   if (norm.includes("authorized to work") || norm.includes("authorised to work")) return "workAuthorization";
-  if (norm.includes("salary") || norm.includes("desired pay") || norm.includes("compensation expectation")) return "salaryExpectation";
+  if (["salary expectation", "expected salary", "desired salary", "salary requirement", "desired pay", "compensation expectation"].some((t) => norm.includes(t))) {
+    return "salaryExpectation";
+  }
   if (norm.includes("earliest") && norm.includes("start")) return "startDate";
   return undefined;
 }

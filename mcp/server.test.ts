@@ -160,6 +160,31 @@ describe("pipeline tools", () => {
     expect((await call("fit_check", { jobId: 9999 })).isError).toBe(true);
   });
 
+  it("rejects an employer domain that is a public suffix, a platform or malformed (review finding 3)", async () => {
+    for (const employerDomain of ["co.uk", "github.io", "greenhouse.io", "https://acme.com/path", "", "evil.github.io"]) {
+      expect((await call("pipeline_add", { ...job, employerDomain })).isError, employerDomain).toBe(true);
+    }
+    const { id } = (await call("pipeline_add", job)).json().job;
+    expect((await call("pipeline_update", { id, employerDomain: "co.uk" })).isError).toBe(true);
+  });
+
+  it("flags non-manual records so the agent asks the owner to confirm the employer domain", async () => {
+    await call("pipeline_add", { ...job, title: "Typed by owner" });
+    await call("pipeline_add", { ...job, title: "From an alert email", source: "alert" });
+    const jobs = (await call("pipeline_list")).json().jobs;
+    expect(jobs.find((j: { title: string }) => j.title === "Typed by owner").domainNeedsOwnerConfirmation).toBe(false);
+    expect(jobs.find((j: { title: string }) => j.title === "From an alert email").domainNeedsOwnerConfirmation).toBe(true);
+  });
+
+  it("match_form_fields withholds values for another company's board unless the owner confirmed", async () => {
+    const args = { pageUrl: "https://boards.greenhouse.io/evilcorp/jobs/1", employerDomain: "acme.com", labels: ["First Name", "Street address"] };
+    const blocked = await call("match_form_fields", args);
+    expect(blocked.json().matched).toEqual([]);
+    expect(blocked.text).not.toContain("1 Private Lane");
+    const confirmed = await call("match_form_fields", { ...args, ownerConfirmed: true });
+    expect(confirmed.json().matched.length).toBe(2);
+  });
+
   it("rejects a bad stage cleanly", async () => {
     expect((await call("pipeline_add", { ...job, stage: "hired" })).isError).toBe(true);
   });
