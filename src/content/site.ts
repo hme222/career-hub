@@ -1,0 +1,42 @@
+/**
+ * Site-wide copy. Everything here is PLACEHOLDER text — swap in the real
+ * mission statement and core beliefs when ready.
+ */
+
+export const siteConfig = {
+  name: "Career Hub",
+  tagline: "Find work that matters.",
+  description:
+    "Remote and hybrid roles across UX design, product design, building, and UX research.",
+};
+
+export const mission = {
+  heading: "Our mission",
+  statement:
+    "[Placeholder] We exist to connect talented people with meaningful work, and to build a place where they can do the best work of their careers.",
+};
+
+export type Belief = { title: string; description: string };
+
+export const coreBeliefs: Belief[] = [
+  {
+    title: "People first",
+    description:
+      "[Placeholder] Great outcomes come from people who feel trusted, supported, and challenged.",
+  },
+  {
+    title: "Craft matters",
+    description:
+      "[Placeholder] We care about doing things well, in the details as much as the big picture.",
+  },
+  {
+    title: "Transparency by default",
+    description:
+      "[Placeholder] We share context openly, including how we hire and how decisions get made.",
+  },
+  {
+    title: "Always learning",
+    description:
+      "[Placeholder] We grow by staying curious, asking for feedback, and learning from mistakes.",
+  },
+];

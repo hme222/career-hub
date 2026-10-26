@@ -1,0 +1,214 @@
+import type { Metadata } from "next";
+import { connection } from "next/server";
+import { SectionHeading } from "@/components/section-heading";
+import {
+  getAlertJobs,
+  getJobMail,
+  googleConfigured,
+  type AlertJob,
+  type MailItem,
+  type MailStatus,
+} from "@/lib/dashboard/gmail";
+import { getLinkedInExport, type LinkedInExport } from "@/lib/dashboard/linkedin";
+import { isOwnerSignedIn } from "@/lib/dashboard/session";
+import { getPortfolioStats, vercelConfigured, type PortfolioStats } from "@/lib/dashboard/vercel";
+
+export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
+
+type Loaded<T> = { data?: T; error?: string };
+
+async function load<T>(fn: () => Promise<T>): Promise<Loaded<T>> {
+  try {
+    return { data: await fn() };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Something went wrong" };
+  }
+}
+
+const STATUS_LABEL: Record<MailStatus, string> = {
+  offer: "Offer",
+  interview: "Interview",
+  rejected: "Rejected",
+  applied: "Applied",
+  other: "Other",
+};
+
+const ERRORS: Record<string, string> = {
+  "google-not-configured": "Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.local, then restart the dev server.",
+  "bad-state": "Sign-in expired. Try again.",
+  "not-owner": "That Google account is not the owner account.",
+  "sign-in-failed": "Google sign-in failed. Try again.",
+};
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-3xl border border-black/5 bg-white/70 p-6 shadow-sm backdrop-blur">
+      <h2 className="font-display text-xl font-medium">{title}</h2>
+      <div className="mt-4 text-sm">{children}</div>
+    </section>
+  );
+}
+
+function Note({ children }: { children: React.ReactNode }) {
+  return <p className="text-black/60">{children}</p>;
+}
+
+function Gmail({ mail }: { mail: Loaded<MailItem[]> }) {
+  if (mail.error) return <Note>Gmail: {mail.error}</Note>;
+  const items = mail.data ?? [];
+  if (!items.length) return <Note>No job-related mail in the last 60 days.</Note>;
+  const counts = items.reduce<Record<string, number>>((a, m) => ((a[m.status] = (a[m.status] ?? 0) + 1), a), {});
+  return (
+    <>
+      <p className="mb-3 flex flex-wrap gap-2">
+        {Object.entries(counts).map(([s, n]) => (
+          <span key={s} className="rounded-full bg-black/5 px-3 py-1">
+            {STATUS_LABEL[s as MailStatus]} {n}
+          </span>
+        ))}
+      </p>
+      <ul className="divide-y divide-black/5">
+        {items.map((m) => (
+          <li key={m.id} className="py-2">
+            <a
+              href={`https://mail.google.com/mail/u/0/#all/${m.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium hover:underline"
+            >
+              {m.company}: {m.subject}
+            </a>
+            <span className="ml-2 rounded-full bg-black/5 px-2 py-0.5 text-xs">{STATUS_LABEL[m.status]}</span>
+            <span className="ml-2 text-xs text-black/50">{m.date.slice(0, 10)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Alerts({ jobs }: { jobs: Loaded<AlertJob[]> }) {
+  if (jobs.error) return <Note>Job alerts: {jobs.error}</Note>;
+  const items = jobs.data ?? [];
+  if (!items.length) return <Note>No job-alert emails found in the last 30 days.</Note>;
+  return (
+    <ul className="divide-y divide-black/5">
+      {items.map((j) => (
+        <li key={j.url} className="py-2">
+          <a href={j.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+            {j.title}
+          </a>
+          <span className="ml-2 text-xs text-black/50">
+            {j.source} · {j.emailDate.slice(0, 10)}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Portfolio({ stats }: { stats: Loaded<PortfolioStats> | null }) {
+  if (!stats) return <Note>Set VERCEL_TOKEN and VERCEL_PROJECT_ID in .env.local to see visits.</Note>;
+  if (stats.error) return <Note>Vercel: {stats.error}</Note>;
+  const s = stats.data!;
+  const max = Math.max(1, ...s.daily.map((d) => d.pageviews));
+  return (
+    <>
+      <p className="text-3xl font-medium">
+        {s.visitors} <span className="text-sm text-black/60">visitors · {s.pageviews} page views, last 30 days</span>
+      </p>
+      <div className="mt-3 flex h-16 items-end gap-0.5" aria-hidden>
+        {s.daily.map((d) => (
+          <div key={d.day} className="flex-1 rounded-t bg-[var(--accent)]" style={{ height: `${(d.pageviews / max) * 100}%` }} title={`${d.day}: ${d.pageviews}`} />
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {[["Top pages", s.topRoutes], ["Top referrers", s.topReferrers]].map(([label, rows]) => (
+          <div key={label as string}>
+            <h3 className="font-medium">{label as string}</h3>
+            <ul>
+              {(rows as PortfolioStats["topRoutes"]).map((r) => (
+                <li key={r.label} className="flex justify-between">
+                  <span>{r.label}</span>
+                  <span className="text-black/50">{r.pageviews}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function LinkedIn({ data }: { data: LinkedInExport | null }) {
+  if (!data) return <Note>Drop a LinkedIn analytics export (.csv) into data/linkedin/. The newest file is shown here on every load.</Note>;
+  return (
+    <>
+      <p className="mb-2 text-xs text-black/50">
+        {data.file} · updated {data.modified.slice(0, 10)}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr>{data.headers.map((h) => <th key={h} className="pr-4 pb-1 font-medium">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {data.rows.map((r, i) => (
+              <tr key={i} className="border-t border-black/5">
+                {r.map((c, j) => <td key={j} className="py-1 pr-4">{c}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
+  await connection();
+  const { error } = await searchParams;
+  const signedIn = await isOwnerSignedIn();
+
+  if (!signedIn) {
+    return (
+      <main className="mx-auto max-w-xl px-6 py-24">
+        <SectionHeading eyebrow="Private" title="Dashboard" as="h1" />
+        {error ? <p className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{ERRORS[error] ?? "Sign-in problem."}</p> : null}
+        <p className="mt-4 text-black/70">Owner only. Sign in with the Google account that owns this hub; the same sign-in connects Gmail (read-only).</p>
+        <a href="/api/auth/google" className="mt-6 inline-block rounded-full bg-black px-5 py-2.5 text-sm text-white">
+          {googleConfigured() ? "Sign in with Google" : "Set up Google sign-in"}
+        </a>
+      </main>
+    );
+  }
+
+  const [mail, alerts, stats, linkedin] = await Promise.all([
+    load(() => getJobMail()),
+    load(() => getAlertJobs()),
+    vercelConfigured() ? load(() => getPortfolioStats()) : Promise.resolve(null),
+    getLinkedInExport(),
+  ]);
+
+  return (
+    <main className="mx-auto max-w-5xl px-6 py-16">
+      <div className="flex items-end justify-between">
+        <SectionHeading eyebrow="Private · refreshed on every load" title="Dashboard" as="h1" />
+        <form action="/api/auth/signout" method="post">
+          <button className="text-sm text-black/60 hover:underline">Sign out</button>
+        </form>
+      </div>
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <Card title="Applications and replies (Gmail)"><Gmail mail={mail} /></Card>
+        <Card title="Jobs from alert emails"><Alerts jobs={alerts} /></Card>
+        <Card title="Portfolio visits (Vercel)"><Portfolio stats={stats} /></Card>
+        <Card title="LinkedIn analytics (CSV)"><LinkedIn data={linkedin} /></Card>
+      </div>
+    </main>
+  );
+}

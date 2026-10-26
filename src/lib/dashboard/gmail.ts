@@ -1,0 +1,222 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+/**
+ * Google OAuth (testing mode, single owner) + a read-only Gmail query for
+ * job-related mail. The refresh token lives in .data/ (gitignored), never in
+ * the browser.
+ */
+
+const TOKEN_FILE = path.join(process.cwd(), ".data", "google-token.json");
+export const GOOGLE_SCOPES = [
+  "openid",
+  "email",
+  "https://www.googleapis.com/auth/gmail.readonly",
+].join(" ");
+
+export function redirectUri(): string {
+  return `${process.env.APP_URL ?? "http://localhost:3100"}/api/auth/google/callback`;
+}
+
+export function googleConfigured(): boolean {
+  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+}
+
+export function authUrl(state: string): string {
+  const p = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID ?? "",
+    redirect_uri: redirectUri(),
+    response_type: "code",
+    scope: GOOGLE_SCOPES,
+    access_type: "offline",
+    prompt: "consent",
+    state,
+  });
+  return `https://accounts.google.com/o/oauth2/v2/auth?${p}`;
+}
+
+type TokenResponse = {
+  access_token: string;
+  expires_in: number;
+  refresh_token?: string;
+  id_token?: string;
+};
+
+async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: process.env.GOOGLE_CLIENT_ID ?? "",
+      client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+      ...body,
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Google token error ${res.status}`);
+  return res.json();
+}
+
+/** Exchanges the callback code, stores the refresh token, returns the account email. */
+export async function completeSignIn(code: string): Promise<string> {
+  const t = await tokenRequest({
+    code,
+    grant_type: "authorization_code",
+    redirect_uri: redirectUri(),
+  });
+  const claims = JSON.parse(
+    Buffer.from((t.id_token ?? "").split(".")[1] ?? "", "base64url").toString() || "{}",
+  );
+  const email: string = (claims.email ?? "").toLowerCase();
+  if (email && email === process.env.OWNER_EMAIL?.trim().toLowerCase() && t.refresh_token) {
+    await mkdir(path.dirname(TOKEN_FILE), { recursive: true });
+    await writeFile(TOKEN_FILE, JSON.stringify({ refresh_token: t.refresh_token }), {
+      mode: 0o600,
+    });
+  }
+  return email;
+}
+
+async function accessToken(): Promise<string> {
+  let refresh: string;
+  try {
+    refresh = JSON.parse(await readFile(TOKEN_FILE, "utf8")).refresh_token;
+  } catch {
+    throw new Error("Gmail not connected. Sign in with Google again.");
+  }
+  return (await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh }))
+    .access_token;
+}
+
+export type MailStatus = "offer" | "interview" | "rejected" | "applied" | "other";
+
+export type MailItem = {
+  id: string;
+  from: string;
+  company: string;
+  subject: string;
+  snippet: string;
+  date: string;
+  status: MailStatus;
+};
+
+const QUERY =
+  'newer_than:60d (subject:(application OR applying OR interview OR offer OR recruiter OR "your candidacy" OR "next steps") OR "thank you for applying" OR "your application") -category:promotions -in:spam';
+
+function classify(text: string): MailStatus {
+  const t = text.toLowerCase();
+  if (/(unfortunately|not (be )?moving forward|other candidates|decided not to|will not be proceeding|no longer (under )?consider)/.test(t))
+    return "rejected";
+  if (/(offer letter|pleased to offer|extend (you )?an offer|job offer)/.test(t)) return "offer";
+  if (/(interview|schedule a (call|chat)|availability|phone screen|next steps)/.test(t))
+    return "interview";
+  if (/(thank you for applying|received your application|application (has been )?received|application submitted)/.test(t))
+    return "applied";
+  return "other";
+}
+
+function companyFrom(from: string): string {
+  const name = from.match(/^"?([^"<]+?)"?\s*</)?.[1]?.trim();
+  const domain = from.match(/@([\w.-]+)/)?.[1]?.split(".").slice(-2, -1)[0];
+  const generic = /(greenhouse|lever|workday|ashby|linkedin|myworkday|icims|smartrecruiters)/i;
+  if (domain && !generic.test(domain)) return domain[0].toUpperCase() + domain.slice(1);
+  return name ?? domain ?? from;
+}
+
+export async function getJobMail(limit = 30): Promise<MailItem[]> {
+  const token = await accessToken();
+  const headers = { Authorization: `Bearer ${token}` };
+  const list = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
+      q: QUERY,
+      maxResults: String(limit),
+    })}`,
+    { headers, cache: "no-store" },
+  );
+  if (!list.ok) throw new Error(`Gmail list error ${list.status}`);
+  const ids: { id: string }[] = (await list.json()).messages ?? [];
+
+  const items = await Promise.all(
+    ids.map(async ({ id }): Promise<MailItem | null> => {
+      const r = await fetch(
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
+        { headers, cache: "no-store" },
+      );
+      if (!r.ok) return null;
+      const m = await r.json();
+      const h = (n: string): string =>
+        m.payload?.headers?.find((x: { name: string }) => x.name === n)?.value ?? "";
+      const subject = h("Subject");
+      const from = h("From");
+      return {
+        id,
+        from,
+        company: companyFrom(from),
+        subject,
+        snippet: m.snippet ?? "",
+        date: new Date(Number(m.internalDate)).toISOString(),
+        status: classify(`${subject} ${m.snippet ?? ""}`),
+      };
+    }),
+  );
+  return items.filter((x): x is MailItem => x !== null);
+}
+
+export type AlertJob = { title: string; url: string; source: string; emailDate: string };
+
+const ALERT_QUERY =
+  'newer_than:30d (from:(jobalerts-noreply@linkedin.com OR jobs-noreply@linkedin.com OR jobs-listings@linkedin.com OR alert@indeed.com OR noreply@indeed.com OR noreply@glassdoor.com) OR subject:("job alert" OR "new jobs" OR "jobs for you" OR "jobs you may like"))';
+
+type Part = { mimeType?: string; body?: { data?: string }; parts?: Part[] };
+
+function htmlOf(part: Part | undefined): string {
+  if (!part) return "";
+  if (part.mimeType === "text/html" && part.body?.data)
+    return Buffer.from(part.body.data, "base64url").toString("utf8");
+  return (part.parts ?? []).map(htmlOf).join("");
+}
+
+function jobsFromHtml(html: string, source: string, emailDate: string): AlertJob[] {
+  const out: AlertJob[] = [];
+  const re = /<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+  for (const m of html.matchAll(re)) {
+    const url = m[1].replace(/&amp;/g, "&");
+    const title = m[2].replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+    if (!/(\/jobs\/view|\/comm\/jobs\/view|indeed\.com\/(rc\/clk|viewjob)|glassdoor\.com\/job)/i.test(url)) continue;
+    if (title.length < 4 || title.length > 120 || /^(view|see|apply|unsubscribe)/i.test(title)) continue;
+    out.push({ title, url, source, emailDate });
+  }
+  return out;
+}
+
+/** Jobs listed inside job-alert emails, deduped by title, newest first. */
+export async function getAlertJobs(limit = 15): Promise<AlertJob[]> {
+  const headers = { Authorization: `Bearer ${await accessToken()}` };
+  const list = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
+      q: ALERT_QUERY,
+      maxResults: String(limit),
+    })}`,
+    { headers, cache: "no-store" },
+  );
+  if (!list.ok) throw new Error(`Gmail alerts error ${list.status}`);
+  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const batches = await Promise.all(
+    ids.map(async ({ id }) => {
+      const r = await fetch(
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`,
+        { headers, cache: "no-store" },
+      );
+      if (!r.ok) return [];
+      const m = await r.json();
+      const from: string = m.payload?.headers?.find((x: { name: string }) => x.name === "From")?.value ?? "";
+      const source = /linkedin/i.test(from) ? "LinkedIn" : /indeed/i.test(from) ? "Indeed" : /glassdoor/i.test(from) ? "Glassdoor" : "Email alert";
+      return jobsFromHtml(htmlOf(m.payload), source, new Date(Number(m.internalDate)).toISOString());
+    }),
+  );
+  const seen = new Set<string>();
+  return batches
+    .flat()
+    .sort((a, b) => b.emailDate.localeCompare(a.emailDate))
+    .filter((j) => (seen.has(j.title.toLowerCase()) ? false : (seen.add(j.title.toLowerCase()), true)));
+}

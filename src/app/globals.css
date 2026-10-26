@@ -1,0 +1,470 @@
+@import "tailwindcss";
+
+/*
+ * Glitter-fairy-tech theme: soft pastels, frosted glass, iridescent gradients,
+ * tiny sparkles. Everything decorative is aria-hidden and switched off for
+ * people who prefer reduced motion. Text always sits on a calm, high-contrast
+ * surface; the glitter lives around it, never behind it.
+ */
+:root {
+  --background: #fbf8ff;
+  --foreground: #2a1f3d;
+  --muted: #5b4f78;
+  --accent: #7a5af8;
+  --ring: #7a5af8;
+
+  --pink: #ff9fd0;
+  --lilac: #b69cff;
+  --sky: #8fd8ff;
+  --mint: #9ff0d0;
+  --butter: #ffe28a;
+
+  --glass: rgba(255, 255, 255, 0.64);
+  --glass-border: rgba(122, 90, 248, 0.16);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset,
+    0 14px 40px -18px rgba(122, 90, 248, 0.38);
+
+  --iri: linear-gradient(115deg, #ffb3dc 0%, #c4b0ff 35%, #a8e0ff 68%, #b5f5dc 100%);
+  --iri-text: linear-gradient(100deg, #d6409f 0%, #7a5af8 50%, #2b8fd6 100%);
+
+  --blob-1: rgba(255, 179, 220, 0.55);
+  --blob-2: rgba(168, 224, 255, 0.5);
+  --blob-3: rgba(196, 176, 255, 0.45);
+
+  --badge-mint-bg: #d5f7ea;
+  --badge-mint-fg: #14624a;
+  --badge-lilac-bg: #e6defd;
+  --badge-lilac-fg: #4b2fb0;
+  --badge-peach-bg: #ffe3d6;
+  --badge-peach-fg: #8a3a14;
+  --badge-pink-bg: #ffdff0;
+  --badge-pink-fg: #8b1d5e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #150d26;
+    --foreground: #f5efff;
+    --muted: #bfb0dc;
+    --accent: #c4b0ff;
+    --ring: #c4b0ff;
+
+    --glass: rgba(255, 255, 255, 0.06);
+    --glass-border: rgba(196, 176, 255, 0.24);
+    --glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset,
+      0 18px 50px -22px rgba(0, 0, 0, 0.7);
+
+    --iri-text: linear-gradient(100deg, #ff9fd0 0%, #c4b0ff 50%, #8fd8ff 100%);
+
+    --blob-1: rgba(214, 64, 159, 0.28);
+    --blob-2: rgba(43, 143, 214, 0.26);
+    --blob-3: rgba(122, 90, 248, 0.3);
+
+    --badge-mint-bg: rgba(159, 240, 208, 0.16);
+    --badge-mint-fg: #9ff0d0;
+    --badge-lilac-bg: rgba(196, 176, 255, 0.18);
+    --badge-lilac-fg: #cdbcff;
+    --badge-peach-bg: rgba(255, 199, 168, 0.16);
+    --badge-peach-fg: #ffc7a8;
+    --badge-pink-bg: rgba(255, 179, 220, 0.16);
+    --badge-pink-fg: #ffb3dc;
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-fraunces);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 6rem;
+}
+
+body {
+  color: var(--foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  background: var(--background);
+}
+
+/* Soft colour glows pinned behind everything. A fixed pseudo-element (rather than
+   background-attachment: fixed) scrolls smoothly on every browser, including iOS. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 40rem at 8% -10%, var(--blob-1), transparent 60%),
+    radial-gradient(50rem 40rem at 98% 2%, var(--blob-2), transparent 60%),
+    radial-gradient(60rem 50rem at 55% 108%, var(--blob-3), transparent 60%);
+}
+
+::selection {
+  background: var(--lilac);
+  color: #2a1f3d;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+  border-radius: 0.5rem;
+}
+
+@layer components {
+  /* Serif display type with the "soft" axis turned up for rounded, friendly edges. */
+  .font-display {
+    font-family: var(--font-display), Georgia, serif;
+    font-variation-settings: "SOFT" 100, "WONK" 0;
+  }
+
+  .eyebrow {
+    font-family: var(--font-mono), ui-monospace, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+  }
+
+  /* Iridescent hairline that fades in on hover / keyboard focus. */
+  .iri-ring {
+    position: relative;
+  }
+  .iri-ring::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: var(--iri);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+  }
+  .iri-ring:hover::before,
+  .iri-ring:focus-within::before {
+    opacity: 1;
+  }
+
+  .iri-text {
+    background-image: var(--iri-text);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    padding-right: 0.08em;
+  }
+
+  /* Buttons */
+  .btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 9999px;
+    padding: 0.65rem 1.35rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.25;
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.2s ease,
+      border-color 0.2s ease;
+  }
+  .btn:hover {
+    transform: translateY(-1px);
+  }
+  .btn-primary {
+    overflow: hidden;
+    background: var(--iri);
+    color: #2a1f3d; /* dark on pastel in both themes: > 9:1 */
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.5) inset,
+      0 10px 30px -10px rgba(122, 90, 248, 0.55);
+  }
+  .btn-primary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.65) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform 0.7s ease;
+  }
+  .btn-primary:hover::after {
+    transform: translateX(120%);
+  }
+  .btn-ghost {
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: var(--foreground);
+  }
+  .btn-ghost:hover {
+    border-color: var(--accent);
+  }
+
+  /* Small pill used for category links and badges */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border-radius: 9999px;
+    padding: 0.35rem 0.9rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    color: var(--foreground);
+    transition:
+      border-color 0.2s ease,
+      transform 0.2s ease;
+  }
+  a.chip:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    padding: 0.2rem 0.65rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    border: 1px solid transparent;
+  }
+  .badge-neutral {
+    background: var(--glass);
+    border-color: var(--glass-border);
+    color: var(--foreground);
+  }
+  .badge-mint {
+    background: var(--badge-mint-bg);
+    color: var(--badge-mint-fg);
+  }
+  .badge-lilac {
+    background: var(--badge-lilac-bg);
+    color: var(--badge-lilac-fg);
+  }
+  .badge-peach {
+    background: var(--badge-peach-bg);
+    color: var(--badge-peach-fg);
+  }
+  .badge-pink {
+    background: var(--badge-pink-bg);
+    color: var(--badge-pink-fg);
+  }
+
+  /* Form fields */
+  .field {
+    width: 100%;
+    border-radius: 9999px;
+    padding: 0.65rem 1.1rem;
+    font-size: 0.875rem;
+    background: var(--glass);
+    border: 1px solid var(--glass-border);
+    color: var(--foreground);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  .field::placeholder {
+    color: var(--muted);
+  }
+  .field:focus {
+    border-color: var(--accent);
+    outline: 3px solid color-mix(in oklab, var(--accent) 35%, transparent);
+    outline-offset: 0;
+  }
+  select.field {
+    appearance: none;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+    background-position:
+      calc(100% - 1.3rem) 55%,
+      calc(100% - 1rem) 55%;
+    background-size:
+      0.3rem 0.3rem,
+      0.3rem 0.3rem;
+    background-repeat: no-repeat;
+    padding-right: 2.2rem;
+  }
+  select.field option {
+    background: var(--background);
+    color: var(--foreground);
+  }
+
+  /* Dotted "tech" grid that fades out toward the edges */
+  .tech-grid {
+    background-image: radial-gradient(
+      color-mix(in oklab, var(--foreground) 22%, transparent) 1px,
+      transparent 1.3px
+    );
+    background-size: 24px 24px;
+    -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 72%);
+    mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 72%);
+  }
+
+  /* Sparkle shapes: a four-point star made with clip-path, so no icon font needed. */
+  .star {
+    display: inline-block;
+    width: var(--size, 14px);
+    height: var(--size, 14px);
+    background: var(--star, var(--lilac));
+    clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  }
+
+  /* Bulleted lists with star markers */
+  .star-list > li {
+    position: relative;
+    padding-left: 1.6rem;
+  }
+  .star-list > li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.5em;
+    width: 0.8rem;
+    height: 0.8rem;
+    background: var(--accent);
+    clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  }
+
+  /* Holographic orb for the hero */
+  .orb {
+    position: absolute;
+    inset: 8%;
+    border-radius: 9999px;
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 38%),
+      radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 48%),
+      conic-gradient(from 210deg, #ffb3dc, #c4b0ff, #a8e0ff, #b5f5dc, #fff1b8, #ffb3dc);
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.6) inset,
+      0 30px 80px -20px rgba(122, 90, 248, 0.5),
+      0 0 120px -10px rgba(255, 159, 208, 0.45);
+  }
+  .glitter {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-image:
+      radial-gradient(1.5px 1.5px at 20% 30%, #fff, transparent),
+      radial-gradient(1px 1px at 70% 20%, #fff, transparent),
+      radial-gradient(2px 2px at 55% 60%, #fff, transparent),
+      radial-gradient(1px 1px at 35% 75%, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 82% 70%, #fff, transparent),
+      radial-gradient(1px 1px at 12% 62%, #fff, transparent),
+      radial-gradient(2px 2px at 46% 12%, #fff, transparent);
+    mix-blend-mode: screen;
+  }
+}
+
+/* Motion: all of it is decoration, and all of it stops for reduced-motion users. */
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.65) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(25deg);
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+@keyframes glitter-shimmer {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes sparkle-drop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0) rotate(0deg);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(40deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 24px))) scale(0.2) rotate(160deg);
+  }
+}
+
+.twinkle {
+  animation: twinkle var(--dur, 3.2s) ease-in-out var(--delay, 0s) infinite;
+}
+.float {
+  animation: float 7s ease-in-out infinite;
+}
+.glitter {
+  animation: glitter-shimmer 3.4s ease-in-out infinite;
+}
+.sparkle-particle {
+  position: absolute;
+  width: var(--size, 10px);
+  height: var(--size, 10px);
+  background: var(--c, var(--lilac));
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  animation: sparkle-drop 0.9s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .twinkle,
+  .float,
+  .glitter {
+    animation: none;
+  }
+  .btn,
+  a.chip {
+    transition: none;
+  }
+  .btn:hover,
+  a.chip:hover {
+    transform: none;
+  }
+  .btn-primary::after {
+    display: none;
+  }
+}
