@@ -9,9 +9,11 @@
     "lint": "eslint",
     "test": "vitest run",
     "seed-profile": "tsx scripts/seed-profile.ts",
-    "export-facts": "tsx scripts/export-facts.ts"
+    "export-facts": "tsx scripts/export-facts.ts",
+    "mcp": "tsx mcp/server.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "geist": "^1.7.2",
     "next": "16.4.3",
     "react": "19.3.0",

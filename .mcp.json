@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "career-hub": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "--import",
+        "tsx",
+        "mcp/server.ts"
+      ],
+      "env": {}
+    }
+  }
+}
