@@ -33,6 +33,15 @@ describe("buildSeedProfile", () => {
     }
   });
 
+  it("seeds a headline and skills that appear in the resume script", async () => {
+    const text = (await resumeText).toLowerCase();
+    const p = buildSeedProfile();
+    expect(p.identity.headline).toBeTruthy();
+    expect(text).toContain(p.identity.headline!.toLowerCase());
+    expect((p.skills ?? []).length).toBeGreaterThan(5);
+    for (const skill of p.skills ?? []) expect(text, `skill not in resume: ${skill}`).toContain(skill.toLowerCase());
+  });
+
   it("leaves every owner-supplied field empty", () => {
     const owner = buildSeedProfile().owner;
     expect(Object.values(owner).filter((v) => v !== undefined)).toEqual([]);

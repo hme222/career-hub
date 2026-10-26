@@ -17,7 +17,14 @@ export function buildSeedProfile(): Profile {
       city: "New York City",
       linkedinUrl: "https://linkedin.com/in/hillaryesposito",
       portfolioUrl: "https://hillaryesposito.org",
+      headline: "Digital Product Designer | Healthcare UX Research & Service Design",
     },
+    skills: [
+      "user research", "interviews", "usability testing", "surveys", "service blueprints",
+      "journey maps", "personas", "design systems", "human-centered design", "WCAG 2.2 AA",
+      "VoiceOver", "Figma", "FigJam", "Mural", "UserTesting", "Jira", "Confluence",
+      "Epic", "HIPAA", "Lean Six Sigma", "React",
+    ],
     education: [
       { school: "Rutgers University", degree: "MHA" },
       { school: "Rutgers University", degree: "BS", fieldOfStudy: "Public Health" },

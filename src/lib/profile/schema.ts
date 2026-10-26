@@ -44,6 +44,7 @@ export const ProfileSchema = z.object({
     city: text,
     linkedinUrl: text,
     portfolioUrl: text,
+    headline: text.optional(),
   }),
   education: z.array(
     z.object({
@@ -62,6 +63,7 @@ export const ProfileSchema = z.object({
       location: text.optional(),
     }),
   ),
+  skills: z.array(text).optional(),
   owner: z.object({
     streetAddress: text.optional(),
     postalCode: text.optional(),
