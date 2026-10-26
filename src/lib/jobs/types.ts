@@ -71,3 +71,38 @@ export const WORK_MODE_LABELS: Record<WorkMode, string> = {
   hybrid: "Hybrid",
   onsite: "On-site",
 };
+
+/** Pipeline tracking (private, stored in .data/jobs.sqlite). Separate from the public mock `Job` board. */
+export type PipelineStage =
+  | "saved"
+  | "fit-checked"
+  | "applied"
+  | "replied"
+  | "interview"
+  | "offer"
+  | "closed";
+
+export const PIPELINE_STAGES: PipelineStage[] = [
+  "saved", "fit-checked", "applied", "replied", "interview", "offer", "closed",
+];
+
+export type PipelineRecord = {
+  id: number;
+  title: string;
+  company: string;
+  /** Verified employer domain, e.g. acme.com; used by the apply-page check. */
+  employerDomain: string;
+  postingUrl: string;
+  description?: string;
+  source: "manual" | "email" | "alert" | "site";
+  stage: PipelineStage;
+  contactName?: string;
+  contactRelationship?: string;
+  referralStatus?: "none" | "asked" | "referred";
+  /** ISO date YYYY-MM-DD */
+  appliedOn?: string;
+  /** ISO date YYYY-MM-DD */
+  nextFollowUp?: string;
+  notes?: string;
+  createdAt: string;
+};
