@@ -1,0 +1,8 @@
+{
+  "_source": "Lever public apply page (jobs.lever.co/spotify/<id>/apply), retrieved 2026-10-26; visible field labels only, required-markers kept as the page shows them.",
+  "labels": [
+    "Resume/CV ✱", "Full name ✱", "Pronouns", "Email ✱", "Phone ✱",
+    "Current location ✱", "Current company ✱", "LinkedIn URL", "GitHub URL",
+    "Portfolio URL", "Other website", "What is your location?"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "_source": "Greenhouse public job-board API (boards-api.greenhouse.io, anthropic board, questions=true), retrieved 2026-10-26. Compliance question names written with spaces.",
+  "labels": [
+    "First Name", "Last Name", "Email", "Phone", "Resume/CV",
+    "(Optional) Personal Preferences", "Website",
+    "Are you open to working in-person in one of our offices 25% of the time?",
+    "When is the earliest you would want to start working with us?",
+    "Do you have any deadlines or timeline considerations we should be aware of?",
+    "AI Policy for Application", "Why Anthropic?",
+    "Do you require visa sponsorship? ",
+    "Will you now or will you in the future require employment visa sponsorship to work in the country in which the job you're applying for is located? ",
+    "Additional Information", "LinkedIn Profile",
+    "Are you open to relocation for this role? ",
+    "What is the address from which you plan on working? If you would need to relocate, please type \"relocating\".",
+    "Have you ever interviewed at Anthropic before?",
+    "Please read the arbitration agreement below", "Agreement to Arbitrate",
+    "Veteran Status", "Race", "Gender"
+  ]
+}

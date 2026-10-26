@@ -1,0 +1,8 @@
+{
+  "_source": "NOT captured from a live form: Workday applications require creating an account, which the agent may not do. Labels are Workday's standard 'My Information' page as the assistant recalls it; treat as unverified and replace with a live capture when the owner supplies one.",
+  "labels": [
+    "How Did You Hear About Us?*", "Country*", "First Name*", "Last Name*",
+    "Address Line 1*", "City*", "State*", "Postal Code*",
+    "Phone Device Type*", "Phone Number*", "Email"
+  ]
+}
