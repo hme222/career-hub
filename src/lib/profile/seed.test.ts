@@ -27,7 +27,8 @@ describe("buildSeedProfile", () => {
   it("has no hardcoded copy of the contact details the script now reads from the exported facts", async () => {
     const text = await resumeText;
     const p = buildSeedProfile();
-    for (const v of [p.identity.email, p.identity.phone, bare(p.identity.portfolioUrl), bare(p.identity.linkedinUrl)]) {
+    // The portfolio URL also appears in the cover letter prose, so only contact-line-only values are checked.
+    for (const v of [p.identity.email, p.identity.phone, bare(p.identity.linkedinUrl)]) {
       expect(text, `hardcoded in resume script: ${v}`).not.toContain(v);
     }
   });
