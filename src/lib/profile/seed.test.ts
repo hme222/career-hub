@@ -12,19 +12,23 @@ const resumeText = readFile(
 const bare = (url: string) => url.replace(/^https?:\/\//, "");
 
 describe("buildSeedProfile", () => {
-  it("only uses facts that appear verbatim in the resume script", async () => {
+  it("only uses facts that still appear verbatim in the resume script", async () => {
     const text = await resumeText;
     const p = buildSeedProfile();
     for (const v of [
-      p.identity.email,
-      p.identity.phone,
-      bare(p.identity.portfolioUrl),
-      bare(p.identity.linkedinUrl),
       p.identity.city,
       ...p.education.map((e) => e.school),
       ...p.experience.map((e) => e.employer),
     ]) {
       expect(text, `missing in resume: ${v}`).toContain(v);
+    }
+  });
+
+  it("has no hardcoded copy of the contact details the script now reads from the exported facts", async () => {
+    const text = await resumeText;
+    const p = buildSeedProfile();
+    for (const v of [p.identity.email, p.identity.phone, bare(p.identity.portfolioUrl), bare(p.identity.linkedinUrl)]) {
+      expect(text, `hardcoded in resume script: ${v}`).not.toContain(v);
     }
   });
 
