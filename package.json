@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3100",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "seed-profile": "tsx scripts/seed-profile.ts"
   },
   "dependencies": {
     "geist": "^1.7.2",

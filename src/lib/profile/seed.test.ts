@@ -1,0 +1,58 @@
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildSeedProfile, seedProfile } from "./seed";
+import { readProfile } from "./store";
+
+const resumeText = readFile(
+  path.join(process.cwd(), "application-docs", "build_application.py"),
+  "utf8",
+);
+const bare = (url: string) => url.replace(/^https?:\/\//, "");
+
+describe("buildSeedProfile", () => {
+  it("only uses facts that appear verbatim in the resume script", async () => {
+    const text = await resumeText;
+    const p = buildSeedProfile();
+    for (const v of [
+      p.identity.email,
+      p.identity.phone,
+      bare(p.identity.portfolioUrl),
+      bare(p.identity.linkedinUrl),
+      p.identity.city,
+      ...p.education.map((e) => e.school),
+      ...p.experience.map((e) => e.employer),
+    ]) {
+      expect(text, `missing in resume: ${v}`).toContain(v);
+    }
+  });
+
+  it("leaves every owner-supplied field empty", () => {
+    const owner = buildSeedProfile().owner;
+    expect(Object.values(owner).filter((v) => v !== undefined)).toEqual([]);
+  });
+
+  it("stores links as https URLs", () => {
+    const p = buildSeedProfile();
+    expect(p.identity.portfolioUrl).toMatch(/^https:\/\//);
+    expect(p.identity.linkedinUrl).toMatch(/^https:\/\//);
+  });
+});
+
+describe("seedProfile", () => {
+  it("writes the seed, then refuses to overwrite without force", async () => {
+    const file = path.join(await mkdtemp(path.join(tmpdir(), "seed-")), "profile.json");
+    await seedProfile({ file });
+    expect((await readProfile(file)).identity.firstName).toBe("Hillary");
+    await expect(seedProfile({ file })).rejects.toThrow(/already exists/);
+    await expect(seedProfile({ file, force: true })).resolves.toBeDefined();
+  });
+
+  it("returns key names only, never values", async () => {
+    const file = path.join(await mkdtemp(path.join(tmpdir(), "seed-")), "profile.json");
+    const out = await seedProfile({ file });
+    expect(JSON.stringify(out)).not.toContain("@");
+    expect(out.missing).toContain("streetAddress");
+  });
+});
