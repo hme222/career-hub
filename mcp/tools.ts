@@ -215,7 +215,7 @@ export function createServer(deps: Deps = {}): McpServer {
     },
     ({ id, ...patch }) =>
       run("pipeline_update", {}, async () => {
-        requirePlausibleDomain(patch.employerDomain);
+        requirePlausibleDomain((patch as { employerDomain?: string }).employerDomain);
         return { result: ok({ job: annotate(withPipeline((db) => db.update(id, patch as Partial<PipelineRecord>))) }) };
       }),
   );
