@@ -10,7 +10,8 @@
     "test": "vitest run",
     "seed-profile": "tsx scripts/seed-profile.ts",
     "export-facts": "tsx scripts/export-facts.ts",
-    "mcp": "tsx mcp/server.ts"
+    "mcp": "tsx mcp/server.ts",
+    "purge": "tsx scripts/purge-cli.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
