@@ -1,6 +1,7 @@
 import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { jobKey } from "./job-key";
 import { PIPELINE_STAGES, type PipelineRecord } from "./types";
 
 /**
@@ -11,7 +12,12 @@ import { PIPELINE_STAGES, type PipelineRecord } from "./types";
 
 export const DEFAULT_JOBS_PATH = path.join(process.cwd(), ".data", "jobs.sqlite");
 
-type Input = Omit<PipelineRecord, "id" | "createdAt">;
+/** Follow up this many days after applying, and call an application stale after this many quiet days (thresholds from ai-job-search's /outcome, see NOTICE). */
+export const FOLLOW_UP_DAYS = 10;
+export const STALE_DAYS = 60;
+const STALE_STAGES = ["applied", "replied", "interview"];
+
+type Input = Omit<PipelineRecord, "id" | "createdAt" | "updatedAt" | "jobKey">;
 type Patch = Partial<Input>;
 
 const COLUMNS: Record<keyof Input, string> = {
@@ -41,6 +47,10 @@ function validate(p: Patch): void {
   }
 }
 
+function addDays(iso: string, days: number): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
 type Row = Record<string, string | number | null>;
 function toRecord(r: Row): PipelineRecord {
   const opt = (v: string | number | null) => (v === null ? undefined : (v as string));
@@ -59,7 +69,9 @@ function toRecord(r: Row): PipelineRecord {
     appliedOn: opt(r.applied_on),
     nextFollowUp: opt(r.next_follow_up),
     notes: opt(r.notes),
+    jobKey: (r.job_key ?? "") as string,
     createdAt: r.created_at as string,
+    updatedAt: (r.updated_at ?? r.created_at) as string,
   };
 }
 
@@ -68,10 +80,35 @@ export type Pipeline = {
   update(id: number, patch: Patch): PipelineRecord;
   list(filter?: { stage?: PipelineRecord["stage"] }): PipelineRecord[];
   dueFollowUps(today: string): PipelineRecord[];
+  /** Open applications (applied, replied, interview) with no change for `days` days. */
+  stale(today: string, days?: number): PipelineRecord[];
+  /** The stored record for the same posting, however it is cased or spaced. */
+  findByKey(q: { company: string; title: string; url?: string }): PipelineRecord | undefined;
   close(): void;
 };
 
-export function openPipeline(file: string = DEFAULT_JOBS_PATH): Pipeline {
+function migrate(db: DatabaseSync): void {
+  const cols = (db.prepare("PRAGMA table_info(jobs)").all() as { name: string }[]).map((c) => c.name);
+  for (const [name, type] of [["job_key", "TEXT"], ["updated_at", "TEXT"]] as const) {
+    if (cols.includes(name)) continue;
+    try {
+      db.exec(`ALTER TABLE jobs ADD COLUMN ${name} ${type}`);
+    } catch (e) {
+      // another process added it first
+      if (!/duplicate column/i.test(String((e as Error).message))) throw e;
+    }
+  }
+  db.exec("UPDATE jobs SET updated_at = created_at WHERE updated_at IS NULL");
+  const rows = db.prepare("SELECT id, company, title, posting_url FROM jobs WHERE job_key IS NULL").all() as Row[];
+  const set = db.prepare("UPDATE jobs SET job_key = ? WHERE id = ?");
+  for (const r of rows) {
+    set.run(jobKey({ company: r.company as string, title: r.title as string, url: r.posting_url as string }), r.id as number);
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS jobs_job_key ON jobs (job_key)");
+}
+
+export function openPipeline(file: string = DEFAULT_JOBS_PATH, opts: { now?: () => Date } = {}): Pipeline {
+  const now = opts.now ?? (() => new Date());
   mkdirSync(path.dirname(file), { recursive: true });
   closeSync(openSync(file, "a", 0o600));
   chmodSync(file, 0o600);
@@ -86,6 +123,7 @@ export function openPipeline(file: string = DEFAULT_JOBS_PATH): Pipeline {
     applied_on TEXT, next_follow_up TEXT, notes TEXT,
     created_at TEXT NOT NULL
   )`);
+  migrate(db);
 
   const byId = (id: number): PipelineRecord | undefined => {
     const row = db.prepare("SELECT * FROM jobs WHERE id = ?").get(id) as Row | undefined;
@@ -96,20 +134,30 @@ export function openPipeline(file: string = DEFAULT_JOBS_PATH): Pipeline {
     add(input) {
       validate(input);
       const keys = Object.keys(COLUMNS) as (keyof Input)[];
-      const sql = `INSERT INTO jobs (${keys.map((k) => COLUMNS[k]).join(", ")}, created_at) VALUES (${keys.map(() => "?").join(", ")}, ?)`;
-      const res = db.prepare(sql).run(...keys.map((k) => input[k] ?? null), new Date().toISOString());
+      const stamp = now().toISOString();
+      const key = jobKey({ company: input.company, title: input.title, url: input.postingUrl });
+      const sql = `INSERT INTO jobs (${keys.map((k) => COLUMNS[k]).join(", ")}, job_key, created_at, updated_at) VALUES (${keys.map(() => "?").join(", ")}, ?, ?, ?)`;
+      const res = db.prepare(sql).run(...keys.map((k) => input[k] ?? null), key, stamp, stamp);
       return byId(Number(res.lastInsertRowid))!;
     },
     update(id, patch) {
       validate(patch);
-      const keys = (Object.keys(patch) as (keyof Input)[]).filter((k) => k in COLUMNS);
-      if (keys.length) {
-        const sql = `UPDATE jobs SET ${keys.map((k) => `${COLUMNS[k]} = ?`).join(", ")} WHERE id = ?`;
-        db.prepare(sql).run(...keys.map((k) => patch[k] ?? null), id);
+      const current = byId(id);
+      if (!current) throw new Error(`Job ${id} not found.`);
+      const effective: Patch = { ...patch };
+      if (patch.stage === "applied" && current.nextFollowUp === undefined && patch.nextFollowUp === undefined) {
+        const applied = patch.appliedOn ?? current.appliedOn ?? now().toISOString().slice(0, 10);
+        if (patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = applied;
+        effective.nextFollowUp = addDays(applied, FOLLOW_UP_DAYS);
       }
-      const rec = byId(id);
-      if (!rec) throw new Error(`Job ${id} not found.`);
-      return rec;
+      const keys = (Object.keys(effective) as (keyof Input)[]).filter((k) => Object.hasOwn(COLUMNS, k));
+      const sets = [...keys.map((k) => `${COLUMNS[k]} = ?`), "updated_at = ?"];
+      db.prepare(`UPDATE jobs SET ${sets.join(", ")} WHERE id = ?`).run(
+        ...keys.map((k) => effective[k] ?? null),
+        now().toISOString(),
+        id,
+      );
+      return byId(id)!;
     },
     list(filter) {
       const rows = (
@@ -124,6 +172,17 @@ export function openPipeline(file: string = DEFAULT_JOBS_PATH): Pipeline {
         .prepare("SELECT * FROM jobs WHERE next_follow_up IS NOT NULL AND next_follow_up <= ? AND stage != 'closed' ORDER BY next_follow_up, id")
         .all(today) as Row[];
       return rows.map(toRecord);
+    },
+    stale(today, days = STALE_DAYS) {
+      const cutoff = addDays(today, -days);
+      const rows = db
+        .prepare(`SELECT * FROM jobs WHERE stage IN (${STALE_STAGES.map(() => "?").join(", ")}) AND substr(updated_at, 1, 10) <= ? ORDER BY updated_at, id`)
+        .all(...STALE_STAGES, cutoff) as Row[];
+      return rows.map(toRecord);
+    },
+    findByKey(q) {
+      const row = db.prepare("SELECT * FROM jobs WHERE job_key = ? ORDER BY id LIMIT 1").get(jobKey(q)) as Row | undefined;
+      return row && toRecord(row);
     },
     close() {
       db.close();

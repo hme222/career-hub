@@ -1,0 +1,7 @@
+Career Hub includes ideas and behaviors reimplemented from ai-job-search
+(https://github.com/ai-job-search-dev/ai-job-search, MIT License, v1.7.3):
+the posting integrity guard, the deterministic job key, and the follow-up and
+stale-application thresholds. The code here is an independent TypeScript
+implementation with its own tests; no source files were copied.
+
+ai-job-search is copyright its contributors and licensed under the MIT License.

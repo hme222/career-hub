@@ -44,9 +44,11 @@ forms while you keep every decision and every "send". Design: `docs/superpowers/
   `npm run export-facts` (the resume script reads that export). Enter private details at `/profile` on the hub, never in chat.
 - **Register:** `.mcp.json` registers `career-hub` for this project; Claude Code asks you to approve it once.
 - **Tools:** `get_profile`, `list_missing_fields`, `update_profile_field`, `review_profile`, `check_apply_page`,
-  `match_form_fields`, `pipeline_add`, `pipeline_update`, `pipeline_list`, `pipeline_due`, `fit_check`.
+  `match_form_fields`, `pipeline_add`, `pipeline_update`, `pipeline_list`, `pipeline_due`, `pipeline_stale`, `fit_check`.
   None of them can submit a form, send email, or navigate a browser.
 - **Filling forms:** the `fill-application` skill (`.claude/skills/fill-application/SKILL.md`) is the rulebook.
+- **Practices adopted from ai-job-search** (credited in `NOTICE`): a posting integrity guard on pasted or emailed text,
+  a deterministic job key so the same posting is stored once, and default follow-up (10 days) and stale (60 days) dates.
 - **Local only:** the dev server binds to `127.0.0.1`; data lives in `.data/` (git-ignored, mode 0600).
 - **Delete everything:** `npm run purge` (asks you to type PURGE).
 - **Tests:** `npm test`.

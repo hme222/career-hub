@@ -182,11 +182,11 @@ function LinkedIn({ data }: { data: LinkedInExport | null }) {
   );
 }
 
-type PipelineData = { all: PipelineRecord[]; due: PipelineRecord[] };
+type PipelineData = { all: PipelineRecord[]; due: PipelineRecord[]; stale: PipelineRecord[] };
 
 function Pipeline({ data }: { data: Loaded<PipelineData> }) {
   if (data.error) return <Note>Pipeline: {data.error}</Note>;
-  const { all = [], due = [] } = data.data ?? {};
+  const { all = [], due = [], stale = [] } = data.data ?? {};
   if (!all.length) return <Note>No jobs tracked yet. Ask the agent to add one, or add it through the career-hub tools.</Note>;
   return (
     <>
@@ -209,6 +209,12 @@ function Pipeline({ data }: { data: Loaded<PipelineData> }) {
       ) : (
         <Note>Nothing due.</Note>
       )}
+      {stale.length ? (
+        <>
+          <h3 className="mt-4 font-medium">Quiet for 60+ days</h3>
+          <p className="mt-1 text-black/70">{stale.map((j) => `${j.title} · ${j.company}`).join("; ")}. Follow up or close them.</p>
+        </>
+      ) : null}
     </>
   );
 }
@@ -252,7 +258,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
     load(async (): Promise<PipelineData> => {
       const db = openPipeline();
       try {
-        return { all: db.list(), due: db.dueFollowUps(today) };
+        return { all: db.list(), due: db.dueFollowUps(today), stale: db.stale(today) };
       } finally {
         db.close();
       }

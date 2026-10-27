@@ -104,5 +104,9 @@ export type PipelineRecord = {
   /** ISO date YYYY-MM-DD */
   nextFollowUp?: string;
   notes?: string;
+  /** Deterministic company+title key used to spot the same posting arriving twice. */
+  jobKey: string;
   createdAt: string;
+  /** Last change; drives the stale-application sweep. */
+  updatedAt: string;
 };

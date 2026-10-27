@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { openPipeline, type Pipeline } from "./pipeline";
+import { DatabaseSync } from "node:sqlite";
+import { FOLLOW_UP_DAYS, openPipeline, STALE_DAYS, type Pipeline } from "./pipeline";
 import type { PipelineRecord } from "./types";
 
 const run = promisify(execFile);
@@ -78,4 +79,94 @@ describe("pipeline", () => {
     await writer;
     expect(db.list()).toHaveLength(200);
   }, 30_000);
+});
+
+describe("job key and duplicates", () => {
+  it("stores a job key and finds a posting again however it is cased", () => {
+    const r = db.add({ ...base, company: "Acme Corp", title: "Product Designer" });
+    expect(r.jobKey).toBe("acme-corp_product-designer");
+    expect(db.findByKey({ company: "ACME  corp", title: "product designer" })?.id).toBe(r.id);
+    expect(db.findByKey({ company: "Other", title: "Product Designer" })).toBeUndefined();
+  });
+});
+
+describe("follow-up defaults and stale sweep", () => {
+  let clock = new Date("2026-11-01T12:00:00Z");
+  let timed: Pipeline;
+  beforeEach(async () => {
+    clock = new Date("2026-11-01T12:00:00Z");
+    timed = openPipeline(path.join(await mkdtemp(path.join(tmpdir(), "pipeline-t-")), "jobs.sqlite"), { now: () => clock });
+  });
+  afterEach(() => timed.close());
+
+  it("uses the documented thresholds", () => {
+    expect(FOLLOW_UP_DAYS).toBe(10);
+    expect(STALE_DAYS).toBe(60);
+  });
+
+  it("sets applied date and a follow-up 10 days later when a job is marked applied without one", () => {
+    const r = timed.add(base);
+    const u = timed.update(r.id, { stage: "applied" });
+    expect(u.appliedOn).toBe("2026-11-01");
+    expect(u.nextFollowUp).toBe("2026-11-11");
+  });
+
+  it("counts from an explicit applied date and rolls over month and year", () => {
+    const r = timed.add(base);
+    expect(timed.update(r.id, { stage: "applied", appliedOn: "2026-12-25" }).nextFollowUp).toBe("2027-01-04");
+  });
+
+  it("never overrides a follow-up the owner set", () => {
+    const r = timed.add({ ...base, nextFollowUp: "2026-11-20" });
+    expect(timed.update(r.id, { stage: "applied" }).nextFollowUp).toBe("2026-11-20");
+    const r2 = timed.add(base);
+    expect(timed.update(r2.id, { stage: "applied", nextFollowUp: "2026-11-03" }).nextFollowUp).toBe("2026-11-03");
+  });
+
+  it("does not invent a follow-up for stages other than applied", () => {
+    const r = timed.add(base);
+    expect(timed.update(r.id, { stage: "fit-checked" }).nextFollowUp).toBeUndefined();
+  });
+
+  it("lists open applications quiet for 60 days and no others", () => {
+    const quiet = timed.add({ ...base, title: "quiet", stage: "applied" });
+    const interview = timed.add({ ...base, title: "interview", stage: "interview" });
+    const saved = timed.add({ ...base, title: "just saved", stage: "saved" });
+    const closed = timed.add({ ...base, title: "closed", stage: "closed" });
+    clock = new Date("2026-12-15T12:00:00Z"); // 44 days later
+    const fresh = timed.add({ ...base, title: "fresh", stage: "applied" });
+    expect(timed.stale("2026-12-15").map((j) => j.id)).toEqual([]);
+    clock = new Date("2027-01-05T12:00:00Z"); // 65 days after the first batch, 21 after fresh
+    timed.update(interview.id, { notes: "heard back" }); // activity resets its clock
+    const ids = timed.stale("2027-01-05").map((j) => j.id);
+    expect(ids).toEqual([quiet.id]);
+    expect(ids).not.toContain(saved.id);
+    expect(ids).not.toContain(closed.id);
+    expect(ids).not.toContain(fresh.id);
+    expect(timed.stale("2027-01-05", 100)).toEqual([]);
+  });
+});
+
+describe("schema migration", () => {
+  it("upgrades an older database in place, keeping rows and backfilling the new columns", async () => {
+    const old = path.join(await mkdtemp(path.join(tmpdir(), "pipeline-old-")), "jobs.sqlite");
+    const raw = new DatabaseSync(old);
+    raw.exec(`CREATE TABLE jobs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL, company TEXT NOT NULL, employer_domain TEXT NOT NULL,
+      posting_url TEXT NOT NULL, description TEXT, source TEXT NOT NULL, stage TEXT NOT NULL,
+      contact_name TEXT, contact_relationship TEXT, referral_status TEXT,
+      applied_on TEXT, next_follow_up TEXT, notes TEXT, created_at TEXT NOT NULL)`);
+    raw.prepare("INSERT INTO jobs (title, company, employer_domain, posting_url, source, stage, created_at) VALUES (?,?,?,?,?,?,?)")
+      .run("Designer", "Acme", "acme.com", "https://acme.com/j", "manual", "saved", "2026-10-01T00:00:00.000Z");
+    raw.close();
+    const migrated = openPipeline(old);
+    const [r] = migrated.list();
+    expect(r.title).toBe("Designer");
+    expect(r.jobKey).toBe("acme_designer");
+    expect(r.updatedAt).toBe("2026-10-01T00:00:00.000Z");
+    expect(migrated.findByKey({ company: "acme", title: "designer" })?.id).toBe(r.id);
+    migrated.close();
+    openPipeline(old).close(); // opening again is safe
+  });
 });

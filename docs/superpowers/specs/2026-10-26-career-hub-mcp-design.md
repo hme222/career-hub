@@ -43,7 +43,7 @@ Each gets its own plan and a short design step before it is built. Only project 
 
 - No auto-submit, no sending of email (Gmail stays read-only and the MCP has no send tool), no creating accounts or passwords for the owner.
 - No multi-user, public visitors, sharing links or cloud sync (these stay in `ROADMAP.md`).
-- No LinkedIn scraping.
+- No LinkedIn scraping *with a login*. (Revised 2026-10-27, see revision 3.)
 - Full scoring and ranking from `ROADMAP.md`. Project 1 includes only a light, explainable fit check.
 - No tool that hides values from the agent (dropped; see Data classification).
 
@@ -159,3 +159,23 @@ A private page behind the existing Google sign-in with an owner-email check in e
 - Conservative matching with saved real-form samples as tests.
 - Email alerts before site scraping for discovery.
 - Groundwork step 0 (version control and local hardening) comes first.
+
+## Revision 3 (2026-10-27): decisions and practices adopted from ai-job-search
+
+Reviewed `ai-job-search-dev/ai-job-search` (MIT, v1.7.3). Owner decisions made that day:
+
+- **Gmail stays on the hub's read-only path.** The career-hub MCP has no Gmail or send tool. The other project's `/gmail-sync` (which needs the claude.ai Gmail connector, whose tools include send, reply, forward and trash) is not used.
+- **"Edit in place, no new versions" covers every job**, not only Mount Sinai. Tailoring (project 4) edits the existing documents; it does not create per-application copies.
+- **LinkedIn discovery is allowed**, replacing the earlier no-scraping non-goal, with these limits: public job listings only, no login, no stored LinkedIn credentials or cookies, personal use, robots rules checked first, low request rate. LinkedIn's terms discourage scraping, so the owner accepts that risk (its own CLI says "personal use only"). Discovery itself is project 3.
+
+Practices adopted (own implementations credited in `NOTICE`; their text is MIT licensed):
+
+1. **Posting integrity guard.** Untrusted text (postings, email) is cleaned of invisible characters and scanned for instruction-shaped lines and mixed-script look-alike words before it is stored or read. Findings are advisory and quoted; nothing is silently removed except invisible characters. Text mode now; HTML mode (hidden elements, comments) arrives with projects 2 and 3, where HTML first enters the system.
+2. **Deterministic job key** (company + title, ASCII slug, length-capped with a hash, numeric-id fallback for non-Latin titles) so the same posting arriving from email, an alert and a site is stored once.
+3. **Follow-up and stale defaults:** an application gets a follow-up date 10 days after it is marked applied unless one is given; open applications quiet for 60 days are listed as stale.
+
+Noted for later projects:
+- **Project 3:** check robots rules before fetching a site; keep a "seen" state so repeated scrapes do not re-add jobs (the job key above is the dedupe).
+- **Project 4:** a factual-grounding audit: every claim in a tailored document must trace to a fact in the profile or the master resume, and an ungrounded claim is removed. A reviewer pass after drafting.
+- **CSV export, if added:** neutralize cells that start with `=`, `+`, `-` or `@`.
+- **Tests as documentation:** keep status vocabulary and security rules pinned by tests (the hub already does for the matcher and verifier).
