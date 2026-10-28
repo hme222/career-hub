@@ -179,3 +179,38 @@ Noted for later projects:
 - **Project 4:** a factual-grounding audit: every claim in a tailored document must trace to a fact in the profile or the master resume, and an ungrounded claim is removed. A reviewer pass after drafting.
 - **CSV export, if added:** neutralize cells that start with `=`, `+`, `-` or `@`.
 - **Tests as documentation:** keep status vocabulary and security rules pinned by tests (the hub already does for the matcher and verifier).
+
+## Revision 4 (2026-10-28): "what jobs am I likely to hear back from?" (projects 2 and 3)
+
+The owner wants to ask in chat, "what jobs are available that I'm 4/5 likely to get a call back for?" and get a short, ranked, explained answer. A senior-recruiter review of that idea changed the design as follows. Nothing here is built yet; it needs the owner's approval of the full project 2 and 3 design first.
+
+### Target roles (owner, 2026-10-28)
+
+Roles worth a call, in addition to Digital Product Designer:
+
+- **UX Researcher**
+- **UX Engineer**
+
+Discovery searches all three titles (and close variants) and the score is computed per role family. Digital Product Designer is kept but is expected to score lower for senior titles, because the recent work history reads as training and administration (see Feedback 3). Which role family a job belongs to is shown next to its score.
+
+### Recruiter feedback adopted
+
+1. **The score is an estimate, never a probability.** A cold application, even a strong match, usually gets a human reply well under 10% of the time (rough figure; to be replaced by the owner's own history). So a 4 must be earned and the answer says so in plain words. Scores are whole numbers with a one-line meaning, never decimals.
+2. **Fit is only one input.** The score also weighs:
+   - **Freshness**: the first 24 to 72 hours matter most.
+   - **Applicant volume**: easy-apply and heavily shared postings are crowded within hours.
+   - **Whether the job is real**: signs of a ghost or repost (long-open, reposted, no named hiring manager, no pay range) lower the score.
+   - **Knockout questions**: years of experience, location, pay range, work authorization, checked against the profile.
+   - **Warm path**: a referral, a known contact, or a recruiter who wrote first raises the score the most.
+3. **Title and history mismatch is scored honestly.** Screens match on title and years in function. The hub states the gap per role (for example, years in UX research or front-end work shown on the resume) instead of hiding it. The healthcare and Epic training angle, and veteran hiring programs, are treated as a hypothesis for where the story fits best; the first results should be checked against what actually gets replies.
+4. **Two numbers, not one:** likelihood of a reply, and how much the owner wants the job (set by her, by role family and by a short "would you be glad to get this call" tag). The list is ordered by both, so a 4 she does not want does not top the list.
+5. **No false precision from no data.** Until there are enough outcomes (about 20 applications with known results), each score level is shown with a plain-words meaning only. Project 2 supplies the data: replies, interviews and rejections found in Gmail, kept as outcomes on the pipeline record.
+6. **Every near miss says how to raise it**, for example "3 now; applying today or a referral from a named contact would make it a 4."
+7. **Output is an action list, not a table to browse:** default shows only scores of 4 or higher; if none, the nearest 3 are shown with the reason each missed. Each entry has a next step: apply now, message this person first, or wait and skip. Quality over volume; the tool never suggests mass applying.
+8. **Honesty line** appears on every answer: "This is an estimate from the signals above, not a prediction."
+
+### Still open
+
+- The owner's number of applications sent and how many got any reply (used to calibrate and to set the first thresholds).
+- Which sites are searched first, and the order (email alerts first, then public listings).
+- How project 4 handles three role families under the "edit in place, no new versions" rule: the single resume is edited for each application, and a role-family headline choice is an owner decision made per application.
