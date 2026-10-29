@@ -193,6 +193,10 @@ Roles worth a call, in addition to Digital Product Designer:
 
 Discovery searches all three titles (and close variants) and the score is computed per role family. Digital Product Designer is kept but is expected to score lower for senior titles, because the recent work history reads as training and administration (see Feedback 3). Which role family a job belongs to is shown next to its score.
 
+### Named email source (owner, 2026-10-29)
+
+The weekly email with the subject **"UX Jobs Weekly"** is a required discovery source. Project 3 matches it by subject (case-insensitive), reads it through the hub's existing read-only Gmail path, and pulls every job link from it. It is checked first for UX Researcher and UX Engineer roles. Today the hub's alert reader only matches LinkedIn, Indeed and Glassdoor links, so this email is not read yet; the link extractor must accept the newsletter's own job links (after the posting integrity guard in HTML mode) and record the newsletter as the source on each job. Each issue is read once: the job key dedupes repeats across weeks.
+
 ### Recruiter feedback adopted
 
 1. **The score is an estimate, never a probability.** A cold application, even a strong match, usually gets a human reply well under 10% of the time (rough figure; to be replaced by the owner's own history). So a 4 must be earned and the answer says so in plain words. Scores are whole numbers with a one-line meaning, never decimals.
