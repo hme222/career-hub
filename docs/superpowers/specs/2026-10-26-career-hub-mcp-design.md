@@ -215,6 +215,6 @@ The weekly email with the subject **"UX Jobs Weekly"** is a required discovery s
 
 ### Still open
 
-- The owner's number of applications sent and how many got any reply (used to calibrate and to set the first thresholds).
+- Calibration data (owner, 2026-10-29): one application sent, to Mount Sinai through a referral; no reply yet, and no other applications. That is one data point, so scores stay in plain words only and thresholds are not tuned. The follow-up date for Mount Sinai (10 days after applied) and a nudge to the referrer are the first action items.
 - Which sites are searched first, and the order (email alerts first, then public listings).
 - How project 4 handles three role families under the "edit in place, no new versions" rule: the single resume is edited for each application, and a role-family headline choice is an owner decision made per application.
