@@ -70,6 +70,15 @@ ROLES = {
             'skills_tools': 'Figma, FigJam, Storybook, Mural, UserTesting, Jira, Confluence, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma, React',
         },
     },
+    '806186': {
+        'file': 'Hillary_Esposito_OTI_Senior_Product_Design_Fellow_806186_Resume.docx',
+        'note': 'NYC Office of Technology and Innovation, Senior Product Design Fellow (Brooklyn, 18-month grant)',
+        'override': {
+            'summary': 'Digital Product Designer with six years at Memorial Sloan Kettering and 13+ years of Army service. I take work from user research through content and interface design to a tested prototype: find where a service stalls, turn complex rules into plain language, and test fixes with the people who use them. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
+            'skills_research': 'user research (qualitative and quantitative), interviews, usability testing, surveys, competitor research, service blueprints, journey maps and touchpoints, personas, plain-language content design, design systems and processes, human-centered design, accessibility (WCAG 2.2 AA, VoiceOver)',
+            'skills_tools': 'Figma, FigJam, Storybook, Mural, UserTesting, Jira, Confluence, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma, React',
+        },
+    },
     '803212': {
         'file': 'Hillary_Esposito_NYC_Health_UX_Engineer_803212_Resume.docx',
         'note': 'NYC Health Department, Health Product Development & Engineering Lead (Queens)',
