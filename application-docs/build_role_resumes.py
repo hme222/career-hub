@@ -81,6 +81,16 @@ ROLES = {
             'skills_tools': 'Figma, FigJam, Storybook, Mural, UserTesting, Jira, Confluence, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma, React',
         },
     },
+    '5392007008': {
+        'file': 'Hillary_Esposito_Anthropic_UX_Researcher_Platform_5392007008_Resume.docx',
+        'note': 'Anthropic, User Experience Researcher, Platform (Greenhouse job 5392007008)',
+        'override': {
+            'headline': 'PRODUCT DESIGNER | UX RESEARCH (INTERVIEWS, SURVEYS, USABILITY) & AI-ASSISTED PROTOTYPING',
+            'summary': 'Product designer with a UX research focus, six years at Memorial Sloan Kettering and 13+ years of Army service. I run interviews, surveys, and usability tests, then turn findings into journey maps and tested prototypes, and I direct AI-assisted builds of working prototypes. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
+            'skills_research': 'user research (qualitative and quantitative), interviews, surveys, usability testing, synthesis, confidence-rated findings, competitor research, journey maps, service blueprints, personas, human-centered design, accessibility (WCAG 2.2 AA, VoiceOver)',
+            'skills_tools': 'UserTesting, FigJam, Figma, Storybook, React, AI-assisted prototyping, Jira, Confluence, Mural, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma',
+        },
+    },
     '803212': {
         'file': 'Hillary_Esposito_NYC_Health_UX_Engineer_803212_Resume.docx',
         'note': 'NYC Health Department, Health Product Development & Engineering Lead (Queens)',
