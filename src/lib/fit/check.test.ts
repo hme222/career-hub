@@ -37,6 +37,22 @@ describe("fitCheck", () => {
     expect(r.wording).toEqual([]);
   });
 
+  it("builds a scorecard that sorts lines, rates them, and marks gaps instead of claiming proof", () => {
+    const r = fitCheck(
+      job(
+        "Requirements\n- Experience with usability testing and Figma\n- Must be authorized to work in the US\n- 7+ years of experience\n- Experience with Kubernetes\n- Strong communicator\nNice to have\n- Familiarity with Epic",
+      ),
+      profile,
+    );
+    const by = (s: string) => r.scorecard.find((x) => x.line.includes(s))!;
+    expect(by("usability testing")).toMatchObject({ category: "skills", requirement: "required", rating: "strong" });
+    expect(by("usability testing").gap).toBeUndefined();
+    expect(by("authorized")).toMatchObject({ category: "details", rating: "unclear" });
+    expect(by("authorized").gap).toContain("[GAP");
+    expect(by("Kubernetes")).toMatchObject({ rating: "missing" });
+    expect(by("Epic").requirement).toBe("preferred");
+  });
+
   it("does not match a term inside a longer word", () => {
     const r = fitCheck(job("We value a reactive team culture."), profile);
     expect(r.strengths.join(" ").toLowerCase()).not.toContain("react");
@@ -64,6 +80,7 @@ describe("fitCheck", () => {
     expect(r.strengths.join(" ").toLowerCase()).toContain("epic");
     expect(JSON.stringify(r)).not.toContain(profile.identity.email);
     expect(JSON.stringify(r).length).toBeLessThan(5000);
+    expect(r.scorecard).toEqual([]);
   });
 
   it("stays fast and does not throw on a posting beyond the scan cap", () => {

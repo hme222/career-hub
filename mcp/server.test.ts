@@ -9,7 +9,7 @@ import { writeProfile } from "@/lib/profile/store";
 import { createServer } from "./tools";
 
 const EXPECTED_TOOLS = [
-  "check_apply_page", "fit_check", "get_profile", "list_missing_fields", "match_form_fields",
+  "check_apply_page", "fit_check", "get_profile", "list_missing_fields", "listing_check", "match_form_fields",
   "pipeline_add", "pipeline_due", "pipeline_list", "pipeline_stale", "pipeline_update", "review_bullets", "review_profile", "update_profile_field",
 ];
 
@@ -166,6 +166,20 @@ describe("pipeline tools", () => {
     const out = (await call("fit_check", { jobId: id })).json();
     expect(out.strengths.join(" ").toLowerCase()).toContain("epic");
     expect(out.gaps.join(" ").toLowerCase()).toContain("kubernetes");
+  });
+
+  it("fit_check returns a scorecard with gap markers", async () => {
+    const { id } = (await call("pipeline_add", { ...job, description: "Requirements\n- Experience with usability testing\n- Experience with Kubernetes" })).json().job;
+    const out = (await call("fit_check", { jobId: id })).json();
+    expect(out.scorecard.map((r: { rating: string }) => r.rating)).toEqual(["strong", "missing"]);
+  });
+
+  it("listing_check judges a stored posting and flags a thin one", async () => {
+    const { id } = (await call("pipeline_add", { ...job, description: "Always hiring for our talent pool." })).json().job;
+    const out = (await call("listing_check", { jobId: id })).json();
+    expect(out.verdict).toBe("skip");
+    expect(out.note).toContain("employer's own site");
+    expect((await call("listing_check", { jobId: 9999 })).isError).toBe(true);
   });
 
   it("fit_check on an unknown job is an error, not a crash", async () => {

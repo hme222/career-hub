@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { fitCheck } from "@/lib/fit/check";
+import { listingCheck } from "@/lib/fit/listing";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "@/lib/jobs/types";
 import { knockoutLabels, matchFields } from "@/lib/profile/match";
@@ -321,6 +322,22 @@ export function createServer(deps: Deps = {}): McpServer {
           await readProfile(deps.profilePath),
         );
         return { result: ok({ ...result, integrity }) };
+      }),
+  );
+
+  server.registerTool(
+    "listing_check",
+    {
+      description:
+        "Ghost-job read for a stored job: evergreen wording, vague or short duties, no salary range, no named team, long-open listings. Returns apply / apply with caution / skip with the signals. A judgment from wording only; the owner still reads the real posting on the employer's site.",
+      inputSchema: { jobId: z.number().int() },
+    },
+    ({ jobId }) =>
+      run("listing_check", {}, async () => {
+        const job = withPipeline((db) => db.list().find((j) => j.id === jobId));
+        if (!job) return { result: fail(`Job ${jobId} not found.`) };
+        const { description, integrity } = guardFields({ description: job.description ?? "" });
+        return { result: ok({ ...listingCheck({ description: description ?? "", createdAt: job.createdAt, today: today() }), integrity }) };
       }),
   );
 

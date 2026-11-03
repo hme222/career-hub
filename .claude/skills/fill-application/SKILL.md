@@ -48,5 +48,5 @@ owner presses the final button herself.
 3. `match_form_fields`, fill the matched fields, and re-read the page to confirm each landed.
 4. Finish with a short summary: filled (labels only), left blank (label and reason), and what she must do
    next (attachments, questions in her own words, the final submit).
-5. If it helps her, call `fit_check` for the job and offer the referral next step before she applies.
+5. If it helps her, call `listing_check` (is this a real, specific opening?) and `fit_check` for the job and offer the referral next step before she applies.
    After she applies, offer to set the pipeline stage to `applied` and a follow-up date with `pipeline_update`.

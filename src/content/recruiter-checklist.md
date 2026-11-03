@@ -56,10 +56,23 @@ section with a live read when access works.
 - **Bullet formula:** Accomplished [X] as measured by [Y] by doing [Z]. X is the result, Y the number that
   proves it, Z what you did. Never invent the number (formula credit: Sabrina Ramonov, as relayed by the newsletter).
 
+## Real listings and requirement scorecards (from Cindy Zhu's free guides, retrieved 2026-11-03; her judgment, not research)
+
+- **Ghost-job signals:** vague duties, evergreen wording ("talent pool", "future openings"), no salary range, no
+  named team or reporting line, a listing open or reposted for months. It is a judgment from wording, so the
+  owner still reads the real posting on the employer's site before applying.
+- **Scorecard:** sort each requirement into knockout details, qualifications, skills, or traits; separate
+  required from preferred; rate the profile Strong, Partial, Missing, or unclear. Mark proof you lack as a gap.
+  A keyword is not evidence.
+- **Rehearse against the same gaps:** a mock interview should press on the weak scorecard rows and never
+  inflate a score or invent experience.
+
 ## How the code uses this
 
 - `src/lib/profile/review.ts` applies the contact, link, name and headline rules.
 - `src/lib/fit/check.ts` applies tailoring, transferable skills, the referral prompt, and posting-wording hints.
 - `src/lib/profile/bullets.ts` applies the results-over-duties rule and the bullet formula (`review_bullets`).
 - `src/lib/profile/match.ts` (`knockoutLabels`) flags knockout questions on forms.
+- `src/lib/fit/listing.ts` (`listing_check`) applies the ghost-job signals; `fit_check` also returns the requirement scorecard.
+- `.claude/skills/interview-rehearsal/SKILL.md` runs the mock interview against those gaps.
 - `application-docs/lint_resume.py` checks resumes for layouts an applicant tracking system may not read.

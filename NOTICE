@@ -5,3 +5,9 @@ stale-application thresholds. The code here is an independent TypeScript
 implementation with its own tests; no source files were copied.
 
 ai-job-search is copyright its contributors and licensed under the MIT License.
+
+Career Hub's listing-quality check, requirement scorecard and interview-rehearsal skill follow the approach
+of free guides by Cindy Zhu (https://cindyzhu.com.au/guides): "How to find real jobs (not ghost jobs) with
+Claude", "ATS scorecard builder", and "Build an interview room in Claude". The signals, criteria and skill
+text here are written independently; no guide text or prompts were copied. Her terms allow personal use of
+the guides, not resale. The bullet formula comes via the same guides, credited there to Sabrina Ramonov.
