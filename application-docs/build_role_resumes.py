@@ -16,6 +16,8 @@ from docx.shared import Pt, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lint_resume import report as lint_report
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT_DIR = os.environ.get('RESUME_OUT_DIR', '/Users/hills_mac/Downloads/')
@@ -179,6 +181,7 @@ def build(job_id):
     path = os.path.join(OUT_DIR, spec['file'])
     d.save(path)
     print('wrote', path)
+    lint_report(path)
 
 if __name__ == '__main__':
     ids = sys.argv[1:] or list(ROLES)

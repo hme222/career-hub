@@ -28,6 +28,7 @@ export const FIELD_TIERS = {
   needsSponsorship: "private",
   salaryExpectation: "private",
   startDate: "private",
+  noticePeriod: "private",
 } as const satisfies Record<string, Tier>;
 
 export type FieldKey = keyof typeof FIELD_TIERS;
@@ -71,6 +72,7 @@ export const ProfileSchema = z.object({
     needsSponsorship: text.optional(),
     salaryExpectation: text.optional(),
     startDate: text.optional(),
+    noticePeriod: text.optional(),
   }),
 });
 

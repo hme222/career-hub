@@ -13,7 +13,7 @@ import { readProfile, writeProfile } from "@/lib/profile/store";
 
 const MAX_VALUE = 500;
 const IDENTITY_KEYS = ["firstName", "lastName", "email", "phone", "city", "linkedinUrl", "portfolioUrl"] as const;
-const OWNER_KEYS = ["streetAddress", "postalCode", "workAuthorization", "needsSponsorship", "salaryExpectation", "startDate"] as const;
+const OWNER_KEYS = ["streetAddress", "postalCode", "workAuthorization", "needsSponsorship", "salaryExpectation", "startDate", "noticePeriod"] as const;
 
 async function requireOwner(): Promise<void> {
   if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");

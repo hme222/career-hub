@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import ghFixture from "./fixtures/greenhouse-labels.json";
 import leverFixture from "./fixtures/lever-labels.json";
 import workdayFixture from "./fixtures/workday-labels.json";
-import { matchFields, normalizeLabel } from "./match";
+import { knockoutLabels, matchFields, normalizeLabel } from "./match";
 import { buildSeedProfile } from "./seed";
 import type { Profile } from "./schema";
 
@@ -161,5 +161,19 @@ describe("start date and salary labels (review finding 1)", () => {
     for (const l of ["Earliest start date", "Available start date", "When is the earliest you would want to start working with us?"]) {
       expect(keyOf([l], l), l).toBe("startDate");
     }
+  });
+});
+
+describe("notice period and knockout labels", () => {
+  it("maps notice period labels to noticePeriod", () => {
+    for (const l of ["Notice period", "Current notice period", "What is your notice period?"]) {
+      expect(matchFields([l], { ...profile, owner: { noticePeriod: "2 weeks" } }).matched[0]?.key, l).toBe("noticePeriod");
+    }
+  });
+
+  it("flags knockout questions by key and by phrase, not ordinary fields", () => {
+    expect(knockoutLabels(["First Name", "Expected salary", "Are you authorized to work in the US?", "Will you require sponsorship?", "Do you hold an active security clearance?"])).toEqual([
+      "Expected salary", "Are you authorized to work in the US?", "Will you require sponsorship?", "Do you hold an active security clearance?",
+    ]);
   });
 });

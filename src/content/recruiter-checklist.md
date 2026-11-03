@@ -44,7 +44,22 @@ section with a live read when access works.
 - Follow up on a set date; response speed matters.
 - Apply selectively: a fit check before an application beats volume.
 
+## ATS reality (from a general career newsletter, 2026-11-03; hygiene, not research)
+
+- A system stores and ranks applications; it does not usually bin a resume for its font. What does
+  knock people out is fixable:
+  - **Knockout questions** on the form (work rights, notice, salary) can screen an application out
+    automatically. Answer accurately.
+  - **Not matching the job description.** Use the posting's wording where it truthfully matches the work.
+  - **Layouts the system cannot read:** two columns, text boxes, text inside graphics.
+  - **Duties instead of results.** Nothing for a recruiter to search for.
+- **Bullet formula:** Accomplished [X] as measured by [Y] by doing [Z]. X is the result, Y the number that
+  proves it, Z what you did. Never invent the number (formula credit: Sabrina Ramonov, as relayed by the newsletter).
+
 ## How the code uses this
 
 - `src/lib/profile/review.ts` applies the contact, link, name and headline rules.
-- `src/lib/fit/check.ts` applies tailoring, transferable skills, and the referral prompt.
+- `src/lib/fit/check.ts` applies tailoring, transferable skills, the referral prompt, and posting-wording hints.
+- `src/lib/profile/bullets.ts` applies the results-over-duties rule and the bullet formula (`review_bullets`).
+- `src/lib/profile/match.ts` (`knockoutLabels`) flags knockout questions on forms.
+- `application-docs/lint_resume.py` checks resumes for layouts an applicant tracking system may not read.

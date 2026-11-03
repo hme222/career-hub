@@ -115,6 +115,7 @@ async function ProfileView() {
               <Field label="Needs sponsorship" name="needsSponsorship" value={profile.owner.needsSponsorship} hint="Yes or No" />
               <Field label="Salary expectation" name="salaryExpectation" value={profile.owner.salaryExpectation} />
               <Field label="Earliest start date" name="startDate" value={profile.owner.startDate} />
+              <Field label="Notice period" name="noticePeriod" value={profile.owner.noticePeriod} hint="For example: 2 weeks, or available now" />
             </div>
             <Save />
           </Card>

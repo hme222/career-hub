@@ -10,7 +10,7 @@ import { createServer } from "./tools";
 
 const EXPECTED_TOOLS = [
   "check_apply_page", "fit_check", "get_profile", "list_missing_fields", "match_form_fields",
-  "pipeline_add", "pipeline_due", "pipeline_list", "pipeline_stale", "pipeline_update", "review_profile", "update_profile_field",
+  "pipeline_add", "pipeline_due", "pipeline_list", "pipeline_stale", "pipeline_update", "review_bullets", "review_profile", "update_profile_field",
 ];
 
 let deps: { profilePath: string; jobsPath: string; auditPath: string };
@@ -111,6 +111,18 @@ describe("form tools", () => {
     expect(out.matched).toHaveLength(1);
     expect(out.matched[0]).toMatchObject({ key: "firstName", value: "Hillary", tier: "standard" });
     expect(out.unmatched.map((u: { reason: string }) => u.reason).sort()).toEqual(["ask-owner", "refuse"]);
+  });
+
+  it("match_form_fields flags knockout questions without changing what is filled", async () => {
+    const out = (await call("match_form_fields", { ...good, labels: ["First Name", "Are you willing to relocate?", "Notice period", "Salary expectation"] })).json();
+    expect(out.knockout).toEqual(["Are you willing to relocate?", "Notice period", "Salary expectation"]);
+    expect(out.knockoutNote).toContain("screen an application out");
+  });
+
+  it("review_bullets flags a duty bullet and shows the formula", async () => {
+    const out = (await call("review_bullets", { bullets: ["Responsible for filing", "Cut resupply time 85%"] })).json();
+    expect(out.findings).toHaveLength(1);
+    expect(out.findings[0].message).toContain("Accomplished [X]");
   });
 
   it("match_form_fields may return a private value on a verified page", async () => {

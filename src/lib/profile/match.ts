@@ -47,6 +47,7 @@ const EXACT: Record<string, FieldKey> = {
   "salary expectation": "salaryExpectation", "expected salary": "salaryExpectation",
   "desired salary": "salaryExpectation", "salary requirements": "salaryExpectation",
   "earliest start date": "startDate", "available start date": "startDate",
+  "notice period": "noticePeriod", "notice": "noticePeriod", "current notice period": "noticePeriod",
 };
 
 /** Labels that compete for the same slot; two from one group on one form make both ambiguous. */
@@ -67,6 +68,7 @@ function containsRule(norm: string): FieldKey | undefined {
     return "salaryExpectation";
   }
   if (norm.includes("earliest") && norm.includes("start")) return "startDate";
+  if (norm.includes("notice period")) return "noticePeriod";
   return undefined;
 }
 
@@ -110,4 +112,24 @@ export function matchFields(
     matched.push({ label: raw, key: c.key, tier: FIELD_TIERS[c.key], value });
   });
   return { matched, unmatched };
+}
+
+/**
+ * Knockout questions: answers an applicant tracking system may use to screen an
+ * application out automatically. Flagged so the owner confirms each answer is
+ * accurate; the flag never changes what gets filled.
+ */
+const KNOCKOUT_KEYS: readonly FieldKey[] = ["workAuthorization", "needsSponsorship", "salaryExpectation", "startDate", "noticePeriod"];
+const KNOCKOUT_PHRASES =
+  /\b(relocat\w*|security clearance|clearance|years of experience|years experience|on ?site|in office|commut\w*|background check|legally|eligible to work|willing to travel|at least 18)\b/;
+
+export function knockoutLabels(labels: string[]): string[] {
+  return labels
+    .filter((raw) => {
+      const norm = normalizeLabel(raw.length > MAX_LABEL ? "" : raw);
+      if (!norm) return false;
+      const c = classify(raw, norm);
+      return (c.kind === "key" && KNOCKOUT_KEYS.includes(c.key)) || KNOCKOUT_PHRASES.test(norm);
+    })
+    .map((l) => l.slice(0, MAX_REPORTED_LABEL));
 }

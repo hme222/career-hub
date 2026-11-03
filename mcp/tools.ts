@@ -3,7 +3,8 @@ import { z } from "zod";
 import { fitCheck } from "@/lib/fit/check";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "@/lib/jobs/types";
-import { matchFields } from "@/lib/profile/match";
+import { knockoutLabels, matchFields } from "@/lib/profile/match";
+import { reviewBullets } from "@/lib/profile/bullets";
 import { reviewProfile } from "@/lib/profile/review";
 import { FIELD_KEYS, FIELD_TIERS, flattenProfile, type Profile } from "@/lib/profile/schema";
 import { missingFields, readProfile, writeProfile } from "@/lib/profile/store";
@@ -180,6 +181,16 @@ export function createServer(deps: Deps = {}): McpServer {
     () => run("review_profile", {}, async () => ({ result: ok({ findings: reviewProfile(await readProfile(deps.profilePath)) }) })),
   );
 
+  server.registerTool(
+    "review_bullets",
+    {
+      description:
+        "Check resume bullets for results: flags duty openers, bullets with no number or outcome, and very long bullets, and gives the Accomplished-X-measured-by-Y-by-doing-Z formula to rewrite with. Advice only; never supply a number the owner cannot source.",
+      inputSchema: { bullets: z.array(z.string().max(1000)).max(200) },
+    },
+    ({ bullets }) => run("review_bullets", {}, async () => ({ result: ok({ findings: reviewBullets(bullets) }) })),
+  );
+
   const pageArgs = {
   pageUrl: z.string(),
   employerDomain: z.string(),
@@ -219,7 +230,19 @@ export function createServer(deps: Deps = {}): McpServer {
           };
         }
         const { matched, unmatched } = matchFields(labels, await readProfile(deps.profilePath));
-        return { result: ok({ matched, unmatched, pageCheck: check.reason }) };
+        const knockout = knockoutLabels(labels);
+        return {
+          result: ok({
+            matched,
+            unmatched,
+            pageCheck: check.reason,
+            knockout,
+            ...(knockout.length && {
+              knockoutNote:
+                "These questions can screen an application out automatically. Tell the owner which ones they are and have her confirm each answer is accurate before she submits.",
+            }),
+          }),
+        };
       });
     },
   );

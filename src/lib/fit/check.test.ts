@@ -24,6 +24,19 @@ describe("fitCheck", () => {
     expect(r.gaps.join(" | ").toLowerCase()).toContain("kubernetes");
   });
 
+  it("suggests the posting's wording when the profile names the same work differently", () => {
+    const r = fitCheck(job("We need strong service design and journey mapping skills."), profile);
+    expect(r.wording.join(" | ")).toContain('"service design"');
+    expect(r.wording.join(" | ")).toContain("service blueprints");
+    expect(r.gaps.join(" ")).not.toContain("service design");
+  });
+
+  it("still lists a UX term as a gap when nothing in the profile resembles it", () => {
+    const r = fitCheck(job("Experience with information architecture is required."), profile);
+    expect(r.gaps.join(" ")).toContain("information architecture");
+    expect(r.wording).toEqual([]);
+  });
+
   it("does not match a term inside a longer word", () => {
     const r = fitCheck(job("We value a reactive team culture."), profile);
     expect(r.strengths.join(" ").toLowerCase()).not.toContain("react");
