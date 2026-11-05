@@ -96,9 +96,9 @@ ROLES = {
         'note': 'EY, Financial Services Technology Consulting, Product Designer - Senior (New York, NY; LinkedIn job 4484623017)',
         'override': {
             'headline': 'PRODUCT DESIGNER | AI-ASSISTED PROTOTYPING, WORKFLOW-DRIVEN & DATA-HEAVY PRODUCTS',
-            'summary': 'Product designer with an MHA, six years at Memorial Sloan Kettering and 13+ years of Army service. I take work from problem framing and user research through user flows and Figma to tested prototypes, and I direct AI-assisted builds of working prototypes. I design for role-based, approval-heavy workflows and present the case to leadership, product managers, IT, and UX. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
+            'summary': 'Product designer with an MHA, six years at Memorial Sloan Kettering and 13+ years of Army service. I take work from problem framing and user research through user flows and Figma to tested prototypes, and I prototype in Figma, Figma Make, and Claude Code and direct AI-assisted builds of working prototypes. I design for role-based, approval-heavy workflows and present the case to leadership, product managers, IT, and UX. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
             'skills_research': 'problem framing, user flows, user research (qualitative and quantitative), interviews, usability testing, surveys, competitor research, service blueprints, journey maps, personas, design systems and processes, human-centered design, accessibility (WCAG 2.2 AA, VoiceOver)',
-            'skills_tools': 'Figma, FigJam, Storybook, React, AI-assisted prototyping, Jira, Confluence, Mural, UserTesting, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma',
+            'skills_tools': 'Figma (daily; 90%+ of my work uses auto-layout and components), Figma Make, Claude Code, Cursor (past use), FigJam, Storybook, React, AI-assisted prototyping, Jira, Confluence, Mural, UserTesting, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma',
             'grove': BASE['grove'] + ' Waitlist landing page built; public launch planned for December 1, 2026.',
             'order': ['projects', 'experience', 'study', 'military', 'education'],
         },
