@@ -1,4 +1,5 @@
 import { SectionHeading } from "@/components/section-heading";
+import { AskBox } from "./ask-box";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, StageBadge, StageBar, StatTile } from "./visuals";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
@@ -535,6 +536,10 @@ export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pip
         <StatTile value={matches} label={ranked?.fallback ? "Near matches" : "Top matches"} note={`${alerts.data?.jobs.length ?? 0} jobs found`} color="var(--lilac)" emoji="✨" />
         <StatTile value={passes} label="Passes" note={saved ? `${saved} saved for later` : "part of the process"} color="var(--pink)" emoji="🫶" />
       </div>
+
+      <Card title="Ask your hub" emoji="💬" className="mt-4">
+        <AskBox />
+      </Card>
 
       {needsYou.length ? (
         <Card title="Needs you" emoji="💌" className="mt-4">
