@@ -15,6 +15,7 @@ export function vercelConfigured(): boolean {
 async function query(kind: string, extra: Record<string, string>) {
   const p = new URLSearchParams({ projectId: process.env.VERCEL_PROJECT_ID ?? "", ...extra });
   if (process.env.VERCEL_TEAM_ID) p.set("teamId", process.env.VERCEL_TEAM_ID);
+  else if (process.env.VERCEL_TEAM_SLUG) p.set("slug", process.env.VERCEL_TEAM_SLUG);
   const res = await fetch(`https://api.vercel.com/v1/query/web-analytics/${kind}?${p}`, {
     headers: { Authorization: `Bearer ${process.env.VERCEL_TOKEN}` },
     cache: "no-store",
