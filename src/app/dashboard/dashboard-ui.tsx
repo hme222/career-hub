@@ -1,6 +1,6 @@
 import { SectionHeading } from "@/components/section-heading";
 import { AskBox } from "./ask-box";
-import { Card, FamilyBadge, SaveButton, ScoreMeter, StageBadge, StageBar, StatTile } from "./visuals";
+import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, StageBadge, StageBar, StatTile } from "./visuals";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
@@ -84,7 +84,7 @@ function Jobs({ all }: { all: PipelineRecord[] }) {
         <Note>No open jobs.</Note>
       )}
       {closed.length ? (
-        <Fold label="Passes (closed)" count={closed.length}>
+        <Fold label="Closed (rejected or filled)" count={closed.length}>
           <ul className="divide-y divide-[var(--glass-border)]">
             {closed.map((j) => (
               <li key={j.id} className="py-2">
@@ -144,8 +144,8 @@ function host(url: string): string {
 
 function ScoredRow({ j }: { j: Scored }) {
   return (
-    <li className="py-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <li className="py-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <a href={j.url} target="_blank" rel="noreferrer" className="text-base font-medium hover:underline">
             {j.title}
@@ -154,10 +154,10 @@ function ScoredRow({ j }: { j: Scored }) {
         </div>
         <div className="flex flex-col items-end gap-1.5 text-xs">
           <span className="flex items-center gap-2">
-            Odds <ScoreMeter score={j.score} label="Reply odds" />
+            Chance of a reply <ScoreMeter score={j.score} label="Chance of a reply" />
           </span>
           <span className="flex items-center gap-2 text-[var(--muted)]">
-            You want it <ScoreMeter score={j.want} label="How much you want it" />
+            How much you want it <ScoreMeter score={j.want} label="How much you want it" />
           </span>
         </div>
       </div>
@@ -192,7 +192,7 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: R
   return (
     <>
       <p className="text-[var(--muted)]">
-        {d.jobs.filter((j) => j.employment === "full-time").length} full-time jobs (plus {d.jobs.filter((j) => j.employment === "interim").length} interim) in New York or remote US from {d.issues} recent email{d.issues === 1 ? "" : "s"}.
+        {d.jobs.filter((j) => j.employment === "full-time").length} full-time jobs{d.jobs.some((j) => j.employment === "interim") ? ` (and ${d.jobs.filter((j) => j.employment === "interim").length} contract or part-time)` : ""} in New York or remote US from {d.issues} recent email{d.issues === 1 ? "" : "s"}.
         {ranked.skipped ? ` ${ranked.skipped} hidden: already in your pipeline or you applied there.` : ""}
       </p>
       <h3 className="mt-4 font-medium">
@@ -202,13 +202,18 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: R
             ? "Nothing hits 4 yet. Nearest matches:"
             : "Worth applying to now"}
       </h3>
-      {ranked.best.length ? <ul className="divide-y divide-[var(--glass-border)]">{ranked.best.map((j) => <ScoredRow key={j.url} j={j} />)}</ul> : null}
+      {ranked.best.length ? <ul className="divide-y divide-[var(--glass-border)]">{ranked.best.slice(0, 5).map((j) => <ScoredRow key={j.url} j={j} />)}</ul> : null}
+      {ranked.best.length > 5 ? (
+        <Fold label="More matches" count={ranked.best.length - 5}>
+          <ul className="divide-y divide-[var(--glass-border)]">{ranked.best.slice(5).map((j) => <ScoredRow key={j.url} j={j} />)}</ul>
+        </Fold>
+      ) : null}
       <p className="mt-3 text-xs text-[var(--muted)]">
         An estimate from the signals above, not a prediction. A cold application usually gets no human reply, so a 4 is rare and a 5 needs a referral.
         No outcome history yet, so the scores are not calibrated.
       </p>
       {ranked.interim.length ? (
-        <Fold label="Interim options: contract or part-time (below your full-time matches)" count={ranked.interim.length}>
+        <Fold label="Contract or part-time options" count={ranked.interim.length}>
           <ul className="divide-y divide-[var(--glass-border)]">
             {ranked.interim.map((j) => (
               <li key={j.url} className="flex items-start justify-between gap-3 py-2">
@@ -368,10 +373,12 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
   const arrow = (n: number | null) => (n === null ? "no comparison yet" : `${n >= 0 ? "▲" : "▼"} ${Math.abs(n)}% vs previous 30 days`);
   return (
     <>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+        <div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Kpi value={String(s.visitors)} label="Visitors" note={arrow(change.visitors)} />
         <Kpi value={String(s.pageviews)} label="Page views" note={`${s.visitors ? (s.pageviews / s.visitors).toFixed(1) : "0"} per visitor`} />
-        <Kpi value={`${Math.round(share * 100)}%`} label="Reach a case study" note="of all page views" />
+        <Kpi value={`${Math.round(share * 100)}%`} label="Open a case study" note="share of all page views" />
       </div>
 
       <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--butter) 28%, transparent)" }}>
@@ -381,8 +388,10 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
         </ul>
       </div>
 
-      <h3 className="mt-5 font-medium">Views per day, last 30 days</h3>
-      <div className="mt-2 flex h-20 items-end gap-0.5" role="img" aria-label={`Daily page views over 30 days. Peak ${peak?.pageviews ?? 0} on ${peak ? shortDay(peak.day) : "n/a"}.`}>
+        </div>
+        <div>
+      <h3 className="font-medium">Views per day, last 30 days</h3>
+      <div className="mt-2 flex h-40 items-end lg:h-48 gap-0.5" role="img" aria-label={`Daily page views over 30 days. Peak ${peak?.pageviews ?? 0} on ${peak ? shortDay(peak.day) : "n/a"}.`}>
         {s.daily.map((d) => (
           <div key={d.day} className="flex h-full flex-1 flex-col justify-end" title={`${d.day}: ${d.pageviews} views${applied.has(d.day) ? " (you applied)" : ""}`}>
             <div className="rounded-t" style={{ height: `${(d.pageviews / max) * 100}%`, minHeight: d.pageviews ? 2 : 0, background: "var(--accent)" }} />
@@ -402,7 +411,7 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
         <span>{s.daily.at(-1) ? shortDay(s.daily.at(-1)!.day) : ""}</span>
       </p>
 
-      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+      <div className="mt-6 grid gap-5 sm:grid-cols-2">
         <div>
           <h3 className="mb-2 font-medium">Where they come from</h3>
           <Bars rows={ch.map((c) => ({ label: c.channel, value: c.pageviews }))} total={ch.reduce((a, c) => a + c.pageviews, 0)} />
@@ -415,12 +424,12 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
       {(() => {
         const apps = byApplication(s.paths);
         return apps.length ? (
-          <div className="mt-5">
+          <div className="mt-6">
             <h3 className="mb-2 font-medium">By application</h3>
             <Bars rows={apps.map((a) => ({ label: a.label, value: a.pageviews }))} total={apps.reduce((n, a) => n + a.pageviews, 0)} />
           </div>
         ) : (
-          <details className="mt-5">
+          <details className="mt-6">
             <summary className="cursor-pointer text-[var(--muted)]">Track which application brings visitors</summary>
             <div className="mt-2 space-y-2 text-[var(--muted)]">
               <p>Vercel&apos;s free plan cannot read ?utm tags, so use a short path per application, such as hillaryesposito.com/r/brigit. The portfolio has a /r/company route that shows the home page (added in the portfolio code; it counts once it is deployed).</p>
@@ -429,6 +438,8 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
           </details>
         );
       })()}
+        </div>
+      </div>
       <p className="mt-4 text-xs text-[var(--muted)]">
         Visitors adds up each day&apos;s unique visitors, so a return visit on another day counts again. Vercel&apos;s free plan returns 31 days; this Mac saves each day so history builds over time ({s.history.length} saved).
       </p>
@@ -511,10 +522,17 @@ export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pip
   const saved = all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").length;
   const matches = ranked?.best.length ?? 0;
 
+  const nav = [
+    ["#job-search", "Your job search"],
+    ["#matches", "New jobs for you"],
+    ["#audience", "Who is finding you"],
+    ["#mercor", "Mercor"],
+  ];
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+    <div className="mx-auto max-w-6xl px-4 py-14 sm:px-8 sm:py-20">
       {secretProblem ? (
-        <p className="mb-6 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+        <p className="mb-8 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           {secretProblem} Replace it in .env.local with the output of{" "}
           <code>openssl rand -base64 32</code>, then restart the dev server.
         </p>
@@ -528,49 +546,72 @@ export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pip
           </form>
         </div>
       </div>
+      <p className="mt-4 max-w-prose text-lg text-[var(--muted)]">
+        {needsYou.length
+          ? `${needsYou.length} email${needsYou.length === 1 ? "" : "s"} need${needsYou.length === 1 ? "s" : ""} an answer from you. Everything else can wait.`
+          : "Nothing needs an answer from you today. Here is where things stand."}
+      </p>
       {pipeline.error ? <p className="mt-2 text-sm text-[var(--muted)]">Pipeline: {pipeline.error}</p> : null}
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatTile value={out} label="Applications out" note="waiting on replies" color="var(--sky)" emoji="🚀" />
-        <StatTile value={needsYou.length} label="Need you" note={needsYou.length ? "reply or schedule" : "all clear"} color="var(--mint)" emoji="💌" />
-        <StatTile value={matches} label={ranked?.fallback ? "Near matches" : "Top matches"} note={`${alerts.data?.jobs.length ?? 0} jobs found`} color="var(--lilac)" emoji="✨" />
-        <StatTile value={passes} label="Passes" note={saved ? `${saved} saved for later` : "part of the process"} color="var(--pink)" emoji="🫶" />
+      <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+        <StatTile value={out} label="Applications out" note="sent, no answer yet" color="var(--sky)" emoji="🚀" />
+        <StatTile value={needsYou.length} label="Need an answer" note={needsYou.length ? "from you" : "nothing waiting"} color="var(--mint)" emoji="💌" />
+        <StatTile value={matches} label={ranked?.fallback ? "Near matches" : "Top matches"} note={`out of ${alerts.data?.jobs.length ?? 0} jobs found`} color="var(--lilac)" emoji="✨" />
+        <StatTile value={passes} label="Closed" note={saved ? `rejected or filled · ${saved} saved` : "rejected or filled"} color="var(--pink)" emoji="🫶" />
       </div>
 
-      <Card title="Ask your hub" emoji="💬" className="mt-4">
+      <nav aria-label="Jump to a section" className="mt-8">
+        <ul className="flex flex-wrap gap-2">
+          {nav.map(([href, label]) => (
+            <li key={href}>
+              <a href={href} className="chip">{label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <Card title="Ask your hub" emoji="💬" subtitle="Type a question about your search and get a short answer. It runs on this Mac and uses only your own data." className="mt-10">
         <AskBox />
       </Card>
 
       {needsYou.length ? (
-        <Card title="Needs you" emoji="💌" className="mt-4">
+        <Card title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer." className="mt-8">
           <ul className="divide-y divide-[var(--glass-border)]">{needsYou.map((m) => <MailRow key={m.id} m={m} />)}</ul>
         </Card>
       ) : null}
       {stale.length ? (
-        <Card title="Gone quiet (60+ days)" emoji="🌙" className="mt-4">
+        <Card title="Gone quiet" emoji="🌙" subtitle="Applications with no change for 60 days." className="mt-8">
           <p className="text-[var(--muted)]">{stale.map((j) => `${j.title} · ${j.company}`).join("; ")}. Close them if you have moved on.</p>
         </Card>
       ) : null}
       {mail.error ? (
-        <Card title="Email" emoji="📭" className="mt-4">
+        <Card title="Email" emoji="📭" className="mt-8">
           <Note>Email is not connected, so replies are not checked here.</Note>
           {mail.reauth ? <Reconnect /> : null}
         </Card>
       ) : null}
 
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.35fr_1fr]">
-        <Card title="Best jobs for you right now" emoji="🎯"><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
-        <div className="grid gap-6">
-          <Card title="Your jobs" emoji="📋"><Jobs all={all} /></Card>
-          <Card title="Replies from email" emoji="📬"><Replies mail={mail} /></Card>
+      <Section id="job-search" title="Your job search" subtitle="Every application you have tracked, and what your inbox says back.">
+        <div className="grid items-start gap-8 lg:grid-cols-[1.25fr_1fr]">
+          <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its stage."><Jobs all={all} /></Card>
+          <Card title="Replies from email" emoji="📬" subtitle="What companies have written back, sorted from your inbox."><Replies mail={mail} /></Card>
         </div>
-      </div>
+      </Section>
 
-      <div className="mt-6 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
-        <Card title="Mercor (your part-time work)" emoji="💼"><MercorCard mercor={mercor} /></Card>
-        <Card title="Portfolio performance" emoji="👀"><Portfolio stats={stats} today={today} appliedOn={all.flatMap((j) => (j.appliedOn ? [j.appliedOn] : []))} /></Card>
-        <Card title="LinkedIn analytics" emoji="📈"><LinkedIn data={linkedin} mail={liMail} /></Card>
-      </div>
+      <Section id="matches" title="New jobs for you" subtitle="Full-time roles pulled from your newsletters and job alerts, scored by how likely a cold application is to get a reply.">
+        <Card title="Best matches" emoji="🎯" subtitle="Meters run from 1 to 5 pips, and more is better. They are estimates, not promises."><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
+      </Section>
+
+      <Section id="audience" title="Who is finding you" subtitle="How many people visit your portfolio and see your LinkedIn posts, and what that suggests.">
+        <Card title="Portfolio performance" emoji="👀" subtitle="Visits to hillaryesposito.com over the last 30 days, from Vercel.">
+          <Portfolio stats={stats} today={today} appliedOn={all.flatMap((j) => (j.appliedOn ? [j.appliedOn] : []))} />
+        </Card>
+        <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more."><LinkedIn data={linkedin} mail={liMail} /></Card>
+      </Section>
+
+      <Section id="mercor" title="Mercor" subtitle="Your part-time work. It is shown here so it never gets mixed into the job hunt.">
+        <Card title="Latest from Mercor" emoji="💼" subtitle="Email subjects only. Pay amounts are never read."><MercorCard mercor={mercor} /></Card>
+      </Section>
     </div>
   );
 }

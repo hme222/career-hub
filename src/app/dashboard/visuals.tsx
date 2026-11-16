@@ -30,21 +30,48 @@ const tint = (c: string, pct = 38) => `color-mix(in oklab, ${c} ${pct}%, transpa
 export function Card({
   title,
   emoji,
+  subtitle,
   children,
   className = "",
 }: {
   title: string;
   emoji?: string;
+  /** One plain sentence on what this box is, so nothing on the page needs explaining. */
+  subtitle?: string;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
-    <section className={`glass rounded-3xl p-5 sm:p-6 ${className}`}>
+    <section className={`glass rounded-3xl p-6 sm:p-8 ${className}`}>
       <h2 className="font-display text-xl font-medium tracking-tight">
         {emoji ? <span aria-hidden className="mr-2">{emoji}</span> : null}
         {title}
       </h2>
-      <div className="mt-4 text-sm">{children}</div>
+      {subtitle ? <p className="mt-1 max-w-prose text-sm text-[var(--muted)]">{subtitle}</p> : null}
+      <div className="mt-6 text-[0.95rem] leading-relaxed">{children}</div>
+    </section>
+  );
+}
+
+/** A labelled band of the page: a title, one sentence saying what it is for, then its boxes. */
+export function Section({
+  id,
+  title,
+  subtitle,
+  children,
+}: {
+  id: string;
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-h`} className="mt-16 scroll-mt-28">
+      <h2 id={`${id}-h`} className="font-display text-3xl font-medium tracking-tight">
+        {title}
+      </h2>
+      <p className="mt-2 max-w-prose text-[var(--muted)]">{subtitle}</p>
+      <div className="mt-8 grid gap-8">{children}</div>
     </section>
   );
 }
