@@ -85,7 +85,7 @@ heading(d, 'Education and Credentials')
 p = para(d); p.add_run('Education: ').bold = True
 p.add_run('MHA with honors (2019) and BS Public Health (2017), Rutgers University; AS, Valley Forge Military College (2014)')
 p = para(d, before=1); p.add_run('Credentials: ').bold = True
-p.add_run('Google UX Design; Lean Six Sigma Green Belt; Noble Desktop full-time bootcamps in Software Engineering, UX Design, and Data Analytics (2025-2026)')
+p.add_run('Google UX Design; Lean Six Sigma Green Belt; Noble Desktop UX/Data/Software Engineering (full-time, post-deployment)')
 d.save(DL + 'Hillary_Esposito_Accenture_Work_and_Co_Designer_Resume.docx')
 
 # ---------- Cover letter

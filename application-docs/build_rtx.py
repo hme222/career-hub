@@ -80,7 +80,7 @@ heading(d, 'Education and Credentials')
 p = para(d); p.add_run('Education: ').bold = True
 p.add_run('MHA with honors (2019) and BS Public Health (2017), Rutgers University; AS, Valley Forge Military College (2014)')
 p = para(d, before=1); p.add_run('Credentials: ').bold = True
-p.add_run('Lean Six Sigma Green Belt; Google UX Design; Noble Desktop full-time bootcamps in Data Analytics, Software Engineering, and UX Design (2025-2026)')
+p.add_run('Google UX Design; Lean Six Sigma Green Belt; Noble Desktop UX/Data/Software Engineering (full-time, post-deployment)')
 para(d, 'Army and MSK results are from my own records and were not independently measured; the $1M figure is a projection.', italic=True, size=8, before=4)
 d.save(DL + 'Hillary_Esposito_RTX_Pratt_Whitney_Product_Management_Resume.docx')
 
