@@ -71,7 +71,7 @@ export function insights(stats: PortfolioStats, appliedOn: string[], today: stri
   const total = ch.reduce((a, c) => a + c.pageviews, 0) || stats.pageviews;
   const direct = ch.find((c) => c.channel === "Direct")?.pageviews ?? 0;
   if (total && direct / total >= 0.8) {
-    out.push(`${Math.round((direct / total) * 100)}% of views arrive with no referrer. That is normal for links in applications and emails, but it means you cannot tell which application brought someone. Give each application its own link, like hillaryesposito.com/r/brigit. Vercel's free plan cannot read ?utm tags, so a short path works instead, and it needs a one-line rewrite on the portfolio site (see the panel below).`);
+    out.push(`${Math.round((direct / total) * 100)}% of views arrive with no referrer. That is normal for links in applications and emails, but it means you cannot tell which application brought someone. Give each application its own link, like hillaryesposito.com/r/brigit. Vercel's free plan cannot read ?utm tags, so a short path works instead (your portfolio has a /r/company route).`);
   }
   const share = caseStudyShare(stats.paths, stats.pageviews);
   if (stats.pageviews >= 30) {

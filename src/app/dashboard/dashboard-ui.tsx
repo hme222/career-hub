@@ -422,9 +422,8 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
           <details className="mt-5">
             <summary className="cursor-pointer text-[var(--muted)]">Track which application brings visitors</summary>
             <div className="mt-2 space-y-2 text-[var(--muted)]">
-              <p>Vercel&apos;s free plan cannot read ?utm tags, so use a short path per application, such as hillaryesposito.com/r/brigit. Add this to the portfolio project&apos;s vercel.json:</p>
-              <pre className="overflow-x-auto rounded-xl bg-[var(--glass)] p-3 text-xs">{`{ "rewrites": [{ "source": "/r/:slug", "destination": "/" }] }`}</pre>
-              <p>Then this section lists views per application. Check that a /r/ link opens your home page before putting one on a resume.</p>
+              <p>Vercel&apos;s free plan cannot read ?utm tags, so use a short path per application, such as hillaryesposito.com/r/brigit. The portfolio has a /r/company route that shows the home page (added in the portfolio code; it counts once it is deployed).</p>
+              <p>Then this section lists views per application. Open a /r/ link yourself and check it shows your home page before putting one on a resume.</p>
             </div>
           </details>
         );
