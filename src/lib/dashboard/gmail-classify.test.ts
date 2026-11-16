@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest";
+import { classify } from "./gmail";
+
+describe("classify", () => {
+  it("catches a Workday rejection cut off mid-sentence", () => {
+    expect(classify("Update on your Application Thank you for applying. We have reviewed your skills; however, you were not ", "RTX <globalhr@myworkday.com>")).toBe("rejected");
+  });
+  it("catches a polite Accenture-style rejection", () => {
+    expect(classify("Update on Your Accenture Application Thank you for your interest. We have carefully considered your application against our hiring needs", "Accenture <accenture@myworkday.com>")).toBe("rejected");
+  });
+  it("keeps real application receipts as applied", () => {
+    expect(classify("Thank you for applying to Anthropic", "no-reply@us.greenhouse-mail.io")).toBe("applied");
+    expect(classify("Thank you for Applying to Amazon!", "noreply@mail.amazon.jobs")).toBe("applied");
+  });
+  it("treats an interview request as interview", () => {
+    expect(classify("Next steps: schedule a call", "recruiter@acme.com")).toBe("interview");
+  });
+  it("hides newsletters and event mail that mention interviews or offers", () => {
+    expect(classify("The FDE Interview Loop, Explained", "Cloud Girl <x@substack.com>")).toBe("noise");
+    expect(classify("The Art of the Ask: Navigating Your Job Offer", "Eventbrite <noreply@reminder.eventbrite.com>")).toBe("noise");
+  });
+});

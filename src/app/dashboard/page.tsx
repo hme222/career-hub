@@ -33,14 +33,6 @@ async function load<T>(fn: () => Promise<T>): Promise<Loaded<T>> {
   }
 }
 
-const STATUS_LABEL: Record<MailStatus, string> = {
-  offer: "Offer",
-  interview: "Interview",
-  rejected: "Rejected",
-  applied: "Applied",
-  other: "Other",
-};
-
 const ERRORS: Record<string, string> = {
   "google-not-configured": "Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env.local, then restart the dev server.",
   "bad-state": "Sign-in expired. Try again.",
@@ -69,36 +61,59 @@ function Reconnect() {
   );
 }
 
+const MAIL_GROUPS: { title: string; hint: string; statuses: MailStatus[] }[] = [
+  { title: "Needs you", hint: "Reply, schedule, or decide.", statuses: ["offer", "interview"] },
+  { title: "Waiting", hint: "Applied. Nothing to do until they answer.", statuses: ["applied"] },
+  { title: "Closed", hint: "Rejected. Mark these closed in the pipeline.", statuses: ["rejected"] },
+];
+
+function MailRow({ m }: { m: MailItem }) {
+  return (
+    <li className="py-2">
+      <a
+        href={`https://mail.google.com/mail/u/0/#all/${m.id}`}
+        target="_blank"
+        rel="noreferrer"
+        className="font-medium hover:underline"
+      >
+        {m.company}: {m.subject}
+      </a>
+      <span className="ml-2 text-xs text-black/50">{m.date.slice(0, 10)}</span>
+    </li>
+  );
+}
+
 function Gmail({ mail }: { mail: Loaded<MailItem[]> }) {
   if (mail.error) return <><Note>Gmail: {mail.error}</Note>{mail.reauth ? <Reconnect /> : null}</>;
-  const items = mail.data ?? [];
+  const items = (mail.data ?? []).toSorted((a, b) => b.date.localeCompare(a.date));
   if (!items.length) return <Note>No job-related mail in the last 60 days.</Note>;
-  const counts = items.reduce<Record<string, number>>((a, m) => ((a[m.status] = (a[m.status] ?? 0) + 1), a), {});
+  const hidden = items.filter((m) => m.status === "noise").length;
+  const other = items.filter((m) => m.status === "other");
   return (
     <>
-      <p className="mb-3 flex flex-wrap gap-2">
-        {Object.entries(counts).map(([s, n]) => (
-          <span key={s} className="rounded-full bg-black/5 px-3 py-1">
-            {STATUS_LABEL[s as MailStatus]} {n}
-          </span>
-        ))}
-      </p>
-      <ul className="divide-y divide-black/5">
-        {items.map((m) => (
-          <li key={m.id} className="py-2">
-            <a
-              href={`https://mail.google.com/mail/u/0/#all/${m.id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium hover:underline"
-            >
-              {m.company}: {m.subject}
-            </a>
-            <span className="ml-2 rounded-full bg-black/5 px-2 py-0.5 text-xs">{STATUS_LABEL[m.status]}</span>
-            <span className="ml-2 text-xs text-black/50">{m.date.slice(0, 10)}</span>
-          </li>
-        ))}
-      </ul>
+      {MAIL_GROUPS.map((g) => {
+        const rows = items.filter((m) => g.statuses.includes(m.status));
+        return (
+          <div key={g.title} className="mb-4">
+            <h3 className="font-medium">
+              {g.title} <span className="text-black/50">{rows.length}</span>
+            </h3>
+            <p className="text-xs text-black/50">{g.hint}</p>
+            {rows.length ? (
+              <ul className="divide-y divide-black/5">{rows.map((m) => <MailRow key={m.id} m={m} />)}</ul>
+            ) : (
+              <p className="py-2 text-black/50">None.</p>
+            )}
+          </div>
+        );
+      })}
+      {other.length ? (
+        <details className="mb-2">
+          <summary className="cursor-pointer text-black/60">Other mail ({other.length})</summary>
+          <ul className="divide-y divide-black/5">{other.map((m) => <MailRow key={m.id} m={m} />)}</ul>
+        </details>
+      ) : null}
+      {hidden ? <p className="text-xs text-black/50">{hidden} newsletters and event emails hidden.</p> : null}
     </>
   );
 }

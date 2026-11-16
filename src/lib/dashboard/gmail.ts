@@ -111,7 +111,7 @@ async function accessToken(): Promise<string> {
     .access_token;
 }
 
-export type MailStatus = "offer" | "interview" | "rejected" | "applied" | "other";
+export type MailStatus = "offer" | "interview" | "rejected" | "applied" | "other" | "noise";
 
 export type MailItem = {
   id: string;
@@ -126,9 +126,16 @@ export type MailItem = {
 const QUERY =
   'newer_than:60d (subject:(application OR applying OR interview OR offer OR recruiter OR "your candidacy" OR "next steps") OR "thank you for applying" OR "your application") -category:promotions -in:spam';
 
-function classify(text: string): MailStatus {
+/** Newsletters, event invites and marketing that mention interviews or offers without being about an application. */
+const NOISE_SENDER = /(substack|luma-mail|eventbrite|hiretechladies|codeplatoon|thegenacademy|member\.americanexpress|newsletter|@e\.|@email\.|@mail\.(?!amazon\.jobs))/i;
+
+export function classify(text: string, from = ""): MailStatus {
+  if (NOISE_SENDER.test(from)) return "noise";
   const t = text.toLowerCase();
-  if (/(unfortunately|not (be )?moving forward|other candidates|decided not to|will not be proceeding|no longer (under )?consider)/.test(t))
+  if (
+    /(unfortunately|not (be )?moving forward|other candidates|decided not to|will not be proceeding|no longer (under )?consider)/.test(t) ||
+    /(you were not (selected|chosen)|not been selected|were not\b|carefully considered your application|decided to (move|proceed) forward with (other|another))/.test(t)
+  )
     return "rejected";
   if (/(offer letter|pleased to offer|extend (you )?an offer|job offer)/.test(t)) return "offer";
   if (/(interview|schedule a (call|chat)|availability|phone screen|next steps)/.test(t))
@@ -178,7 +185,7 @@ export async function getJobMail(limit = 30): Promise<MailItem[]> {
         subject,
         snippet: m.snippet ?? "",
         date: new Date(Number(m.internalDate)).toISOString(),
-        status: classify(`${subject} ${m.snippet ?? ""}`),
+        status: classify(`${subject} ${m.snippet ?? ""}`, from),
       };
     }),
   );
