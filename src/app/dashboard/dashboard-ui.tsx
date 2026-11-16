@@ -1,6 +1,6 @@
 import { SectionHeading } from "@/components/section-heading";
 import { AskBox } from "./ask-box";
-import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, StageBadge, StageBar, StatTile } from "./visuals";
+import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBadge, StageBar, StatTile } from "./visuals";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
@@ -542,12 +542,16 @@ export type DashboardProps = {
   pipeline: Loaded<PipelineData>;
   ranked: ReturnType<typeof rankListings> | null;
   firstName: string;
+  /** When this page loaded its live data (ISO). */
+  checkedAt: string;
+  /** When .data/linkedin-applications.json was last imported (ISO), if it exists. */
+  liAppsAt: string | null;
   /** ISO date, passed in because this component renders after the page has opted into request time. */
   today: string;
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -555,6 +559,13 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
   const passes = all.filter((j) => j.stage === "closed").length;
   const saved = all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").length;
   const matches = ranked?.best.length ?? 0;
+  const newest = (dates: (string | undefined)[]) => dates.filter((d): d is string => Boolean(d)).toSorted().at(-1);
+  const lastChange = newest(all.map((j) => j.updatedAt));
+  const newestMail = newest((mail.data ?? []).map((m) => m.date));
+  const newestJobEmail = newest((alerts.data?.jobs ?? []).map((j) => j.emailDate));
+  const newestMercor = newest((mercor.data ?? []).map((m) => m.date));
+  const newestVisit = stats?.data?.daily.at(-1)?.day;
+  const newestLi = liMail.data?.[0]?.date;
 
   const nav = [
     ["#job-search", "Your job search"],
@@ -585,6 +596,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
           ? `${needsYou.length} email${needsYou.length === 1 ? "" : "s"} need${needsYou.length === 1 ? "s" : ""} an answer from you. Everything else can wait.`
           : "Nothing needs an answer from you today. Here is where things stand."}
       </p>
+      <Stamp items={[["Page refreshed", checkedAt]]} />
       {pipeline.error ? <p className="mt-2 text-sm text-[var(--muted)]">Pipeline: {pipeline.error}</p> : null}
 
       <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
@@ -609,7 +621,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
       </Card>
 
       {needsYou.length ? (
-        <Card title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer." className="mt-8">
+        <Card title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer." stamp={[["Checked", checkedAt]]} className="mt-8">
           <ul className="divide-y divide-[var(--glass-border)]">{needsYou.map((m) => <MailRow key={m.id} m={m} />)}</ul>
         </Card>
       ) : null}
@@ -636,24 +648,24 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
 
       <Section id="job-search" title="Your job search" subtitle="Every application you have tracked, and what your inbox says back.">
         <div className="grid items-start gap-8 lg:grid-cols-[1.25fr_1fr]">
-          <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its stage."><Jobs all={all} /></Card>
-          <Card title="Replies from email" emoji="📬" subtitle="What companies have written back, sorted from your inbox."><Replies mail={mail} /></Card>
+          <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its stage." stamp={[["Checked", checkedAt], ["Last change", lastChange]]}><Jobs all={all} /></Card>
+          <Card title="Replies from email" emoji="📬" subtitle="What companies have written back, sorted from your inbox." stamp={[["Checked", checkedAt], ["Newest email", newestMail]]}><Replies mail={mail} /></Card>
         </div>
       </Section>
 
       <Section id="matches" title="New jobs for you" subtitle="Full-time roles pulled from your newsletters and job alerts, scored by how likely a cold application is to get a reply.">
-        <Card title="Best matches" emoji="🎯" subtitle="Meters run from 1 to 5 pips, and more is better. They are estimates, not promises."><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
+        <Card title="Best matches" emoji="🎯" subtitle="Meters run from 1 to 5 pips, and more is better. They are estimates, not promises." stamp={[["Checked", checkedAt], ["Newest listing email", newestJobEmail]]}><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
       </Section>
 
       <Section id="audience" title="Who is finding you" subtitle="How many people visit your portfolio and see your LinkedIn posts, and what that suggests.">
-        <Card title="Portfolio performance" emoji="👀" subtitle="Visits to hillaryesposito.com over the last 30 days, from Vercel.">
+        <Card title="Portfolio performance" emoji="👀" subtitle="Visits to hillaryesposito.com over the last 30 days, from Vercel." stamp={[["Checked", checkedAt], ["Latest day of data", newestVisit]]}>
           <Portfolio stats={stats} today={today} appliedOn={all.flatMap((j) => (j.appliedOn ? [j.appliedOn] : []))} />
         </Card>
-        <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more."><LinkedIn data={linkedin} mail={liMail} apps={liApps} today={today} /></Card>
+        <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more." stamp={[["Checked", checkedAt], ["Newest analytics email", newestLi], ["Applications imported", liAppsAt]]}><LinkedIn data={linkedin} mail={liMail} apps={liApps} today={today} /></Card>
       </Section>
 
       <Section id="mercor" title="Mercor" subtitle="Your part-time work. It is shown here so it never gets mixed into the job hunt.">
-        <Card title="Latest from Mercor" emoji="💼" subtitle="Email subjects only. Pay amounts are never read."><MercorCard mercor={mercor} /></Card>
+        <Card title="Latest from Mercor" emoji="💼" subtitle="Email subjects only. Pay amounts are never read." stamp={[["Checked", checkedAt], ["Newest email", newestMercor]]}><MercorCard mercor={mercor} /></Card>
       </Section>
     </div>
   );

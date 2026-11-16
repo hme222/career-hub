@@ -27,15 +27,47 @@ const STAGE_COLOR: Record<Stage, string> = {
 
 const tint = (c: string, pct = 38) => `color-mix(in oklab, ${c} ${pct}%, transparent)`;
 
+/** "2026-11-16T20:58:00Z" to "Nov 16, 3:58 PM" (this Mac's time); a bare date "2026-11-12" to "Nov 12". Null if it is not a date. */
+export function fmtStamp(iso: string | undefined | null): string | null {
+  if (!iso) return null;
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const d = new Date(dateOnly ? `${iso}T00:00:00Z` : iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return dateOnly
+    ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+    : d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** A line of "when was this last updated" facts for a box, such as [["Checked", iso], ["Newest email", "2026-11-12"]]. */
+export function Stamp({ items }: { items: [string, string | undefined | null][] }) {
+  const parts = items.flatMap(([label, iso]) => {
+    const t = fmtStamp(iso);
+    return t ? [{ label, t, iso: iso as string }] : [];
+  });
+  if (!parts.length) return null;
+  return (
+    <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-[var(--muted)]">
+      {parts.map((p) => (
+        <span key={p.label}>
+          {p.label} <time dateTime={p.iso}>{p.t}</time>
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export function Card({
   title,
   emoji,
   subtitle,
+  stamp,
   children,
   className = "",
 }: {
   title: string;
   emoji?: string;
+  /** When the box was last updated: checked time, newest item, import time. */
+  stamp?: [string, string | undefined | null][];
   /** One plain sentence on what this box is, so nothing on the page needs explaining. */
   subtitle?: string;
   children: React.ReactNode;
@@ -48,6 +80,7 @@ export function Card({
         {title}
       </h2>
       {subtitle ? <p className="mt-1 max-w-prose text-sm text-[var(--muted)]">{subtitle}</p> : null}
+      {stamp ? <Stamp items={stamp} /> : null}
       <div className="mt-6 text-[0.95rem] leading-relaxed">{children}</div>
     </section>
   );

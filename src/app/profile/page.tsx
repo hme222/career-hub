@@ -4,7 +4,8 @@ import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
 import { googleConfigured } from "@/lib/dashboard/gmail";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
-import { missingFields, ProfileError, readProfile } from "@/lib/profile/store";
+import { stat } from "node:fs/promises";
+import { DEFAULT_PROFILE_PATH, missingFields, ProfileError, readProfile } from "@/lib/profile/store";
 import { ProfileUI } from "./profile-ui";
 
 export const metadata: Metadata = { title: "Profile", robots: { index: false, follow: false } };
@@ -36,7 +37,8 @@ async function ProfileView() {
     );
   }
 
-  return <ProfileUI profile={profile} missingKeys={missingFields(profile)} />;
+  const savedAt = await stat(DEFAULT_PROFILE_PATH).then((x) => x.mtime.toISOString()).catch(() => null);
+  return <ProfileUI profile={profile} missingKeys={missingFields(profile)} savedAt={savedAt} />;
 }
 
 export default function ProfilePage() {

@@ -1,6 +1,7 @@
 import { SectionHeading } from "@/components/section-heading";
 import type { Profile } from "@/lib/profile/schema";
 import { FIELD_KEYS, type FieldKey } from "@/lib/profile/schema";
+import { Stamp } from "../dashboard/visuals";
 import { saveProfile } from "./actions";
 
 /** Form field name -> profile key, so a missing key can link to its input. */
@@ -138,7 +139,7 @@ function levelLine(pct: number): { emoji: string; text: string } {
   return { emoji: "🌱", text: "Just getting started." };
 }
 
-export function ProfileUI({ profile, missingKeys }: { profile: Profile; missingKeys: FieldKey[] }) {
+export function ProfileUI({ profile, missingKeys, savedAt = null }: { profile: Profile; missingKeys: FieldKey[]; savedAt?: string | null }) {
   const id = profile.identity;
   const missing = new Set(missingKeys.map((k) => FIELD_FOR_KEY[k]).filter((n): n is string => Boolean(n)));
   const total = FIELD_KEYS.length;
@@ -186,6 +187,7 @@ export function ProfileUI({ profile, missingKeys }: { profile: Profile; missingK
             {pct}% complete <span className="font-normal text-[var(--muted)]">· {filled} of {total}</span>
           </p>
           <p className="text-sm text-[var(--muted)]">{level.text}</p>
+          <Stamp items={[["Last saved", savedAt]]} />
         </div>
       </section>
 

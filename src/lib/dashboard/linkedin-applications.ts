@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { parseCsv } from "./linkedin";
 
@@ -66,6 +66,15 @@ export function summarize(apps: LinkedInApplication[], today: string): Applicati
 export async function loadApplications(): Promise<LinkedInApplication[] | null> {
   try {
     return JSON.parse(await readFile(FILE, "utf8")) as LinkedInApplication[];
+  } catch {
+    return null;
+  }
+}
+
+/** When the application history was last imported, or null if it never was. */
+export async function applicationsImportedAt(): Promise<string | null> {
+  try {
+    return (await stat(FILE)).mtime.toISOString();
   } catch {
     return null;
   }

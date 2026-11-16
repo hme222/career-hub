@@ -5,7 +5,7 @@ import { SectionHeading } from "@/components/section-heading";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
 import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getMercorMail, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
-import { loadApplications } from "@/lib/dashboard/linkedin-applications";
+import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { buildContext, loadWant } from "@/lib/discovery/context";
 import { rankListings } from "@/lib/discovery/score";
@@ -101,6 +101,8 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       ranked={ranked}
       firstName={firstName}
       today={today}
+      checkedAt={new Date().toISOString()}
+      liAppsAt={await applicationsImportedAt()}
       secretProblem={secret.ok ? undefined : secret.reason}
     />
   );
