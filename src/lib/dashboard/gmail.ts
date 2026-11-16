@@ -313,3 +313,42 @@ export async function getDiscoveredJobs(): Promise<Discovery> {
     issues: parsed.length,
   };
 }
+
+export type MercorKind = "payout" | "paused" | "work" | "promo" | "other";
+export type MercorMail = { id: string; subject: string; date: string; kind: MercorKind };
+
+/** Mercor is the owner's part-time work, so its mail gets its own card and never counts as a job-hunt to-do. */
+export function mercorKind(subject: string): MercorKind {
+  const t = subject.toLowerCase();
+  if (/payout|payment|paid/.test(t)) return "payout";
+  if (/paused|pause|on hold/.test(t)) return "paused";
+  if (/bonus|refer\b|refer \d|referral/.test(t)) return "promo";
+  if (/task|project|role|offer|opportunity|next steps|action requested|odin/.test(t)) return "work";
+  return "other";
+}
+
+export async function getMercorMail(limit = 20): Promise<MercorMail[]> {
+  const headers = { Authorization: `Bearer ${await accessToken()}` };
+  const list = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
+      q: 'from:mercor.com newer_than:90d -subject:"Sign in to Mercor"',
+      maxResults: String(limit),
+    })}`,
+    { headers, cache: "no-store" },
+  );
+  if (!list.ok) throw new Error(`Gmail Mercor error ${list.status}`);
+  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const items = await Promise.all(
+    ids.map(async ({ id }): Promise<MercorMail | null> => {
+      const r = await fetch(
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject`,
+        { headers, cache: "no-store" },
+      );
+      if (!r.ok) return null;
+      const m = await r.json();
+      const subject: string = m.payload?.headers?.find((x: { name: string }) => x.name === "Subject")?.value ?? "";
+      return { id, subject, date: new Date(Number(m.internalDate)).toISOString(), kind: mercorKind(subject) };
+    }),
+  );
+  return items.filter((x): x is MercorMail => x !== null).toSorted((a, b) => b.date.localeCompare(a.date));
+}

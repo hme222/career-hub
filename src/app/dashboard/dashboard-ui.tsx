@@ -1,6 +1,6 @@
 import { SectionHeading } from "@/components/section-heading";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, StageBadge, StageBar, StatTile } from "./visuals";
-import type { Discovery, MailItem, MailStatus } from "@/lib/dashboard/gmail";
+import type { Discovery, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import { jobKey } from "@/lib/jobs/job-key";
@@ -242,6 +242,47 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: R
   );
 }
 
+function MercorCard({ mercor }: { mercor: Loaded<MercorMail[]> }) {
+  if (mercor.error) return <Note>Mercor mail: {mercor.error}</Note>;
+  const items = mercor.data ?? [];
+  if (!items.length) return <Note>No Mercor email in the last 90 days.</Note>;
+  const payouts = items.filter((m) => m.kind === "payout");
+  const promos = items.filter((m) => m.kind === "promo");
+  const main = items.filter((m) => m.kind !== "promo");
+  const latestPause = items.find((m) => m.kind === "paused");
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <span className="badge badge-mint">{payouts.length} payout email{payouts.length === 1 ? "" : "s"}</span>
+        {payouts[0] ? <span className="badge badge-neutral">last payout notice {payouts[0].date.slice(0, 10)}</span> : null}
+        {latestPause ? <span className="badge badge-peach">paused notice {latestPause.date.slice(0, 10)}</span> : null}
+      </div>
+      <ul className="mt-3 divide-y divide-[var(--glass-border)]">
+        {main.slice(0, 6).map((m) => (
+          <li key={m.id} className="py-2">
+            <a href={`https://mail.google.com/mail/u/0/#all/${m.id}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+              {m.subject}
+            </a>
+            <span className="ml-2 text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
+          </li>
+        ))}
+      </ul>
+      {promos.length ? (
+        <Fold label="Bonus and referral emails" count={promos.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">
+            {promos.map((m) => (
+              <li key={m.id} className="py-2">
+                {m.subject} <span className="text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      ) : null}
+      <p className="mt-3 text-xs text-[var(--muted)]">Subjects only. Pay amounts are not read, and none of this counts as a job-hunt to-do.</p>
+    </>
+  );
+}
+
 function Portfolio({ stats }: { stats: Loaded<PortfolioStats> | null }) {
   if (!stats) return <Note>Not connected. Visits come from Vercel Web Analytics, so the portfolio has to be hosted on Vercel. Add VERCEL_TOKEN and VERCEL_PROJECT_ID to .env.local, then restart the dev server.</Note>;
   if (stats.error) return <Note>Vercel: {stats.error}</Note>;
@@ -303,6 +344,7 @@ function LinkedIn({ data }: { data: LinkedInExport | null }) {
 
 export type DashboardProps = {
   mail: Loaded<MailItem[]>;
+  mercor: Loaded<MercorMail[]>;
   alerts: Loaded<Discovery>;
   stats: Loaded<PortfolioStats> | null;
   linkedin: LinkedInExport | null;
@@ -312,7 +354,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, alerts, stats, linkedin, pipeline, ranked, firstName, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, alerts, stats, linkedin, pipeline, ranked, firstName, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -372,7 +414,8 @@ export function DashboardUI({ mail, alerts, stats, linkedin, pipeline, ranked, f
         </div>
       </div>
 
-      <div className="mt-6 grid items-start gap-6 md:grid-cols-2">
+      <div className="mt-6 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <Card title="Mercor (your part-time work)" emoji="💼"><MercorCard mercor={mercor} /></Card>
         <Card title="Portfolio visits" emoji="👀"><Portfolio stats={stats} /></Card>
         <Card title="LinkedIn analytics" emoji="📈"><LinkedIn data={linkedin} /></Card>
       </div>
