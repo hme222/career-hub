@@ -29,6 +29,8 @@ describe("roleFamily", () => {
     expect(roleFamily("Director, UX")).toBeNull();
     expect(roleFamily("Senior Brand Designer")).toBeNull();
     expect(roleFamily("Backend Engineer")).toBeNull();
+    expect(roleFamily("User Experience Designer IV (Contract)")).toBeNull();
+    expect(roleFamily("UX Designer, Part-Time")).toBeNull();
   });
 });
 

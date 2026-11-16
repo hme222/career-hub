@@ -48,8 +48,11 @@ export function htmlToText(html: string): string {
 
 const TOO_SENIOR = /\b(director|vice president|vp|head of|chief|principal|staff|distinguished|interns?|internships?|apprentice\w*|new grad\w*)\b/i;
 
+/** The owner needs a full-time role, so contract, part-time, seasonal and freelance listings are left out. */
+const NOT_FULL_TIME = /\b(contract(or)?|part[- ]time|freelance|temporary|temp|seasonal|fixed[- ]term|per diem|consultant)\b/i;
+
 export function roleFamily(title: string): RoleFamily | null {
-  if (TOO_SENIOR.test(title)) return null;
+  if (TOO_SENIOR.test(title) || NOT_FULL_TIME.test(title)) return null;
   if (/\b(ux|ui|design|prototyp\w*|front[- ]?end)\s+(engineer|developer)\b|\bdesign technologist\b|\bexperience engineer\b/i.test(title)) return "UX Engineer";
   if (/\b(ux|user experience|user|design|product|usability)\s+research(er)?\b|\bresearcher\b.*\b(ux|user|design|product)\b/i.test(title)) return "UX Researcher";
   if (/\b(ux|ui|user experience|product|interaction|service|digital|content)\b.{0,24}\bdesign(er)?\b/i.test(title)) return "Digital Product Designer";
