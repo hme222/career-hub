@@ -11,7 +11,8 @@
     "seed-profile": "tsx scripts/seed-profile.ts",
     "export-facts": "tsx scripts/export-facts.ts",
     "mcp": "tsx mcp/server.ts",
-    "purge": "tsx scripts/purge-cli.ts"
+    "purge": "tsx scripts/purge-cli.ts",
+    "import-linkedin": "tsx scripts/import-linkedin.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

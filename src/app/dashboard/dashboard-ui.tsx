@@ -7,6 +7,7 @@ import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import { jobKey } from "@/lib/jobs/job-key";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { rankListings, type Scored } from "@/lib/discovery/score";
+import { summarize, type LinkedInApplication } from "@/lib/dashboard/linkedin-applications";
 import { byApplication, caseStudyShare, channels, insights, periodChange } from "@/lib/dashboard/portfolio-insight";
 
 export type Loaded<T> = { data?: T; error?: string; reauth?: boolean };
@@ -447,11 +448,42 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
   );
 }
 
-function LinkedIn({ data, mail }: { data: LinkedInExport | null; mail: Loaded<LinkedInMailStat[]> }) {
+function LinkedInApplications({ apps, today }: { apps: LinkedInApplication[]; today: string }) {
+  const s = summarize(apps, today);
+  const max = Math.max(1, ...s.months.map((m) => m.count));
+  const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+  return (
+    <div className="mb-8">
+      <div className="grid grid-cols-3 gap-3">
+        <Kpi value={String(s.total)} label="Applications" note="on LinkedIn, all time" />
+        <Kpi value={String(s.thisYear)} label="This year" note={s.lastApplied ? `latest ${s.lastApplied}` : ""} />
+        <Kpi value={String(s.last90)} label="Last 90 days" note="on LinkedIn" />
+      </div>
+      <p className="mt-5 text-sm font-medium">Applications per month, last 12 months</p>
+      <div className="mt-2 flex h-24 items-end gap-1" role="img" aria-label={`LinkedIn applications per month: ${s.months.map((m) => `${monthLabel(m.month)} ${m.count}`).join(", ")}`}>
+        {s.months.map((m) => (
+          <div key={m.month} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+            <span className="text-[10px] text-[var(--muted)]">{m.count || ""}</span>
+            <div className="w-full rounded-t" style={{ height: `${(m.count / max) * 70}%`, minHeight: m.count ? 3 : 0, background: "var(--accent)" }} />
+          </div>
+        ))}
+      </div>
+      <div aria-hidden className="mt-1 flex gap-1 text-[10px] text-[var(--muted)]">
+        {s.months.map((m) => <span key={m.month} className="flex-1 text-center">{monthLabel(m.month)}</span>)}
+      </div>
+      <p className="mt-3 text-xs text-[var(--muted)]">
+        This is effort, not results: LinkedIn&apos;s export has no replies. Applications you made on company sites are not counted here.
+      </p>
+    </div>
+  );
+}
+
+function LinkedIn({ data, mail, apps, today }: { data: LinkedInExport | null; mail: Loaded<LinkedInMailStat[]>; apps: LinkedInApplication[] | null; today: string }) {
   const stats = mail.data ?? [];
   const latest = stats[0];
   return (
     <>
+      {apps ? <LinkedInApplications apps={apps} today={today} /> : null}
       {latest ? (
         <>
           <p className="font-display text-4xl font-semibold leading-none tracking-tight">{latest.value.toLocaleString()}</p>
@@ -491,7 +523,7 @@ function LinkedIn({ data, mail }: { data: LinkedInExport | null; mail: Loaded<Li
         </div>
       ) : (
         <p className="mt-3 text-xs text-[var(--muted)]">
-          LinkedIn only emails these numbers now and then. For the full picture, export your analytics as a CSV and save it in data/linkedin/ (no API exists for personal profiles).
+          LinkedIn only emails these numbers now and then. Post impressions and profile views come from a separate analytics export (CSV) saved in data/linkedin/. LinkedIn has no API for personal profiles.
         </p>
       )}
     </>
@@ -502,6 +534,8 @@ export type DashboardProps = {
   mail: Loaded<MailItem[]>;
   mercor: Loaded<MercorMail[]>;
   liMail: Loaded<LinkedInMailStat[]>;
+  /** From LinkedIn's data export, if imported. */
+  liApps: LinkedInApplication[] | null;
   alerts: Loaded<Discovery>;
   stats: Loaded<PortfolioStats> | null;
   linkedin: LinkedInExport | null;
@@ -513,7 +547,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pipeline, ranked, firstName, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -606,7 +640,7 @@ export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pip
         <Card title="Portfolio performance" emoji="👀" subtitle="Visits to hillaryesposito.com over the last 30 days, from Vercel.">
           <Portfolio stats={stats} today={today} appliedOn={all.flatMap((j) => (j.appliedOn ? [j.appliedOn] : []))} />
         </Card>
-        <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more."><LinkedIn data={linkedin} mail={liMail} /></Card>
+        <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more."><LinkedIn data={linkedin} mail={liMail} apps={liApps} today={today} /></Card>
       </Section>
 
       <Section id="mercor" title="Mercor" subtitle="Your part-time work. It is shown here so it never gets mixed into the job hunt.">
