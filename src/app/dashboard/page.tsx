@@ -97,6 +97,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       pipeline={pipeline}
       ranked={ranked}
       firstName={firstName}
+      today={today}
       secretProblem={secret.ok ? undefined : secret.reason}
     />
   );

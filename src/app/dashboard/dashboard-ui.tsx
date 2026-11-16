@@ -6,6 +6,7 @@ import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import { jobKey } from "@/lib/jobs/job-key";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { rankListings, type Scored } from "@/lib/discovery/score";
+import { caseStudyShare, channels, insights, periodChange } from "@/lib/dashboard/portfolio-insight";
 
 export type Loaded<T> = { data?: T; error?: string; reauth?: boolean };
 export type PipelineData = { all: PipelineRecord[]; stale: PipelineRecord[] };
@@ -305,7 +306,40 @@ function MercorCard({ mercor }: { mercor: Loaded<MercorMail[]> }) {
   );
 }
 
-function Portfolio({ stats }: { stats: Loaded<PortfolioStats> | null }) {
+function Bars({ rows, total }: { rows: { label: string; value: number }[]; total: number }) {
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  return (
+    <ul className="space-y-2">
+      {rows.map((r) => (
+        <li key={r.label}>
+          <div className="flex justify-between gap-3">
+            <span className="min-w-0 truncate">{r.label}</span>
+            <span className="whitespace-nowrap text-[var(--muted)]">
+              {r.value} · {total ? Math.round((r.value / total) * 100) : 0}%
+            </span>
+          </div>
+          <div aria-hidden className="mt-1 h-2 rounded-full bg-[var(--glass)]">
+            <div className="h-2 rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: "var(--iri)" }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Kpi({ value, label, note }: { value: string; label: string; note: string }) {
+  return (
+    <div className="rounded-2xl bg-[var(--glass)] p-3">
+      <p className="font-display text-3xl font-semibold leading-none tracking-tight">{value}</p>
+      <p className="mt-1 text-sm font-medium">{label}</p>
+      <p className="text-xs text-[var(--muted)]">{note}</p>
+    </div>
+  );
+}
+
+const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> | null; appliedOn: string[]; today: string }) {
   if (!stats)
     return (
       <>
@@ -323,32 +357,63 @@ function Portfolio({ stats }: { stats: Loaded<PortfolioStats> | null }) {
     );
   if (stats.error) return <Note>Vercel: {stats.error}</Note>;
   const s = stats.data!;
+  const notes = insights(s, appliedOn, today);
+  const change = periodChange(s.history, today);
+  const share = caseStudyShare(s.paths, s.pageviews);
   const max = Math.max(1, ...s.daily.map((d) => d.pageviews));
+  const peak = s.daily.reduce((a, d) => (d.pageviews > a.pageviews ? d : a), s.daily[0]);
+  const applied = new Set(appliedOn);
+  const ch = channels(s.topReferrers);
+  const arrow = (n: number | null) => (n === null ? "no comparison yet" : `${n >= 0 ? "▲" : "▼"} ${Math.abs(n)}% vs previous 30 days`);
   return (
     <>
-      <p className="text-3xl font-medium">
-        {s.visitors} <span className="text-sm text-[var(--muted)]">visitors · {s.pageviews} page views, last 30 days</span>
-      </p>
-      <div className="mt-3 flex h-16 items-end gap-0.5" aria-hidden>
-        {s.daily.map((d) => (
-          <div key={d.day} className="flex-1 rounded-t bg-[var(--accent)]" style={{ height: `${(d.pageviews / max) * 100}%` }} title={`${d.day}: ${d.pageviews}`} />
-        ))}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Kpi value={String(s.visitors)} label="Visitors" note={arrow(change.visitors)} />
+        <Kpi value={String(s.pageviews)} label="Page views" note={`${s.visitors ? (s.pageviews / s.visitors).toFixed(1) : "0"} per visitor`} />
+        <Kpi value={`${Math.round(share * 100)}%`} label="Reach a case study" note="of all page views" />
       </div>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        {[["Top pages", s.topRoutes], ["Top referrers", s.topReferrers]].map(([label, rows]) => (
-          <div key={label as string}>
-            <h3 className="font-medium">{label as string}</h3>
-            <ul>
-              {(rows as PortfolioStats["topRoutes"]).map((r) => (
-                <li key={r.label} className="flex justify-between">
-                  <span>{r.label}</span>
-                  <span className="text-[var(--muted)]">{r.pageviews}</span>
-                </li>
-              ))}
-            </ul>
+
+      <div className="mt-4 rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--butter) 28%, transparent)" }}>
+        <p className="font-medium"><span aria-hidden className="mr-1">💡</span>What this tells you</p>
+        <ul className="mt-2 list-disc space-y-1.5 pl-5">
+          {notes.map((n) => <li key={n}>{n}</li>)}
+        </ul>
+      </div>
+
+      <h3 className="mt-5 font-medium">Views per day, last 30 days</h3>
+      <div className="mt-2 flex h-20 items-end gap-0.5" role="img" aria-label={`Daily page views over 30 days. Peak ${peak?.pageviews ?? 0} on ${peak ? shortDay(peak.day) : "n/a"}.`}>
+        {s.daily.map((d) => (
+          <div key={d.day} className="flex h-full flex-1 flex-col justify-end" title={`${d.day}: ${d.pageviews} views${applied.has(d.day) ? " (you applied)" : ""}`}>
+            <div className="rounded-t" style={{ height: `${(d.pageviews / max) * 100}%`, minHeight: d.pageviews ? 2 : 0, background: "var(--accent)" }} />
           </div>
         ))}
       </div>
+      <div aria-hidden className="mt-1 flex gap-0.5">
+        {s.daily.map((d) => (
+          <div key={d.day} className="flex flex-1 justify-center">
+            {applied.has(d.day) ? <span className="size-1.5 rounded-full" style={{ background: "var(--pink)" }} /> : <span className="size-1.5" />}
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 flex flex-wrap justify-between gap-2 text-xs text-[var(--muted)]">
+        <span>{s.daily[0] ? shortDay(s.daily[0].day) : ""}</span>
+        <span>Peak: {peak?.pageviews ?? 0} on {peak ? shortDay(peak.day) : "n/a"} · pink dots are days you applied</span>
+        <span>{s.daily.at(-1) ? shortDay(s.daily.at(-1)!.day) : ""}</span>
+      </p>
+
+      <div className="mt-5 grid gap-5 sm:grid-cols-2">
+        <div>
+          <h3 className="mb-2 font-medium">Where they come from</h3>
+          <Bars rows={ch.map((c) => ({ label: c.channel, value: c.pageviews }))} total={ch.reduce((a, c) => a + c.pageviews, 0)} />
+        </div>
+        <div>
+          <h3 className="mb-2 font-medium">What they look at</h3>
+          <Bars rows={s.topRoutes.map((r) => ({ label: r.label, value: r.pageviews }))} total={s.pageviews} />
+        </div>
+      </div>
+      <p className="mt-4 text-xs text-[var(--muted)]">
+        Visitors adds up each day&apos;s unique visitors, so a return visit on another day counts again. Vercel&apos;s free plan returns 31 days; this Mac saves each day so history builds over time ({s.history.length} saved).
+      </p>
     </>
   );
 }
@@ -414,10 +479,12 @@ export type DashboardProps = {
   pipeline: Loaded<PipelineData>;
   ranked: ReturnType<typeof rankListings> | null;
   firstName: string;
+  /** ISO date, passed in because this component renders after the page has opted into request time. */
+  today: string;
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pipeline, ranked, firstName, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pipeline, ranked, firstName, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -479,7 +546,7 @@ export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pip
 
       <div className="mt-6 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
         <Card title="Mercor (your part-time work)" emoji="💼"><MercorCard mercor={mercor} /></Card>
-        <Card title="Portfolio visits" emoji="👀"><Portfolio stats={stats} /></Card>
+        <Card title="Portfolio performance" emoji="👀"><Portfolio stats={stats} today={today} appliedOn={all.flatMap((j) => (j.appliedOn ? [j.appliedOn] : []))} /></Card>
         <Card title="LinkedIn analytics" emoji="📈"><LinkedIn data={linkedin} mail={liMail} /></Card>
       </div>
     </div>
