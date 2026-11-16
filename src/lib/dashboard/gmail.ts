@@ -122,10 +122,12 @@ export type MailItem = {
   snippet: string;
   date: string;
   status: MailStatus;
+  /** In the Gmail trash. Still counted: a deleted rejection is still a rejection. */
+  deleted?: boolean;
 };
 
 const QUERY =
-  'newer_than:60d (subject:(application OR applying OR interview OR offer OR recruiter OR "your candidacy" OR "next steps") OR "thank you for applying" OR "your application") -category:promotions -in:spam';
+  'newer_than:60d (subject:(application OR applying OR interview OR offer OR recruiter OR "your candidacy" OR "next steps") OR "thank you for applying" OR "your application" OR "your recent application" OR "we appreciate your interest" OR "thank you for your interest") -category:promotions -in:spam';
 
 /** Newsletters, event invites and marketing that mention interviews or offers without being about an application. */
 const NOISE_SENDER = /(substack|luma-mail|eventbrite|hiretechladies|codeplatoon|thegenacademy|member\.americanexpress|newsletter|@e\.|@email\.|@mail\.(?!amazon\.jobs))/i;
@@ -139,7 +141,7 @@ export function classify(text: string, from = ""): MailStatus {
   const t = text.toLowerCase();
   if (
     /(unfortunately|not (be )?moving forward|other candidates|decided not to|will not be proceeding|no longer (under )?consider)/.test(t) ||
-    /(you were not (selected|chosen)|not been selected|were not\b|carefully considered your application|decided to (move|proceed) forward with (other|another))/.test(t)
+    /(you were not (selected|chosen)|not been selected|were not\b|(we['’]ve|we have) carefully|carefully (reviewed|considered)|decided to (move|proceed|pursue) (forward )?with (other|another)|position has been filled)/.test(t)
   )
     return "rejected";
   if (/(offer letter|pleased to offer|extend (you )?an offer|job offer)/.test(t)) return "offer";
@@ -165,6 +167,7 @@ export async function getJobMail(limit = 30): Promise<MailItem[]> {
     `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
       q: QUERY,
       maxResults: String(limit),
+      includeSpamTrash: "true", // a rejection you deleted still counts; -in:spam in QUERY keeps real spam out
     })}`,
     { headers, cache: "no-store" },
   );
@@ -191,10 +194,20 @@ export async function getJobMail(limit = 30): Promise<MailItem[]> {
         snippet: m.snippet ?? "",
         date: new Date(Number(m.internalDate)).toISOString(),
         status: classify(`${subject} ${m.snippet ?? ""}`, from),
+        deleted: (m.labelIds ?? []).includes("TRASH"),
       };
     }),
   );
-  return items.filter((x): x is MailItem => x !== null);
+  return items.filter((x): x is MailItem => x !== null).filter(keepMail);
+}
+
+/**
+ * Deleted mail is searched too, because a rejection you deleted is still a
+ * rejection. Only outcomes survive from the trash (rejected, applied); a
+ * deleted interview or offer is not a to-do and deleted marketing is noise.
+ */
+export function keepMail(m: Pick<MailItem, "deleted" | "status">): boolean {
+  return !m.deleted || m.status === "rejected" || m.status === "applied";
 }
 
 export type AlertJob = { title: string; url: string; source: string; emailDate: string };

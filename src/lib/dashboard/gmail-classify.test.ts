@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify } from "./gmail";
+import { classify, keepMail } from "./gmail";
 
 describe("classify", () => {
   it("catches a Workday rejection cut off mid-sentence", () => {
@@ -21,5 +21,18 @@ describe("classify", () => {
   });
   it("does not treat mail from the owner's own part-time employer as a to-do", () => {
     expect(classify("Next steps on your new opportunity at Mercor", "Mercor <team@mercor.com>")).toBe("other");
+  });
+  it("catches the EY rejection, whose snippet stops at 'We've carefully'", () => {
+    expect(classify("THANK YOU: We appreciate your interest in EY - 1747021 Hello Hillary, Thank you for your recent application for Product Designer. We've carefully", "EY Talent Acquisition <x@ey.com>")).toBe("rejected");
+  });
+});
+
+describe("keepMail", () => {
+  it("keeps deleted rejections and confirmations, drops other deleted mail", () => {
+    expect(keepMail({ deleted: true, status: "rejected" })).toBe(true);
+    expect(keepMail({ deleted: true, status: "applied" })).toBe(true);
+    expect(keepMail({ deleted: true, status: "interview" })).toBe(false);
+    expect(keepMail({ deleted: true, status: "other" })).toBe(false);
+    expect(keepMail({ deleted: false, status: "interview" })).toBe(true);
   });
 });

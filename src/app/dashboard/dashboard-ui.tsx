@@ -1,0 +1,381 @@
+import { SectionHeading } from "@/components/section-heading";
+import { Card, FamilyBadge, SaveButton, ScoreMeter, StageBadge, StageBar, StatTile } from "./visuals";
+import type { Discovery, MailItem, MailStatus } from "@/lib/dashboard/gmail";
+import type { LinkedInExport } from "@/lib/dashboard/linkedin";
+import type { PortfolioStats } from "@/lib/dashboard/vercel";
+import { jobKey } from "@/lib/jobs/job-key";
+import type { PipelineRecord } from "@/lib/jobs/types";
+import { rankListings, type Scored } from "@/lib/discovery/score";
+
+export type Loaded<T> = { data?: T; error?: string; reauth?: boolean };
+export type PipelineData = { all: PipelineRecord[]; stale: PipelineRecord[] };
+
+function Note({ children }: { children: React.ReactNode }) {
+  return <p className="text-[var(--muted)]">{children}</p>;
+}
+
+function Reconnect() {
+  return (
+    <a href="/api/auth/google" className="btn btn-primary mt-2 !px-4 !py-1.5 text-xs">
+      Reconnect Google
+    </a>
+  );
+}
+
+function MailRow({ m }: { m: MailItem }) {
+  return (
+    <li className="py-2">
+      <a
+        href={`https://mail.google.com/mail/u/0/#all/${m.id}`}
+        target="_blank"
+        rel="noreferrer"
+        className="font-medium hover:underline"
+      >
+        {m.company}: {m.subject}
+      </a>
+      <span className="ml-2 text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
+    </li>
+  );
+}
+
+function Fold({ label, count, children }: { label: string; count: number; children: React.ReactNode }) {
+  return (
+    <details className="mt-3">
+      <summary className="cursor-pointer text-[var(--muted)]">
+        {label} <span className="text-[var(--muted)]">({count})</span>
+      </summary>
+      <div className="mt-1">{children}</div>
+    </details>
+  );
+}
+
+function Jobs({ all }: { all: PipelineRecord[] }) {
+  if (!all.length) return <Note>No jobs tracked yet. Save one from the matches, or add it through the career-hub tools.</Note>;
+  const order = ["offer", "interview", "replied", "applied", "fit-checked", "saved"];
+  const open = all
+    .filter((j) => j.stage !== "closed")
+    .toSorted((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage) || (b.appliedOn ?? "").localeCompare(a.appliedOn ?? ""));
+  const closed = all.filter((j) => j.stage === "closed");
+  return (
+    <>
+      <StageBar jobs={all} />
+      {open.length ? (
+        <ul className="mt-4 divide-y divide-[var(--glass-border)]">
+          {open.map((j) => (
+            <li key={j.id} className="flex items-start justify-between gap-3 py-2.5">
+              <span className="min-w-0">
+                <a href={j.postingUrl} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                  {j.title}
+                </a>
+                <br />
+                <span className="text-xs text-[var(--muted)]">
+                  {j.company}
+                  {j.appliedOn ? ` · applied ${j.appliedOn}` : ""}
+                  {j.referralStatus === "referred" ? " · referral" : ""}
+                </span>
+              </span>
+              <StageBadge stage={j.stage} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Note>No open jobs.</Note>
+      )}
+      {closed.length ? (
+        <Fold label="Passes (closed)" count={closed.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">
+            {closed.map((j) => (
+              <li key={j.id} className="py-2">
+                <span className="font-medium">{j.title}</span> · {j.company}
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      ) : null}
+    </>
+  );
+}
+
+function Replies({ mail }: { mail: Loaded<MailItem[]> }) {
+  if (mail.error) return <Note>Gmail: {mail.error}</Note>;
+  const items = (mail.data ?? []).toSorted((a, b) => b.date.localeCompare(a.date));
+  if (!items.length) return <Note>No job-related mail in the last 60 days.</Note>;
+  const by = (...st: MailStatus[]) => items.filter((m) => st.includes(m.status));
+  const waiting = by("applied");
+  const rejected = by("rejected");
+  const other = by("other");
+  const hidden = by("noise").length;
+  return (
+    <>
+      <p className="text-[var(--muted)]">
+        {waiting.length} waiting · {rejected.length} rejected
+      </p>
+      {waiting.length ? (
+        <Fold label="Waiting on a reply" count={waiting.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">{waiting.map((m) => <MailRow key={m.id} m={m} />)}</ul>
+        </Fold>
+      ) : null}
+      {rejected.length ? (
+        <Fold label="Rejections" count={rejected.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">{rejected.map((m) => <MailRow key={m.id} m={m} />)}</ul>
+        </Fold>
+      ) : null}
+      {other.length ? (
+        <Fold label="Other mail" count={other.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">{other.map((m) => <MailRow key={m.id} m={m} />)}</ul>
+        </Fold>
+      ) : null}
+      {hidden ? <p className="mt-3 text-xs text-[var(--muted)]">{hidden} newsletters and event emails hidden.</p> : null}
+    </>
+  );
+}
+
+const FAMILIES = ["UX Researcher", "UX Engineer", "Digital Product Designer"] as const;
+
+function host(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+function ScoredRow({ j }: { j: Scored }) {
+  return (
+    <li className="py-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <a href={j.url} target="_blank" rel="noreferrer" className="text-base font-medium hover:underline">
+            {j.title}
+          </a>
+          <p className="text-[var(--muted)]">{j.company || "Company not listed"}</p>
+        </div>
+        <div className="flex flex-col items-end gap-1.5 text-xs">
+          <span className="flex items-center gap-2">
+            Odds <ScoreMeter score={j.score} label="Reply odds" />
+          </span>
+          <span className="flex items-center gap-2 text-[var(--muted)]">
+            You want it <ScoreMeter score={j.want} label="How much you want it" />
+          </span>
+        </div>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <FamilyBadge family={j.family} />
+        <span className="text-xs text-[var(--muted)]">
+          {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+          {j.pay ? ` · ${j.pay}` : ""}
+        </span>
+      </div>
+      <p className="mt-2">
+        <span className="font-medium">{j.next}.</span> <span className="text-[var(--muted)]">{j.meaning}</span>
+      </p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <details className="min-w-0 flex-1">
+          <summary className="cursor-pointer text-xs text-[var(--muted)]">Why this score</summary>
+          <ul className="mt-1 list-disc pl-5 text-[var(--muted)]">
+            {j.reasons.map((r) => <li key={r}>{r}</li>)}
+            {j.raise.map((r) => <li key={r}><span className="font-medium">To raise it:</span> {r}</li>)}
+          </ul>
+        </details>
+        <SaveButton job={j} />
+      </div>
+    </li>
+  );
+}
+
+function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: ReturnType<typeof rankListings> | null; tracked: Set<string> }) {
+  if (jobs.error) return <><Note>Job emails: {jobs.error}</Note>{jobs.reauth ? <Reconnect /> : null}</>;
+  const d = jobs.data;
+  if (!d || !d.jobs.length || !ranked) return <Note>No matching jobs in your recent newsletters and alerts.</Note>;
+  return (
+    <>
+      <p className="text-[var(--muted)]">
+        {d.jobs.length} jobs in New York or remote US from {d.issues} recent email{d.issues === 1 ? "" : "s"}.
+        {ranked.skipped ? ` ${ranked.skipped} hidden: already in your pipeline or you applied there.` : ""}
+      </p>
+      <h3 className="mt-4 font-medium">
+        {ranked.best.length === 0
+          ? "Nothing scores 3 or higher right now"
+          : ranked.fallback
+            ? "Nothing hits 4 yet. Nearest matches:"
+            : "Worth applying to now"}
+      </h3>
+      {ranked.best.length ? <ul className="divide-y divide-[var(--glass-border)]">{ranked.best.map((j) => <ScoredRow key={j.url} j={j} />)}</ul> : null}
+      <p className="mt-3 text-xs text-[var(--muted)]">
+        An estimate from the signals above, not a prediction. A cold application usually gets no human reply, so a 4 is rare and a 5 needs a referral.
+        No outcome history yet, so the scores are not calibrated.
+      </p>
+      {FAMILIES.map((f) => {
+        const rows = d.jobs.filter((j) => j.family === f);
+        if (!rows.length) return null;
+        return (
+          <Fold key={f} label={`All ${f} listings`} count={rows.length}>
+            <ul className="divide-y divide-[var(--glass-border)]">
+              {rows.slice(0, 25).map((j) => (
+                <li key={j.url} className="flex items-start justify-between gap-3 py-2">
+                  <span className="min-w-0">
+                    <a href={j.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                      {j.title}
+                    </a>
+                    <span className="text-[var(--muted)]"> · {j.company || "Company not listed"}</span>
+                    <br />
+                    <span className="text-xs text-[var(--muted)]">
+                      {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+                    </span>
+                  </span>
+                  {tracked.has(jobKey({ company: j.company, title: j.title, url: j.url })) ? (
+                    <span className="badge badge-mint">In pipeline</span>
+                  ) : (
+                    <SaveButton job={j} />
+                  )}
+                </li>
+              ))}
+            </ul>
+            {rows.length > 25 ? <p className="py-2 text-xs text-[var(--muted)]">Showing the newest 25 of {rows.length}.</p> : null}
+          </Fold>
+        );
+      })}
+      {d.suspicious ? (
+        <p className="mt-3 text-xs text-[var(--muted)]">{d.suspicious} listing{d.suspicious === 1 ? "" : "s"} hidden because the text looked like instructions to an AI.</p>
+      ) : null}
+    </>
+  );
+}
+
+function Portfolio({ stats }: { stats: Loaded<PortfolioStats> | null }) {
+  if (!stats) return <Note>Not connected. Visits come from Vercel Web Analytics, so the portfolio has to be hosted on Vercel. Add VERCEL_TOKEN and VERCEL_PROJECT_ID to .env.local, then restart the dev server.</Note>;
+  if (stats.error) return <Note>Vercel: {stats.error}</Note>;
+  const s = stats.data!;
+  const max = Math.max(1, ...s.daily.map((d) => d.pageviews));
+  return (
+    <>
+      <p className="text-3xl font-medium">
+        {s.visitors} <span className="text-sm text-[var(--muted)]">visitors · {s.pageviews} page views, last 30 days</span>
+      </p>
+      <div className="mt-3 flex h-16 items-end gap-0.5" aria-hidden>
+        {s.daily.map((d) => (
+          <div key={d.day} className="flex-1 rounded-t bg-[var(--accent)]" style={{ height: `${(d.pageviews / max) * 100}%` }} title={`${d.day}: ${d.pageviews}`} />
+        ))}
+      </div>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {[["Top pages", s.topRoutes], ["Top referrers", s.topReferrers]].map(([label, rows]) => (
+          <div key={label as string}>
+            <h3 className="font-medium">{label as string}</h3>
+            <ul>
+              {(rows as PortfolioStats["topRoutes"]).map((r) => (
+                <li key={r.label} className="flex justify-between">
+                  <span>{r.label}</span>
+                  <span className="text-[var(--muted)]">{r.pageviews}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function LinkedIn({ data }: { data: LinkedInExport | null }) {
+  if (!data) return <Note>No export yet. LinkedIn has no analytics API, so export your post or profile analytics as a CSV and save it in data/linkedin/. The newest file shows here on every load.</Note>;
+  return (
+    <>
+      <p className="mb-2 text-xs text-[var(--muted)]">
+        {data.file} · updated {data.modified.slice(0, 10)}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left">
+          <thead>
+            <tr>{data.headers.map((h) => <th key={h} className="pr-4 pb-1 font-medium">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {data.rows.map((r, i) => (
+              <tr key={i} className="border-t border-black/5">
+                {r.map((c, j) => <td key={j} className="py-1 pr-4">{c}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+export type DashboardProps = {
+  mail: Loaded<MailItem[]>;
+  alerts: Loaded<Discovery>;
+  stats: Loaded<PortfolioStats> | null;
+  linkedin: LinkedInExport | null;
+  pipeline: Loaded<PipelineData>;
+  ranked: ReturnType<typeof rankListings> | null;
+  firstName: string;
+  secretProblem?: string;
+};
+
+export function DashboardUI({ mail, alerts, stats, linkedin, pipeline, ranked, firstName, secretProblem }: DashboardProps) {
+  const { all = [], stale = [] } = pipeline.data ?? {};
+  const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
+  const tracked = new Set(all.map((j) => j.jobKey));
+  const out = all.filter((j) => ["applied", "replied", "interview", "offer"].includes(j.stage)).length;
+  const passes = all.filter((j) => j.stage === "closed").length;
+  const saved = all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").length;
+  const matches = ranked?.best.length ?? 0;
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+      {secretProblem ? (
+        <p className="mb-6 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          {secretProblem} Replace it in .env.local with the output of{" "}
+          <code>openssl rand -base64 32</code>, then restart the dev server.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SectionHeading eyebrow="Private · refreshed on every load" title={firstName ? `Hey ${firstName}` : "Today"} as="h1" />
+        <div className="flex items-center gap-4 text-sm">
+          <a href="/profile" className="text-[var(--muted)] hover:underline">Profile</a>
+          <form action="/api/auth/signout" method="post">
+            <button className="text-[var(--muted)] hover:underline">Sign out</button>
+          </form>
+        </div>
+      </div>
+      {pipeline.error ? <p className="mt-2 text-sm text-[var(--muted)]">Pipeline: {pipeline.error}</p> : null}
+
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatTile value={out} label="Applications out" note="waiting on replies" color="var(--sky)" emoji="🚀" />
+        <StatTile value={needsYou.length} label="Need you" note={needsYou.length ? "reply or schedule" : "all clear"} color="var(--mint)" emoji="💌" />
+        <StatTile value={matches} label={ranked?.fallback ? "Near matches" : "Top matches"} note={`${alerts.data?.jobs.length ?? 0} jobs found`} color="var(--lilac)" emoji="✨" />
+        <StatTile value={passes} label="Passes" note={saved ? `${saved} saved for later` : "part of the process"} color="var(--pink)" emoji="🫶" />
+      </div>
+
+      {needsYou.length ? (
+        <Card title="Needs you" emoji="💌" className="mt-4">
+          <ul className="divide-y divide-[var(--glass-border)]">{needsYou.map((m) => <MailRow key={m.id} m={m} />)}</ul>
+        </Card>
+      ) : null}
+      {stale.length ? (
+        <Card title="Gone quiet (60+ days)" emoji="🌙" className="mt-4">
+          <p className="text-[var(--muted)]">{stale.map((j) => `${j.title} · ${j.company}`).join("; ")}. Close them if you have moved on.</p>
+        </Card>
+      ) : null}
+      {mail.error ? (
+        <Card title="Email" emoji="📭" className="mt-4">
+          <Note>Email is not connected, so replies are not checked here.</Note>
+          {mail.reauth ? <Reconnect /> : null}
+        </Card>
+      ) : null}
+
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1.35fr_1fr]">
+        <Card title="Best jobs for you right now" emoji="🎯"><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
+        <div className="grid gap-6">
+          <Card title="Your jobs" emoji="📋"><Jobs all={all} /></Card>
+          <Card title="Replies from email" emoji="📬"><Replies mail={mail} /></Card>
+        </div>
+      </div>
+
+      <div className="mt-6 grid items-start gap-6 md:grid-cols-2">
+        <Card title="Portfolio visits" emoji="👀"><Portfolio stats={stats} /></Card>
+        <Card title="LinkedIn analytics" emoji="📈"><LinkedIn data={linkedin} /></Card>
+      </div>
+    </div>
+  );
+}
