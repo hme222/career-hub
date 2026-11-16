@@ -10,6 +10,8 @@ import { guardPostingText } from "@/lib/security/posting-guard";
 
 export type RoleFamily = "UX Researcher" | "UX Engineer" | "Digital Product Designer";
 
+export type Employment = "full-time" | "interim";
+
 export type Listing = {
   title: string;
   company: string;
@@ -18,6 +20,8 @@ export type Listing = {
   source: string;
   emailDate: string;
   family: RoleFamily;
+  /** Full-time is the priority; contract, part-time and seasonal are shown as interim options. */
+  employment: Employment;
   pay?: string;
   yearsExperience?: string;
 };
@@ -48,11 +52,11 @@ export function htmlToText(html: string): string {
 
 const TOO_SENIOR = /\b(director|vice president|vp|head of|chief|principal|staff|distinguished|interns?|internships?|apprentice\w*|new grad\w*)\b/i;
 
-/** The owner needs a full-time role, so contract, part-time, seasonal and freelance listings are left out. */
+/** The owner needs a full-time role. Contract, part-time, seasonal and freelance listings are kept as "interim" options and ranked below full-time ones. */
 const NOT_FULL_TIME = /\b(contract(or)?|part[- ]time|freelance|temporary|temp|seasonal|fixed[- ]term|per diem|consultant)\b/i;
 
 export function roleFamily(title: string): RoleFamily | null {
-  if (TOO_SENIOR.test(title) || NOT_FULL_TIME.test(title)) return null;
+  if (TOO_SENIOR.test(title)) return null;
   if (/\b(ux|ui|design|prototyp\w*|front[- ]?end)\s+(engineer|developer)\b|\bdesign technologist\b|\bexperience engineer\b/i.test(title)) return "UX Engineer";
   if (/\b(ux|user experience|user|design|product|usability)\s+research(er)?\b|\bresearcher\b.*\b(ux|user|design|product)\b/i.test(title)) return "UX Researcher";
   if (/\b(ux|ui|user experience|product|interaction|service|digital|content)\b.{0,24}\bdesign(er)?\b/i.test(title)) return "Digital Product Designer";
@@ -68,7 +72,7 @@ export function locationOk(location: string): boolean {
 function accept(
   out: Listing[],
   state: { suspicious: number },
-  raw: Omit<Listing, "family">,
+  raw: Omit<Listing, "family" | "employment"> & { type?: string },
 ): void {
   const family = roleFamily(raw.title);
   if (!family || !locationOk(raw.location)) return;
@@ -77,7 +81,9 @@ function accept(
     state.suspicious++;
     return;
   }
-  out.push({ ...raw, family });
+  const { type, ...rest } = raw;
+  const employment: Employment = NOT_FULL_TIME.test(raw.title) || (type !== undefined && type !== "" && !/full/i.test(type)) ? "interim" : "full-time";
+  out.push({ ...rest, family, employment });
 }
 
 /** "UX Jobs Weekly": location hashtag lines, then "Title - Company", then the raw job URL. */
@@ -121,7 +127,7 @@ export function parseWellfound(html: string, emailDate: string): Parsed {
     const company = lines[i].match(/^(.+?) \/ [\d,+–-]+ Employees$/)?.[1];
     if (!company || !lines[i + 1].includes("|")) continue;
     const link = links[n++];
-    const [pay, location, years] = lines[i + 1].split("|").map((p) => p.trim());
+    const [pay, location, years, type] = lines[i + 1].split("|").map((p) => p.trim());
     if (!link) continue;
     accept(listings, state, {
       title: lines[i - 1],
@@ -130,6 +136,7 @@ export function parseWellfound(html: string, emailDate: string): Parsed {
       url: link,
       source: "Wellfound",
       emailDate,
+      type,
       pay: pay || undefined,
       yearsExperience: years?.replace(/\s*of exp$/i, "").replace(/\s*years? of exp.*/i, "") || undefined,
     });

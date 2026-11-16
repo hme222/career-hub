@@ -135,12 +135,23 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
   };
 }
 
-/** Best first: score, then how much the owner wants the role, then newest. Applied-at companies are set apart. */
-export function rankListings(listings: Listing[], ctx: ScoreContext): { best: Scored[]; fallback: boolean; skipped: number } {
+/**
+ * Best first: score, then how much the owner wants the role family, then
+ * newest. Full-time roles are the priority; contract and part-time listings
+ * come back separately as interim options. Jobs already in the pipeline or at a
+ * company you applied to are set apart.
+ */
+export function rankListings(
+  listings: Listing[],
+  ctx: ScoreContext,
+): { best: Scored[]; fallback: boolean; skipped: number; interim: Scored[] } {
   const all = listings.map((l) => scoreListing(l, ctx));
   const open = all.filter((s) => !s.alreadyApplied);
   const order = (a: Scored, b: Scored) => b.score - a.score || b.want - a.want || b.emailDate.localeCompare(a.emailDate);
-  const top = open.filter((s) => s.score >= 4).toSorted(order);
-  if (top.length) return { best: top, fallback: false, skipped: all.length - open.length };
-  return { best: open.filter((s) => s.score === 3).toSorted(order).slice(0, 5), fallback: true, skipped: all.length - open.length };
+  const full = open.filter((s) => s.employment === "full-time");
+  const interim = open.filter((s) => s.employment === "interim").toSorted(order).slice(0, 5);
+  const skipped = all.length - open.length;
+  const top = full.filter((s) => s.score >= 4).toSorted(order);
+  if (top.length) return { best: top, fallback: false, skipped, interim };
+  return { best: full.filter((s) => s.score === 3).toSorted(order).slice(0, 10), fallback: true, skipped, interim };
 }

@@ -19,6 +19,7 @@ const job = (over: Partial<Listing> = {}): Listing => ({
   source: "UX Jobs Weekly",
   emailDate: "2026-11-15T00:00:00.000Z",
   family: "Digital Product Designer",
+  employment: "full-time",
   ...over,
 });
 
@@ -51,6 +52,12 @@ describe("scoreListing", () => {
 });
 
 describe("rankListings", () => {
+  it("ranks full-time first and returns contract roles as separate interim options", () => {
+    const contract = job({ title: "Product Designer (Contract)", company: "Initech", url: "https://x/c", employment: "interim" });
+    const r = rankListings([contract, job({ company: "Globex", url: "https://x/f" })], ctx());
+    expect(r.best.every((s) => s.employment === "full-time")).toBe(true);
+    expect(r.interim.map((s) => s.company)).toEqual(["Initech"]);
+  });
   it("shows only 4 and up when there are any", () => {
     const r = rankListings([job(), job({ title: "Senior Product Designer", company: "Globex", url: "https://x/2", location: "#remote #US" })], ctx());
     expect(r.fallback).toBe(false);

@@ -272,7 +272,7 @@ export async function getAlertJobs(limit = 15): Promise<AlertJob[]> {
 export type Discovery = { jobs: Listing[]; suspicious: number; issues: number };
 
 const DISCOVERY_SOURCES: { q: string; max: number; parse: (html: string, date: string) => Parsed }[] = [
-  { q: 'newer_than:21d subject:"UX Jobs Weekly"', max: 2, parse: parseUxJobsWeekly },
+  { q: 'newer_than:30d subject:"UX Jobs Weekly"', max: 4, parse: parseUxJobsWeekly },
   { q: "newer_than:30d from:wellfound.com subject:jobs", max: 3, parse: parseWellfound },
 ];
 
@@ -305,7 +305,7 @@ export async function getDiscoveredJobs(): Promise<Discovery> {
   const alerts = await getAlertJobs().catch(() => []);
   const fromAlerts: Listing[] = alerts.flatMap((a) => {
     const family = roleFamily(a.title);
-    return family ? [{ title: a.title, company: "", location: "", url: a.url, source: a.source, emailDate: a.emailDate, family }] : [];
+    return family ? [{ title: a.title, company: "", location: "", url: a.url, source: a.source, emailDate: a.emailDate, family, employment: "full-time" as const }] : [];
   });
   return {
     jobs: dedupeListings([...parsed.flatMap((p) => p.listings), ...fromAlerts]),

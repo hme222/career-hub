@@ -190,7 +190,7 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: R
   return (
     <>
       <p className="text-[var(--muted)]">
-        {d.jobs.length} jobs in New York or remote US from {d.issues} recent email{d.issues === 1 ? "" : "s"}.
+        {d.jobs.filter((j) => j.employment === "full-time").length} full-time jobs (plus {d.jobs.filter((j) => j.employment === "interim").length} interim) in New York or remote US from {d.issues} recent email{d.issues === 1 ? "" : "s"}.
         {ranked.skipped ? ` ${ranked.skipped} hidden: already in your pipeline or you applied there.` : ""}
       </p>
       <h3 className="mt-4 font-medium">
@@ -205,6 +205,28 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: R
         An estimate from the signals above, not a prediction. A cold application usually gets no human reply, so a 4 is rare and a 5 needs a referral.
         No outcome history yet, so the scores are not calibrated.
       </p>
+      {ranked.interim.length ? (
+        <Fold label="Interim options: contract or part-time (below your full-time matches)" count={ranked.interim.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">
+            {ranked.interim.map((j) => (
+              <li key={j.url} className="flex items-start justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <a href={j.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                    {j.title}
+                  </a>
+                  <span className="text-[var(--muted)]"> · {j.company || "Company not listed"}</span>
+                  <br />
+                  <span className="badge badge-peach mr-2">Interim</span>
+                  <span className="text-xs text-[var(--muted)]">
+                    {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+                  </span>
+                </span>
+                <SaveButton job={j} />
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      ) : null}
       {FAMILIES.map((f) => {
         const rows = d.jobs.filter((j) => j.family === f);
         if (!rows.length) return null;
@@ -220,7 +242,7 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: R
                     <span className="text-[var(--muted)]"> · {j.company || "Company not listed"}</span>
                     <br />
                     <span className="text-xs text-[var(--muted)]">
-                      {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+                      {j.employment === "interim" ? "Interim · " : ""}{j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
                     </span>
                   </span>
                   {tracked.has(jobKey({ company: j.company, title: j.title, url: j.url })) ? (

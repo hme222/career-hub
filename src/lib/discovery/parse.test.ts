@@ -29,8 +29,7 @@ describe("roleFamily", () => {
     expect(roleFamily("Director, UX")).toBeNull();
     expect(roleFamily("Senior Brand Designer")).toBeNull();
     expect(roleFamily("Backend Engineer")).toBeNull();
-    expect(roleFamily("User Experience Designer IV (Contract)")).toBeNull();
-    expect(roleFamily("UX Designer, Part-Time")).toBeNull();
+    expect(roleFamily("User Experience Designer IV (Contract)")).toBe("Digital Product Designer");
   });
 });
 
@@ -79,9 +78,17 @@ describe("parseWellfound", () => {
   });
 });
 
+describe("employment", () => {
+  it("keeps contract and part-time listings as interim, not dropped", () => {
+    const html = `<p>#NewYorkCity, NY</p><p>UX Designer (Contract) - Initech</p><p>https://example.com/c</p><p>#NewYorkCity, NY</p><p>UX Designer - Globex</p><p>https://example.com/f</p>`;
+    const r = parseUxJobsWeekly(html, "2026-11-16T00:00:00.000Z");
+    expect(r.listings.map((l) => [l.company, l.employment])).toEqual([["Initech", "interim"], ["Globex", "full-time"]]);
+  });
+});
+
 describe("dedupeListings", () => {
   it("keeps one entry per posting, newest first", () => {
-    const base = { title: "UX Engineer", company: "Globex", location: "#remote #US", url: "https://x/1", source: "UX Jobs Weekly", family: "UX Engineer" as const };
+    const base = { title: "UX Engineer", company: "Globex", location: "#remote #US", url: "https://x/1", source: "UX Jobs Weekly", family: "UX Engineer" as const, employment: "full-time" as const };
     const out = dedupeListings([
       { ...base, emailDate: "2026-11-02T00:00:00.000Z" },
       { ...base, emailDate: "2026-11-16T00:00:00.000Z" },
