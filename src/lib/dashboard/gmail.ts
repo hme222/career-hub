@@ -130,8 +130,12 @@ const QUERY =
 /** Newsletters, event invites and marketing that mention interviews or offers without being about an application. */
 const NOISE_SENDER = /(substack|luma-mail|eventbrite|hiretechladies|codeplatoon|thegenacademy|member\.americanexpress|newsletter|@e\.|@email\.|@mail\.(?!amazon\.jobs))/i;
 
+/** Where the owner already works (part-time): its mail is never a to-do. */
+const OWN_EMPLOYER_SENDER = /mercor/i;
+
 export function classify(text: string, from = ""): MailStatus {
   if (NOISE_SENDER.test(from)) return "noise";
+  if (OWN_EMPLOYER_SENDER.test(from)) return "other";
   const t = text.toLowerCase();
   if (
     /(unfortunately|not (be )?moving forward|other candidates|decided not to|will not be proceeding|no longer (under )?consider)/.test(t) ||

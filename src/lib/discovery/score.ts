@@ -1,0 +1,146 @@
+import { jobKey } from "@/lib/jobs/job-key";
+import type { Listing, RoleFamily } from "./parse";
+
+/**
+ * Reply-likelihood estimate for one listing, 1 to 5, from signals visible in
+ * the newsletter or alert email. It is an estimate, never a probability: a
+ * cold application to a strong match still usually gets no human reply, so a
+ * cold listing is capped at 4 and a 5 needs a warm path. There is no outcome
+ * history yet (one application with a referral, no reply), so the levels carry
+ * plain-words meanings only and the weights are a first guess to adjust.
+ * Spec: Revision 4 (recruiter feedback adopted).
+ */
+
+export type Warmth = "referred" | "contact";
+
+export type ScoreContext = {
+  now: Date;
+  /** Normalized company name -> best warm path known from the pipeline. */
+  warm: Map<string, Warmth>;
+  /** Normalized company names where an application is already on record. */
+  applied: Set<string>;
+  /** Job keys already in the pipeline. */
+  trackedKeys: Set<string>;
+  /** How much the owner wants a role family, 1 to 5. */
+  want: Record<RoleFamily, number>;
+};
+
+export type Scored = Listing & {
+  score: number;
+  meaning: string;
+  want: number;
+  reasons: string[];
+  raise: string[];
+  next: "Apply now" | "Reach out first" | "Skip";
+  alreadyApplied: boolean;
+};
+
+export const MEANING: Record<number, string> = {
+  5: "Strong: a warm path plus a good match.",
+  4: "Good odds for a cold application. Apply soon.",
+  3: "Possible. Expect silence unless you get a warm intro.",
+  2: "Long shot.",
+  1: "Very unlikely.",
+};
+
+export const DEFAULT_WANT: Record<RoleFamily, number> = {
+  "UX Researcher": 3,
+  "UX Engineer": 3,
+  "Digital Product Designer": 3,
+};
+
+export const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+const HEALTH = /\b(health|clinical|patient|care|medical|hospital|pharma\w*|insurance|wellness)\b/i;
+
+function daysOld(iso: string, now: Date): number {
+  return Math.floor((now.getTime() - Date.parse(iso)) / 86_400_000);
+}
+
+export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
+  const key = jobKey({ company: l.company, title: l.title, url: l.url });
+  const company = norm(l.company);
+  const alreadyApplied = ctx.trackedKeys.has(key) || (company !== "" && ctx.applied.has(company));
+  const reasons: string[] = [];
+  const raise: string[] = [];
+  let pts = 0;
+
+  if (/\b(lead|manager|head)\b/i.test(l.title)) {
+    pts -= 1;
+    reasons.push("Lead or manager title: screens look for years in role, and your UX title is recent.");
+  } else if (/\b(senior|sr\.?)\b/i.test(l.title)) {
+    reasons.push("Senior title: screens match on years in the field, which your resume does not show yet.");
+  } else {
+    pts += 1;
+    reasons.push("No senior title, so the years-in-role screen is less likely to cut you.");
+  }
+
+  const age = daysOld(l.emailDate, ctx.now);
+  if (age <= 7) {
+    pts += 1;
+    reasons.push(`Listed ${Math.max(age, 0)} day${age === 1 ? "" : "s"} ago; early applications get seen.`);
+  } else if (age > 14) {
+    pts -= 1;
+    reasons.push(`Listed ${age} days ago; it may be filled or buried.`);
+    raise.push("Apply only if the posting is still open and recent.");
+  } else {
+    raise.push("Apply within a few days of a listing appearing.");
+  }
+
+  if (/new\s*york|nyc|manhattan|brooklyn/i.test(l.location)) {
+    pts += 1;
+    reasons.push("New York based, so fewer applicants than a remote role.");
+  } else {
+    reasons.push("Remote: these get the largest applicant pools. No real applicant counts are available.");
+  }
+
+  if (HEALTH.test(`${l.company} ${l.title}`)) {
+    pts += 1;
+    reasons.push("Health setting, where your MSK and Epic experience reads as relevant.");
+  }
+
+  const years = Number(l.yearsExperience?.match(/\d+/)?.[0] ?? "");
+  if (years >= 8) {
+    pts -= 2;
+    reasons.push(`Asks for ${years} years of experience.`);
+  } else if (years >= 5) {
+    pts -= 1;
+    reasons.push(`Asks for ${years} years of experience.`);
+  }
+
+  const warmth = ctx.warm.get(company);
+  if (warmth === "referred") {
+    pts += 2;
+    reasons.push("You have a referral here.");
+  } else if (warmth === "contact") {
+    pts += 1;
+    reasons.push("You know someone here.");
+  } else {
+    raise.push(`A referral or a named contact at ${l.company || "the company"} would raise this the most.`);
+  }
+
+  const cap = warmth ? 5 : 4;
+  const score = Math.min(cap, Math.max(1, pts));
+  const want = ctx.want[l.family];
+  const next: Scored["next"] = alreadyApplied ? "Skip" : warmth || score < 4 ? (score >= 3 ? "Reach out first" : "Skip") : "Apply now";
+  return {
+    ...l,
+    score,
+    meaning: MEANING[score],
+    want,
+    reasons,
+    raise: score >= 4 ? [] : raise,
+    next,
+    alreadyApplied,
+  };
+}
+
+/** Best first: score, then how much the owner wants the role, then newest. Applied-at companies are set apart. */
+export function rankListings(listings: Listing[], ctx: ScoreContext): { best: Scored[]; fallback: boolean; skipped: number } {
+  const all = listings.map((l) => scoreListing(l, ctx));
+  const open = all.filter((s) => !s.alreadyApplied);
+  const order = (a: Scored, b: Scored) => b.score - a.score || b.want - a.want || b.emailDate.localeCompare(a.emailDate);
+  const top = open.filter((s) => s.score >= 4).toSorted(order);
+  if (top.length) return { best: top, fallback: false, skipped: all.length - open.length };
+  return { best: open.filter((s) => s.score === 3).toSorted(order).slice(0, 5), fallback: true, skipped: all.length - open.length };
+}

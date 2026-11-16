@@ -13,6 +13,8 @@ import {
 } from "@/lib/dashboard/gmail";
 import { getLinkedInExport, type LinkedInExport } from "@/lib/dashboard/linkedin";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
+import { buildContext, loadWant } from "@/lib/discovery/context";
+import { rankListings, type Scored } from "@/lib/discovery/score";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "@/lib/jobs/types";
 import { checkSessionSecret } from "@/lib/security/env-check";
@@ -229,20 +231,65 @@ function host(url: string): string {
   }
 }
 
-function NewJobs({ jobs }: { jobs: Loaded<Discovery> }) {
+function ScoredRow({ j }: { j: Scored }) {
+  return (
+    <li className="py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span>
+          <a href={j.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+            {j.title}
+          </a>
+          <span className="text-black/70"> · {j.company || "Company not listed"}</span>
+        </span>
+        <span className="whitespace-nowrap font-medium">
+          {j.score}/5 <span className="font-normal text-black/50">· you want it {j.want}/5</span>
+        </span>
+      </div>
+      <p className="text-xs text-black/50">
+        {j.family} · {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+        {j.pay ? ` · ${j.pay}` : ""}
+      </p>
+      <p className="mt-1">
+        <span className="font-medium">{j.next}.</span> {j.meaning}
+      </p>
+      <details className="mt-1">
+        <summary className="cursor-pointer text-xs text-black/60">Why this score</summary>
+        <ul className="mt-1 list-disc pl-5 text-black/70">
+          {j.reasons.map((r) => <li key={r}>{r}</li>)}
+          {j.raise.map((r) => <li key={r}><span className="font-medium">To raise it:</span> {r}</li>)}
+        </ul>
+      </details>
+    </li>
+  );
+}
+
+function NewJobs({ jobs, ranked }: { jobs: Loaded<Discovery>; ranked: ReturnType<typeof rankListings> | null }) {
   if (jobs.error) return <><Note>Job emails: {jobs.error}</Note>{jobs.reauth ? <Reconnect /> : null}</>;
   const d = jobs.data;
-  if (!d || !d.jobs.length) return <Note>No matching jobs in your recent newsletters and alerts.</Note>;
+  if (!d || !d.jobs.length || !ranked) return <Note>No matching jobs in your recent newsletters and alerts.</Note>;
   return (
     <>
       <p className="text-black/70">
-        {d.jobs.length} jobs in New York or remote US, from {d.issues} recent email{d.issues === 1 ? "" : "s"}. Newest first.
+        {d.jobs.length} jobs in New York or remote US from {d.issues} recent email{d.issues === 1 ? "" : "s"}.
+        {ranked.skipped ? ` ${ranked.skipped} skipped because you already applied there.` : ""}
+      </p>
+      <h3 className="mt-4 font-medium">
+        {ranked.best.length === 0
+          ? "Nothing scores 3 or higher right now"
+          : ranked.fallback
+            ? "Nothing scores 4 or higher. Nearest matches:"
+            : "Worth applying to now"}
+      </h3>
+      {ranked.best.length ? <ul className="divide-y divide-black/5">{ranked.best.map((j) => <ScoredRow key={j.url} j={j} />)}</ul> : null}
+      <p className="mt-3 text-xs text-black/50">
+        This is an estimate from the signals above, not a prediction. A cold application usually gets no human reply, so a 4 is rare and a 5 needs a referral.
+        There is no outcome history yet, so the scores are not calibrated.
       </p>
       {FAMILIES.map((f) => {
         const rows = d.jobs.filter((j) => j.family === f);
         if (!rows.length) return null;
         return (
-          <Fold key={f} label={f} count={rows.length}>
+          <Fold key={f} label={`All ${f} listings`} count={rows.length}>
             <ul className="divide-y divide-black/5">
               {rows.slice(0, 25).map((j) => (
                 <li key={j.url} className="py-2">
@@ -253,7 +300,6 @@ function NewJobs({ jobs }: { jobs: Loaded<Discovery> }) {
                   <br />
                   <span className="text-xs text-black/50">
                     {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
-                    {j.pay ? ` · ${j.pay}` : ""}
                   </span>
                 </li>
               ))}
@@ -380,6 +426,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
 
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
+  const ranked = alerts.data ? rankListings(alerts.data.jobs, buildContext(all, mail.data ?? [], await loadWant())) : null;
   const parts = [
     needsYou.length ? `${needsYou.length} email${needsYou.length === 1 ? "" : "s"} need${needsYou.length === 1 ? "s" : ""} you` : null,
   ].filter(Boolean);
@@ -407,7 +454,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
         <Card title="Do now"><DoNow stale={stale} needsYou={needsYou} mail={mail} /></Card>
         <Card title="Your jobs"><Jobs all={all} /></Card>
         <Card title="Replies from email"><Replies mail={mail} /></Card>
-        <Card title="New jobs to look at"><NewJobs jobs={alerts} /></Card>
+        <Card title="Best jobs for you right now"><NewJobs jobs={alerts} ranked={ranked} /></Card>
         <Card title="Portfolio visits"><Portfolio stats={stats} /></Card>
         <Card title="LinkedIn analytics"><LinkedIn data={linkedin} /></Card>
       </div>

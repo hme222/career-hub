@@ -19,4 +19,7 @@ describe("classify", () => {
     expect(classify("The FDE Interview Loop, Explained", "Cloud Girl <x@substack.com>")).toBe("noise");
     expect(classify("The Art of the Ask: Navigating Your Job Offer", "Eventbrite <noreply@reminder.eventbrite.com>")).toBe("noise");
   });
+  it("does not treat mail from the owner's own part-time employer as a to-do", () => {
+    expect(classify("Next steps on your new opportunity at Mercor", "Mercor <team@mercor.com>")).toBe("other");
+  });
 });

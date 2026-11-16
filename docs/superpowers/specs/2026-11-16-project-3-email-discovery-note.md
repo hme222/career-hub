@@ -10,3 +10,9 @@ Owner said "do project 3". Built only the email-source slice from Revision 4; th
 - Shown on the dashboard as "New jobs to look at", grouped by role family. Nothing is written to the pipeline.
 
 Not built: reply-likelihood score and the "how much you want it" number; the chat question; Wellfound or LinkedIn site checks; a persistent "seen" state; adding a listing to the pipeline from the dashboard.
+
+## Scoring built (2026-11-16)
+
+`src/lib/discovery/score.ts` gives each listing a 1 to 5 reply-likelihood estimate and the dashboard shows a second number, how much the owner wants the role family (default 3, set in `.data/discovery-prefs.json`). Signals: seniority of the title, listing age, New York vs remote (a proxy for applicant volume), health setting, years asked (Wellfound only), a referral or contact in the pipeline. A cold listing is capped at 4; a 5 needs a warm path. Weights start at 0 and are a first guess. Today none of the 105 listings reaches 4, so the card shows the nearest 3s with a "to raise it" line, as the spec says. The card carries the honesty line. Not signals yet (no data): real applicant counts, repost or ghost-job signs, knockout questions beyond years, pay range against a target.
+
+Mail from Mercor (the owner works there part-time) is never shown as a to-do.
