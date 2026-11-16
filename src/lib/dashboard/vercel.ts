@@ -33,7 +33,7 @@ export async function getPortfolioStats(days = 30): Promise<PortfolioStats> {
   };
   const [daily, routes, refs] = await Promise.all([
     query("visits/aggregate", { ...range, by: "day" }),
-    query("visits/aggregate", { ...range, by: "route", limit: "5" }),
+    query("visits/aggregate", { ...range, by: "requestPath", limit: "5" }),
     query("visits/aggregate", { ...range, by: "referrerHostname", limit: "5" }),
   ]);
   const rows = (daily as { timestamp: string; pageviews: number; visitors: number }[]).map(
@@ -43,8 +43,8 @@ export async function getPortfolioStats(days = 30): Promise<PortfolioStats> {
     pageviews: rows.reduce((a, r) => a + r.pageviews, 0),
     visitors: rows.reduce((a, r) => a + r.visitors, 0),
     daily: rows,
-    topRoutes: (routes as { route: string; pageviews: number }[]).map((r) => ({
-      label: r.route || "(none)",
+    topRoutes: (routes as { requestPath: string; pageviews: number }[]).map((r) => ({
+      label: r.requestPath || "(none)",
       pageviews: r.pageviews,
     })),
     topReferrers: (refs as { referrerHostname: string; pageviews: number }[]).map((r) => ({
