@@ -85,7 +85,7 @@ function Jobs({ all }: { all: PipelineRecord[] }) {
         <Note>No open jobs.</Note>
       )}
       {closed.length ? (
-        <Fold label="Closed (rejected or filled)" count={closed.length}>
+        <Fold label="Closed (rejected, filled, or no reply)" count={closed.length}>
           <ul className="divide-y divide-[var(--glass-border)]">
             {closed.map((j) => (
               <li key={j.id} className="py-2">
@@ -591,7 +591,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
         <StatTile value={out} label="Applications out" note="sent, no answer yet" color="var(--sky)" emoji="🚀" />
         <StatTile value={needsYou.length} label="Need an answer" note={needsYou.length ? "from you" : "nothing waiting"} color="var(--mint)" emoji="💌" />
         <StatTile value={matches} label={ranked?.fallback ? "Near matches" : "Top matches"} note={`out of ${alerts.data?.jobs.length ?? 0} jobs found`} color="var(--lilac)" emoji="✨" />
-        <StatTile value={passes} label="Closed" note={saved ? `rejected or filled · ${saved} saved` : "rejected or filled"} color="var(--pink)" emoji="🫶" />
+        <StatTile value={passes} label="Closed" note={saved ? `rejected, filled, or no reply · ${saved} saved` : "rejected, filled, or no reply"} color="var(--pink)" emoji="🫶" />
       </div>
 
       <nav aria-label="Jump to a section" className="mt-8">

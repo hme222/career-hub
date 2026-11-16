@@ -1,8 +1,7 @@
 import { SectionHeading } from "@/components/section-heading";
 import type { Profile } from "@/lib/profile/schema";
 import { FIELD_KEYS, type FieldKey } from "@/lib/profile/schema";
-import { Card } from "../dashboard/visuals";
-import { saveOwnerFields, saveStandardFields } from "./actions";
+import { saveProfile } from "./actions";
 
 /** Form field name -> profile key, so a missing key can link to its input. */
 const FIELD_FOR_KEY: Partial<Record<FieldKey, string>> = {
@@ -24,209 +23,232 @@ const FIELD_FOR_KEY: Partial<Record<FieldKey, string>> = {
   noticePeriod: "noticePeriod",
 };
 
-const KEY_LABEL: Record<FieldKey, string> = {
-  firstName: "First name",
-  lastName: "Last name",
-  fullName: "Full name",
-  email: "Email",
-  phone: "Phone",
-  city: "City",
-  linkedinUrl: "LinkedIn",
-  portfolioUrl: "Portfolio",
-  school: "School",
-  degree: "Degree",
-  fieldOfStudy: "Field of study",
-  currentTitle: "Current title",
-  currentEmployer: "Current employer",
-  streetAddress: "Street address",
-  postalCode: "Postal code",
-  graduationDate: "Graduation date",
-  workAuthorization: "Work authorization",
-  needsSponsorship: "Needs sponsorship",
-  salaryExpectation: "Salary expectation",
-  startDate: "Earliest start date",
-  noticePeriod: "Notice period",
-};
 
-function Field({
-  label,
-  name,
-  value,
-  hint,
-  missing,
-  wide,
-}: {
-  label: string;
-  name: string;
-  value?: string;
-  hint?: string;
-  missing: Set<string>;
-  wide?: boolean;
-}) {
-  const needed = missing.has(name);
+type Tone = "mint" | "sky" | "lilac" | "peach" | "pink";
+const TONE: Record<Tone, string> = { mint: "var(--mint)", sky: "var(--sky)", lilac: "var(--lilac)", peach: "#ffc7a8", pink: "var(--pink)" };
+const tint = (t: Tone, pct: number) => `color-mix(in oklab, ${TONE[t]} ${pct}%, transparent)`;
+
+type FieldDef = { label: string; name: string; hint?: string; value: string | undefined };
+type SectionDef = { id: string; emoji: string; title: string; tone: Tone; private: boolean; why: string; fields: FieldDef[] };
+
+function sections(profile: Profile): SectionDef[] {
+  const id = profile.identity;
+  const edu = profile.education[0];
+  const o = profile.owner;
+  return [
+    {
+      id: "who", emoji: "👋", title: "Who you are", tone: "pink", private: false,
+      why: "Your name and headline lead every application.",
+      fields: [
+        { label: "First name", name: "firstName", value: id.firstName },
+        { label: "Last name", name: "lastName", value: id.lastName },
+        { label: "Headline", name: "headline", value: id.headline, hint: "The role you want, in one line." },
+      ],
+    },
+    {
+      id: "reach", emoji: "📬", title: "How to reach you", tone: "sky", private: false,
+      why: "The first thing a recruiter looks for.",
+      fields: [
+        { label: "Email", name: "email", value: id.email },
+        { label: "Phone", name: "phone", value: id.phone },
+        { label: "City", name: "city", value: id.city },
+      ],
+    },
+    {
+      id: "online", emoji: "🌐", title: "Find you online", tone: "lilac", private: false,
+      why: "These links go on forms and resumes.",
+      fields: [
+        { label: "LinkedIn", name: "linkedinUrl", value: id.linkedinUrl, hint: "Start with https://" },
+        { label: "Portfolio", name: "portfolioUrl", value: id.portfolioUrl, hint: "Start with https://" },
+      ],
+    },
+    {
+      id: "school", emoji: "🎓", title: "School", tone: "peach", private: false,
+      why: "Answers the education questions on forms.",
+      fields: [
+        { label: "Field of study", name: "fieldOfStudy", value: edu?.fieldOfStudy, hint: edu ? `For your ${edu.degree}, ${edu.school}` : undefined },
+      ],
+    },
+    {
+      id: "home", emoji: "🏠", title: "Home", tone: "mint", private: true,
+      why: "Fills address fields. Stays on this Mac.",
+      fields: [
+        { label: "Street address", name: "streetAddress", value: o.streetAddress },
+        { label: "Postal code", name: "postalCode", value: o.postalCode },
+      ],
+    },
+    {
+      id: "work", emoji: "🧳", title: "Work eligibility and timing", tone: "sky", private: true,
+      why: "Answers the yes/no questions on almost every form. Stays on this Mac.",
+      fields: [
+        { label: "Work authorization", name: "workAuthorization", value: o.workAuthorization },
+        { label: "Needs sponsorship", name: "needsSponsorship", value: o.needsSponsorship, hint: "Yes or No" },
+        { label: "Earliest start date", name: "startDate", value: o.startDate },
+        { label: "Notice period", name: "noticePeriod", value: o.noticePeriod, hint: "For example: 2 weeks, or available now" },
+      ],
+    },
+    {
+      id: "pay", emoji: "💸", title: "Pay", tone: "pink", private: true,
+      why: "A number you decide once, not on every form. Stays on this Mac.",
+      fields: [{ label: "Salary expectation", name: "salaryExpectation", value: o.salaryExpectation }],
+    },
+    {
+      id: "grad", emoji: "📅", title: "Graduation", tone: "lilac", private: true,
+      why: "Education sections ask for it. Stays on this Mac.",
+      fields: [{ label: "Graduation date", name: "graduationDate", value: edu?.graduationDate, hint: edu ? `For your ${edu.degree}` : undefined }],
+    },
+  ];
+}
+
+function Input({ f, tag }: { f: FieldDef; tag?: { emoji: string; title: string; tone: Tone; private: boolean } }) {
   return (
-    <div className={wide ? "sm:col-span-2" : undefined}>
-      <label htmlFor={`f-${name}`} className="flex items-baseline justify-between gap-2 text-sm font-medium">
-        <span>{label}</span>
-        {needed ? <span className="badge badge-peach">Needed</span> : null}
+    <div>
+      <label htmlFor={`f-${f.name}`} className="flex flex-wrap items-center justify-between gap-2 text-sm font-medium">
+        <span>{f.label}</span>
+        {tag ? (
+          <span className="badge" style={{ background: tint(tag.tone, 45) }}>
+            <span aria-hidden className="mr-1">{tag.emoji}</span>
+            {tag.title}
+            {tag.private ? " · stays on this Mac" : ""}
+          </span>
+        ) : null}
       </label>
       <input
-        id={`f-${name}`}
-        name={name}
-        defaultValue={value ?? ""}
+        id={`f-${f.name}`}
+        name={f.name}
+        defaultValue={f.value ?? ""}
         autoComplete="off"
         maxLength={500}
-        aria-describedby={hint ? `h-${name}` : undefined}
-        className="field mt-1"
+        aria-describedby={f.hint ? `h-${f.name}` : undefined}
+        className="field mt-1.5"
       />
-      {hint ? (
-        <p id={`h-${name}`} className="mt-1 text-xs text-[var(--muted)]">
-          {hint}
+      {f.hint ? (
+        <p id={`h-${f.name}`} className="mt-1 text-xs text-[var(--muted)]">
+          {f.hint}
         </p>
       ) : null}
     </div>
   );
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <fieldset className="border-0 p-0">
-      <legend className="mb-3 text-sm font-medium text-[var(--muted)]">{title}</legend>
-      <div className="grid gap-4">{children}</div>
-    </fieldset>
-  );
-}
-
-function SaveRow({ note }: { note: string }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-xs text-[var(--muted)]">{note}</p>
-      <button className="btn btn-primary">Save</button>
-    </div>
-  );
+function levelLine(pct: number): { emoji: string; text: string } {
+  if (pct >= 100) return { emoji: "🎉", text: "Fully loaded. Forms can fill themselves." };
+  if (pct >= 70) return { emoji: "🔥", text: "So close. Finish the last few." };
+  if (pct >= 40) return { emoji: "🚀", text: "Getting there. Each one saves typing later." };
+  return { emoji: "🌱", text: "Just getting started." };
 }
 
 export function ProfileUI({ profile, missingKeys }: { profile: Profile; missingKeys: FieldKey[] }) {
   const id = profile.identity;
-  const edu = profile.education[0];
   const missing = new Set(missingKeys.map((k) => FIELD_FOR_KEY[k]).filter((n): n is string => Boolean(n)));
   const total = FIELD_KEYS.length;
   const filled = total - missingKeys.length;
   const pct = Math.round((filled / total) * 100);
+  const initials = `${id.firstName?.[0] ?? ""}${id.lastName?.[0] ?? ""}`.toUpperCase();
+  const level = levelLine(pct);
+  const all = sections(profile);
+  const todo = all.flatMap((sec) => sec.fields.filter((f) => missing.has(f.name)).map((f) => ({ f, sec })));
+  const saved = all
+    .map((sec) => ({ sec, fields: sec.fields.filter((f) => !missing.has(f.name)) }))
+    .filter((x) => x.fields.length);
+  const minutes = Math.max(1, Math.ceil(todo.length / 4));
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-14 sm:px-6 sm:py-20">
       <SectionHeading eyebrow="Private · stays on this Mac" title="Your profile" as="h1" />
-      <p className="mt-4 text-[var(--muted)]">
-        Fill this in once. The agent can read the standard details. The private ones are used only on a page it has checked is the real employer.
-      </p>
+      <p className="mt-4 text-[var(--muted)]">Fill this in once, and application forms can be filled in seconds.</p>
 
-      <div className="glass mt-8 rounded-3xl p-6">
-        <p className="flex items-baseline justify-between">
-          <span className="font-medium">
-            {id.firstName} {id.lastName}
-          </span>
-          <span className="text-sm text-[var(--muted)]">
-            {filled} of {total} filled
-          </span>
-        </p>
+      <section
+        aria-label="Profile summary"
+        className="glass mt-8 flex flex-wrap items-center gap-5 rounded-[2rem] p-5 sm:p-6"
+        style={{ backgroundImage: "linear-gradient(135deg, color-mix(in oklab, var(--pink) 26%, transparent), color-mix(in oklab, var(--sky) 22%, transparent) 60%, color-mix(in oklab, var(--mint) 22%, transparent))" }}
+      >
         <div
           role="progressbar"
           aria-label="Profile completeness"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={pct}
-          className="mt-3 h-2.5 rounded-full bg-[var(--glass)]"
+          className="grid size-20 shrink-0 place-items-center rounded-full"
+          style={{ background: `conic-gradient(var(--accent) ${pct}%, color-mix(in oklab, var(--foreground) 12%, transparent) 0)` }}
         >
-          <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "var(--iri)" }} />
+          <span aria-hidden className="grid size-[3.9rem] place-items-center rounded-full font-display text-xl font-semibold text-[#2a1f3d]" style={{ background: "var(--iri)" }}>
+            {initials || "·"}
+          </span>
         </div>
-        {missingKeys.length ? (
-          <p className="mt-4 text-sm text-[var(--muted)]">
-            Still needed:{" "}
-            {missingKeys.map((k, i) => {
-              const name = FIELD_FOR_KEY[k];
-              return (
-                <span key={k}>
-                  {i ? ", " : ""}
-                  {name ? (
-                    <a href={`#f-${name}`} className="underline">
-                      {KEY_LABEL[k]}
-                    </a>
-                  ) : (
-                    <span title="Filled in from your resume details, not typed here">{KEY_LABEL[k]}</span>
-                  )}
-                </span>
-              );
-            })}
-            .
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-2xl font-medium leading-tight">
+            {id.firstName} {id.lastName}
           </p>
+          <p className="text-sm text-[var(--muted)]">{id.headline || "Add a headline"}</p>
+          <p className="mt-2 font-medium">
+            <span aria-hidden className="mr-1">{level.emoji}</span>
+            {pct}% complete <span className="font-normal text-[var(--muted)]">· {filled} of {total}</span>
+          </p>
+          <p className="text-sm text-[var(--muted)]">{level.text}</p>
+        </div>
+      </section>
+
+      <form action={saveProfile} className="mt-12">
+        {todo.length ? (
+          <section aria-labelledby="todo-h">
+            <h2 id="todo-h" className="font-display text-2xl font-medium">
+              <span aria-hidden className="mr-2">✨</span>Add these {todo.length}
+            </h2>
+            <p className="mt-1 text-sm text-[var(--muted)]">About {minutes} minute{minutes === 1 ? "" : "s"}. Each one saves you typing on every application.</p>
+            <div className="glass mt-6 grid gap-6 rounded-3xl p-6 sm:p-8">
+              {todo.map(({ f, sec }) => (
+                <Input key={f.name} f={f} tag={sec} />
+              ))}
+            </div>
+          </section>
         ) : (
-          <p className="mt-4 text-sm text-[var(--muted)]">Nothing missing. 🎉</p>
+          <p className="rounded-2xl p-5 text-center font-medium" style={{ background: tint("mint", 40) }}>
+            🎉 Nothing left to add. You are all set.
+          </p>
         )}
-      </div>
 
-      <form action={saveStandardFields} className="mt-10">
-        <Card title="Standard details" subtitle="Safe for the agent to read and show in chat.">
-          <div className="grid gap-8">
-            <Group title="Who you are">
-              <Field label="First name" name="firstName" value={id.firstName} missing={missing} />
-              <Field label="Last name" name="lastName" value={id.lastName} missing={missing} />
-              <Field label="Headline" name="headline" value={id.headline} hint="The role you want, in one line." missing={missing} />
-            </Group>
-            <Group title="How to reach you">
-              <Field label="Email" name="email" value={id.email} missing={missing} />
-              <Field label="Phone" name="phone" value={id.phone} missing={missing} />
-              <Field label="City" name="city" value={id.city} missing={missing} />
-            </Group>
-            <Group title="Online">
-              <Field label="LinkedIn" name="linkedinUrl" value={id.linkedinUrl} hint="Start with https://" missing={missing} />
-              <Field label="Portfolio" name="portfolioUrl" value={id.portfolioUrl} hint="Start with https://" missing={missing} />
-            </Group>
-            <Group title="Education">
-              <Field
-                label="Field of study"
-                name="fieldOfStudy"
-                value={edu?.fieldOfStudy}
-                hint={edu ? `For your ${edu.degree}, ${edu.school}` : undefined}
-                missing={missing}
-              />
-            </Group>
-            <SaveRow note="A blank required field keeps its current value." />
+        <section aria-labelledby="saved-h" className="mt-14">
+          <h2 id="saved-h" className="font-display text-2xl font-medium">
+            <span aria-hidden className="mr-2">✅</span>Already saved
+          </h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">Open a section to change it.</p>
+          <div className="mt-6 grid gap-3">
+            {saved.map(({ sec, fields }) => (
+              <details
+                key={sec.id}
+                className="group rounded-3xl p-1"
+                style={{ background: tint(sec.tone, 20), border: `1px solid ${tint(sec.tone, 50)}` }}
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-3xl px-5 py-4">
+                  <span className="flex items-center gap-3">
+                    <span aria-hidden className="text-xl">{sec.emoji}</span>
+                    <span>
+                      <span className="block font-medium">{sec.title}</span>
+                      <span className="block text-xs text-[var(--muted)]">{sec.why}</span>
+                    </span>
+                  </span>
+                  <span aria-hidden className="text-[var(--muted)] transition group-open:rotate-180">▾</span>
+                </summary>
+                <div className="grid gap-4 px-5 pb-5 pt-1">
+                  {fields.map((f) => (
+                    <Input key={f.name} f={f} />
+                  ))}
+                </div>
+              </details>
+            ))}
           </div>
-        </Card>
+        </section>
+
+        <div className="glass sticky bottom-4 z-10 mt-10 flex flex-wrap items-center justify-between gap-3 rounded-full px-5 py-3 shadow-lg">
+          <p className="text-sm text-[var(--muted)]">Saves everything on this page.</p>
+          <button className="btn btn-primary">Save changes ✨</button>
+        </div>
       </form>
 
-      <form action={saveOwnerFields} className="mt-10">
-        <Card title="Private details" subtitle="Stays on this Mac. Never type these into chat.">
-          <div className="grid gap-8">
-            <Group title="Address">
-              <Field label="Street address" name="streetAddress" value={profile.owner.streetAddress} missing={missing} />
-              <Field label="Postal code" name="postalCode" value={profile.owner.postalCode} missing={missing} />
-            </Group>
-            <Group title="Work eligibility and timing">
-              <Field label="Work authorization" name="workAuthorization" value={profile.owner.workAuthorization} missing={missing} />
-              <Field label="Needs sponsorship" name="needsSponsorship" value={profile.owner.needsSponsorship} hint="Yes or No" missing={missing} />
-              <Field label="Earliest start date" name="startDate" value={profile.owner.startDate} missing={missing} />
-              <Field label="Notice period" name="noticePeriod" value={profile.owner.noticePeriod} hint="For example: 2 weeks, or available now" missing={missing} />
-            </Group>
-            <Group title="Pay">
-              <Field label="Salary expectation" name="salaryExpectation" value={profile.owner.salaryExpectation} missing={missing} />
-            </Group>
-            <Group title="Education dates">
-              <Field
-                label="Graduation date"
-                name="graduationDate"
-                value={edu?.graduationDate}
-                hint={edu ? `For your ${edu.degree}` : undefined}
-                missing={missing}
-              />
-            </Group>
-            <SaveRow note="An empty private field is cleared when you save." />
-          </div>
-        </Card>
-      </form>
+      <p className="mt-6 text-xs text-[var(--muted)]">A blank required field keeps its current value. A blank private field is cleared.</p>
 
-      <p className="mt-10 text-sm text-[var(--muted)]">
+      <p className="mt-8 rounded-2xl bg-[var(--glass)] p-4 text-sm text-[var(--muted)]">
         <span aria-hidden className="mr-1">🔒</span>
         Never stored here: veteran, gender, race, disability, and similar answers. You answer those on each application.
       </p>

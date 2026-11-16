@@ -65,3 +65,10 @@ export async function saveOwnerFields(formData: FormData): Promise<void> {
   await writeProfile({ ...p, owner, education });
   revalidatePath("/profile");
 }
+
+/** One form for the whole page: saves the standard and the private fields together so nothing typed is lost. */
+export async function saveProfile(formData: FormData): Promise<void> {
+  await requireOwner();
+  await saveStandardFields(formData);
+  await saveOwnerFields(formData);
+}

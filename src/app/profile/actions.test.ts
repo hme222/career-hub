@@ -84,3 +84,20 @@ describe("profile actions: signed in", () => {
     expect(String(err.message)).not.toContain("secret-city");
   });
 });
+
+describe("profile actions: saveProfile (one form)", () => {
+  it("refuses when not signed in", async () => {
+    signedIn.mockResolvedValue(false);
+    await expect(actions.saveProfile(form({ city: "X", streetAddress: "Y" }))).rejects.toThrow(/not authorized/i);
+  });
+
+  it("saves standard and private fields from a single submit", async () => {
+    signedIn.mockResolvedValue(true);
+    await actions.saveProfile(form({ city: "Queens", fieldOfStudy: "Health Administration", streetAddress: "2 Main St", graduationDate: "May 2019" }));
+    const p = await store.readProfile(file);
+    expect(p.identity.city).toBe("Queens");
+    expect(p.owner.streetAddress).toBe("2 Main St");
+    expect(p.education[0].fieldOfStudy).toBe("Health Administration");
+    expect(p.education[0].graduationDate).toBe("May 2019");
+  });
+});
