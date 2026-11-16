@@ -3,11 +3,11 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
 import {
-  getAlertJobs,
+  getDiscoveredJobs,
   getJobMail,
   googleConfigured,
   ReauthRequired,
-  type AlertJob,
+  type Discovery,
   type MailItem,
   type MailStatus,
 } from "@/lib/dashboard/gmail";
@@ -219,23 +219,53 @@ function Replies({ mail }: { mail: Loaded<MailItem[]> }) {
   );
 }
 
-function Alerts({ jobs }: { jobs: Loaded<AlertJob[]> }) {
-  if (jobs.error) return <><Note>Job alerts: {jobs.error}</Note>{jobs.reauth ? <Reconnect /> : null}</>;
-  const items = jobs.data ?? [];
-  if (!items.length) return <Note>No LinkedIn, Indeed, or Glassdoor alert emails in the last 30 days. Emails from UX Jobs Weekly and Wellfound arrive but are not read here yet.</Note>;
+const FAMILIES = ["UX Researcher", "UX Engineer", "Digital Product Designer"] as const;
+
+function host(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+function NewJobs({ jobs }: { jobs: Loaded<Discovery> }) {
+  if (jobs.error) return <><Note>Job emails: {jobs.error}</Note>{jobs.reauth ? <Reconnect /> : null}</>;
+  const d = jobs.data;
+  if (!d || !d.jobs.length) return <Note>No matching jobs in your recent newsletters and alerts.</Note>;
   return (
-    <ul className="divide-y divide-black/5">
-      {items.map((j) => (
-        <li key={j.url} className="py-2">
-          <a href={j.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-            {j.title}
-          </a>
-          <span className="ml-2 text-xs text-black/50">
-            {j.source} · {j.emailDate.slice(0, 10)}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <p className="text-black/70">
+        {d.jobs.length} jobs in New York or remote US, from {d.issues} recent email{d.issues === 1 ? "" : "s"}. Newest first.
+      </p>
+      {FAMILIES.map((f) => {
+        const rows = d.jobs.filter((j) => j.family === f);
+        if (!rows.length) return null;
+        return (
+          <Fold key={f} label={f} count={rows.length}>
+            <ul className="divide-y divide-black/5">
+              {rows.slice(0, 25).map((j) => (
+                <li key={j.url} className="py-2">
+                  <a href={j.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                    {j.title}
+                  </a>
+                  <span className="text-black/70"> · {j.company || "Company not listed"}</span>
+                  <br />
+                  <span className="text-xs text-black/50">
+                    {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+                    {j.pay ? ` · ${j.pay}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {rows.length > 25 ? <p className="py-2 text-xs text-black/50">Showing the newest 25 of {rows.length}.</p> : null}
+          </Fold>
+        );
+      })}
+      {d.suspicious ? (
+        <p className="mt-3 text-xs text-black/50">{d.suspicious} listing{d.suspicious === 1 ? "" : "s"} hidden because the text looked like instructions to an AI.</p>
+      ) : null}
+    </>
   );
 }
 
@@ -333,7 +363,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   const today = new Date().toISOString().slice(0, 10);
   const [mail, alerts, stats, linkedin, pipeline] = await Promise.all([
     load(() => getJobMail()),
-    load(() => getAlertJobs()),
+    load(() => getDiscoveredJobs()),
     vercelConfigured() ? load(() => getPortfolioStats()) : Promise.resolve(null),
     getLinkedInExport(),
     load(async (): Promise<PipelineData> => {
@@ -377,7 +407,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
         <Card title="Do now"><DoNow stale={stale} needsYou={needsYou} mail={mail} /></Card>
         <Card title="Your jobs"><Jobs all={all} /></Card>
         <Card title="Replies from email"><Replies mail={mail} /></Card>
-        <Card title="Jobs from alert emails"><Alerts jobs={alerts} /></Card>
+        <Card title="New jobs to look at"><NewJobs jobs={alerts} /></Card>
         <Card title="Portfolio visits"><Portfolio stats={stats} /></Card>
         <Card title="LinkedIn analytics"><LinkedIn data={linkedin} /></Card>
       </div>

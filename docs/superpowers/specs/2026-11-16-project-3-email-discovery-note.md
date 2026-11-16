@@ -1,0 +1,12 @@
+# Project 3, first slice built (2026-11-16)
+
+Owner said "do project 3". Built only the email-source slice from Revision 4; the scoring, the MCP tools and direct site checks are not built.
+
+- Sources read (read-only Gmail path): the "UX Jobs Weekly" newsletter (latest 2 issues, 21 days), Wellfound "New jobs" emails (30 days), and the existing LinkedIn/Indeed/Glassdoor alerts (30 days).
+- Parsers are pure functions in `src/lib/discovery/parse.ts`. UX Jobs Weekly lists raw job links as text under location hashtag lines; Wellfound uses tracking redirects ("Learn More"), shown as-is and never fetched.
+- Filters: role family (UX Researcher, UX Engineer, Digital Product Designer) by title; New York City or remote US; directors, VPs, principals, staff, interns and new-grad roles excluded. These lists are a first guess for the owner to adjust.
+- Posting guard, HTML mode: comments and visually hidden elements are dropped before parsing; any listing whose text trips the guard is counted and hidden, never shown.
+- Dedupe by job key across issues and sources.
+- Shown on the dashboard as "New jobs to look at", grouped by role family. Nothing is written to the pipeline.
+
+Not built: reply-likelihood score and the "how much you want it" number; the chat question; Wellfound or LinkedIn site checks; a persistent "seen" state; adding a listing to the pipeline from the dashboard.

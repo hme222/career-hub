@@ -1,5 +1,6 @@
 import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
+import { dedupeListings, parseUxJobsWeekly, parseWellfound, roleFamily, type Listing, type Parsed } from "@/lib/discovery/parse";
 import { loadRefreshToken, saveRefreshToken } from "@/lib/security/token-store";
 
 /**
@@ -249,4 +250,49 @@ export async function getAlertJobs(limit = 15): Promise<AlertJob[]> {
     .flat()
     .sort((a, b) => b.emailDate.localeCompare(a.emailDate))
     .filter((j) => (seen.has(j.title.toLowerCase()) ? false : (seen.add(j.title.toLowerCase()), true)));
+}
+
+export type Discovery = { jobs: Listing[]; suspicious: number; issues: number };
+
+const DISCOVERY_SOURCES: { q: string; max: number; parse: (html: string, date: string) => Parsed }[] = [
+  { q: 'newer_than:21d subject:"UX Jobs Weekly"', max: 2, parse: parseUxJobsWeekly },
+  { q: "newer_than:30d from:wellfound.com subject:jobs", max: 3, parse: parseWellfound },
+];
+
+/**
+ * Jobs for the three target roles from the UX Jobs Weekly newsletter, Wellfound
+ * emails and the LinkedIn/Indeed/Glassdoor alerts, in New York City or remote
+ * US. Read-only; each posting appears once (job key).
+ */
+export async function getDiscoveredJobs(): Promise<Discovery> {
+  const headers = { Authorization: `Bearer ${await accessToken()}` };
+  const fetched = await Promise.all(
+    DISCOVERY_SOURCES.map(async (src) => {
+      const list = await fetch(
+        `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({ q: src.q, maxResults: String(src.max) })}`,
+        { headers, cache: "no-store" },
+      );
+      if (!list.ok) throw new Error(`Gmail discovery error ${list.status}`);
+      const ids: { id: string }[] = (await list.json()).messages ?? [];
+      return Promise.all(
+        ids.map(async ({ id }): Promise<Parsed | null> => {
+          const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers, cache: "no-store" });
+          if (!r.ok) return null;
+          const m = await r.json();
+          return src.parse(htmlOf(m.payload), new Date(Number(m.internalDate)).toISOString());
+        }),
+      );
+    }),
+  );
+  const parsed = fetched.flat().filter((x): x is Parsed => x !== null);
+  const alerts = await getAlertJobs().catch(() => []);
+  const fromAlerts: Listing[] = alerts.flatMap((a) => {
+    const family = roleFamily(a.title);
+    return family ? [{ title: a.title, company: "", location: "", url: a.url, source: a.source, emailDate: a.emailDate, family }] : [];
+  });
+  return {
+    jobs: dedupeListings([...parsed.flatMap((p) => p.listings), ...fromAlerts]),
+    suspicious: parsed.reduce((n, p) => n + p.suspicious, 0),
+    issues: parsed.length,
+  };
 }
