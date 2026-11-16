@@ -16,7 +16,7 @@ export function buildSeedProfile(): Profile {
       phone: "908-616-2712",
       city: "New York City",
       linkedinUrl: "https://linkedin.com/in/hillaryesposito",
-      portfolioUrl: "https://hillaryesposito.org",
+      portfolioUrl: "https://www.hillaryesposito.com",
       headline: "Digital Product Designer | Healthcare UX Research & Service Design",
     },
     skills: [
