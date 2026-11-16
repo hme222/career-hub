@@ -61,16 +61,6 @@ function Reconnect() {
   );
 }
 
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-}
-
-function overdueLabel(due: string, today: string): string {
-  const n = daysBetween(due, today);
-  if (n <= 0) return n === 0 ? "due today" : `due in ${-n} day${n === -1 ? "" : "s"}`;
-  return `${n} day${n === 1 ? "" : "s"} overdue`;
-}
-
 const STAGE_LABEL: Record<PipelineRecord["stage"], string> = {
   saved: "Saved",
   "fit-checked": "Fit checked",
@@ -109,52 +99,28 @@ function Fold({ label, count, children }: { label: string; count: number; childr
 }
 
 function DoNow({
-  due,
   stale,
   needsYou,
   mail,
-  today,
 }: {
-  due: PipelineRecord[];
   stale: PipelineRecord[];
   needsYou: MailItem[];
   mail: Loaded<MailItem[]>;
-  today: string;
 }) {
-  const empty = !due.length && !stale.length && !needsYou.length;
+  const empty = !stale.length && !needsYou.length;
   return (
     <>
       {empty && !mail.error ? <Note>Nothing needs you today.</Note> : null}
-      {due.length ? (
-        <>
-          <h3 className="font-medium">Follow up</h3>
-          <ul className="divide-y divide-black/5">
-            {due.map((j) => (
-              <li key={j.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
-                <span>
-                  <span className="font-medium">{j.title}</span> · {j.company}
-                </span>
-                <span className="text-black/60">
-                  {overdueLabel(j.nextFollowUp!, today)} ·{" "}
-                  <a href={j.postingUrl} target="_blank" rel="noreferrer" className="underline">
-                    Posting
-                  </a>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
       {needsYou.length ? (
         <>
-          <h3 className="mt-4 font-medium">Reply or schedule</h3>
+          <h3 className="font-medium">Reply or schedule</h3>
           <ul className="divide-y divide-black/5">{needsYou.map((m) => <MailRow key={m.id} m={m} />)}</ul>
         </>
       ) : null}
       {stale.length ? (
         <>
-          <h3 className="mt-4 font-medium">Quiet for 60+ days</h3>
-          <p className="text-black/70">{stale.map((j) => `${j.title} · ${j.company}`).join("; ")}. Follow up or close them.</p>
+          <h3 className="mt-4 font-medium first:mt-0">Quiet for 60+ days</h3>
+          <p className="text-black/70">{stale.map((j) => `${j.title} · ${j.company}`).join("; ")}. Close them if you have moved on.</p>
         </>
       ) : null}
       {mail.error ? (
@@ -183,8 +149,7 @@ function Jobs({ all }: { all: PipelineRecord[] }) {
               <tr className="text-black/50">
                 <th scope="col" className="pr-4 pb-1 font-normal">Job</th>
                 <th scope="col" className="pr-4 pb-1 font-normal">Stage</th>
-                <th scope="col" className="pr-4 pb-1 font-normal">Applied</th>
-                <th scope="col" className="pb-1 font-normal">Next follow-up</th>
+                <th scope="col" className="pb-1 font-normal">Applied</th>
               </tr>
             </thead>
             <tbody>
@@ -196,8 +161,7 @@ function Jobs({ all }: { all: PipelineRecord[] }) {
                     <span className="text-black/60">{j.company}</span>
                   </td>
                   <td className="py-2 pr-4">{STAGE_LABEL[j.stage]}</td>
-                  <td className="py-2 pr-4 whitespace-nowrap">{j.appliedOn ?? "-"}</td>
-                  <td className="py-2 whitespace-nowrap">{j.nextFollowUp ?? "-"}</td>
+                  <td className="py-2 whitespace-nowrap">{j.appliedOn ?? "-"}</td>
                 </tr>
               ))}
             </tbody>
@@ -334,7 +298,7 @@ function LinkedIn({ data }: { data: LinkedInExport | null }) {
   );
 }
 
-type PipelineData = { all: PipelineRecord[]; due: PipelineRecord[]; stale: PipelineRecord[] };
+type PipelineData = { all: PipelineRecord[]; stale: PipelineRecord[] };
 
 export default function DashboardPage({
   searchParams,
@@ -375,7 +339,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
     load(async (): Promise<PipelineData> => {
       const db = openPipeline();
       try {
-        return { all: db.list(), due: db.dueFollowUps(today), stale: db.stale(today) };
+        return { all: db.list(), stale: db.stale(today) };
       } finally {
         db.close();
       }
@@ -384,10 +348,9 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
 
   const secret = checkSessionSecret(process.env.SESSION_SECRET);
 
-  const { all = [], due = [], stale = [] } = pipeline.data ?? {};
+  const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const parts = [
-    due.length ? `${due.length} follow-up${due.length === 1 ? "" : "s"} due` : null,
     needsYou.length ? `${needsYou.length} email${needsYou.length === 1 ? "" : "s"} need${needsYou.length === 1 ? "s" : ""} you` : null,
   ].filter(Boolean);
 
@@ -411,7 +374,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       <p className="mt-3 text-lg text-black/70">{parts.length ? parts.join(" · ") : "Nothing needs you today."}</p>
       {pipeline.error ? <p className="mt-2 text-sm text-black/60">Pipeline: {pipeline.error}</p> : null}
       <div className="mt-8 grid gap-6">
-        <Card title="Do now"><DoNow due={due} stale={stale} needsYou={needsYou} mail={mail} today={today} /></Card>
+        <Card title="Do now"><DoNow stale={stale} needsYou={needsYou} mail={mail} /></Card>
         <Card title="Your jobs"><Jobs all={all} /></Card>
         <Card title="Replies from email"><Replies mail={mail} /></Card>
         <Card title="Jobs from alert emails"><Alerts jobs={alerts} /></Card>
