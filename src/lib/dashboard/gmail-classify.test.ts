@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, keepMail, mercorKind } from "./gmail";
+import { classify, keepMail, linkedInStatFromSubject, mercorKind } from "./gmail";
 
 describe("classify", () => {
   it("catches a Workday rejection cut off mid-sentence", () => {
@@ -44,5 +44,13 @@ describe("mercorKind", () => {
     expect(mercorKind("A $600 bonus for your next 3 Odin tasks")).toBe("promo");
     expect(mercorKind("Action Requested: Refer 5 friends to Odin, earn up to $1,600!")).toBe("promo");
     expect(mercorKind("Next steps for your Odin - Writer role")).toBe("work");
+  });
+});
+
+describe("linkedInStatFromSubject", () => {
+  it("reads the number out of LinkedIn's weekly analytics subject", () => {
+    expect(linkedInStatFromSubject("Hillary, your posts got 756 impressions last week")).toEqual({ label: "impressions", value: 756 });
+    expect(linkedInStatFromSubject("You appeared in 12 searches")).toBeNull();
+    expect(linkedInStatFromSubject("Hillary, reactivate your Premium trial")).toBeNull();
   });
 });

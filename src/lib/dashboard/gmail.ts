@@ -352,3 +352,37 @@ export async function getMercorMail(limit = 20): Promise<MercorMail[]> {
   );
   return items.filter((x): x is MercorMail => x !== null).toSorted((a, b) => b.date.localeCompare(a.date));
 }
+
+export type LinkedInMailStat = { id: string; date: string; label: string; value: number };
+
+/** "your posts got 756 impressions last week" and similar subject lines; the only LinkedIn analytics that arrive without an export. */
+export function linkedInStatFromSubject(subject: string): { label: string; value: number } | null {
+  const m = subject.replace(/,/g, "").match(/\b(?:got|had|received)\s+(\d+)\s+(post impressions|impressions|profile views|search appearances|views)\b/i);
+  if (m) return { label: m[2].toLowerCase().replace(/^views$/, "profile views"), value: Number(m[1]) };
+  const v = subject.replace(/,/g, "").match(/\b(\d+)\s+(?:people\s+)?viewed your profile\b/i);
+  return v ? { label: "profile views", value: Number(v[1]) } : null;
+}
+
+export async function getLinkedInMailStats(): Promise<LinkedInMailStat[]> {
+  const headers = { Authorization: `Bearer ${await accessToken()}` };
+  const list = await fetch(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
+      q: "from:linkedin.com newer_than:120d (impressions OR viewed OR \"search appearances\" OR \"profile views\")",
+      maxResults: "30",
+    })}`,
+    { headers, cache: "no-store" },
+  );
+  if (!list.ok) throw new Error(`Gmail LinkedIn error ${list.status}`);
+  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const items = await Promise.all(
+    ids.map(async ({ id }): Promise<LinkedInMailStat | null> => {
+      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject`, { headers, cache: "no-store" });
+      if (!r.ok) return null;
+      const m = await r.json();
+      const subject: string = m.payload?.headers?.find((x: { name: string }) => x.name === "Subject")?.value ?? "";
+      const stat = linkedInStatFromSubject(subject);
+      return stat ? { id, date: new Date(Number(m.internalDate)).toISOString(), ...stat } : null;
+    }),
+  );
+  return items.filter((x): x is LinkedInMailStat => x !== null).toSorted((a, b) => b.date.localeCompare(a.date));
+}

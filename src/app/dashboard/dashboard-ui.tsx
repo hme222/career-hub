@@ -1,6 +1,6 @@
 import { SectionHeading } from "@/components/section-heading";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, StageBadge, StageBar, StatTile } from "./visuals";
-import type { Discovery, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
+import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import { jobKey } from "@/lib/jobs/job-key";
@@ -284,7 +284,21 @@ function MercorCard({ mercor }: { mercor: Loaded<MercorMail[]> }) {
 }
 
 function Portfolio({ stats }: { stats: Loaded<PortfolioStats> | null }) {
-  if (!stats) return <Note>Not connected. Visits come from Vercel Web Analytics, so the portfolio has to be hosted on Vercel. Add VERCEL_TOKEN and VERCEL_PROJECT_ID to .env.local, then restart the dev server.</Note>;
+  if (!stats)
+    return (
+      <>
+        <Note>Not connected yet. Your portfolio is hosted on Vercel, so visits can come from Vercel Web Analytics.</Note>
+        <details className="mt-3">
+          <summary className="cursor-pointer text-[var(--muted)]">How to connect it</summary>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-[var(--muted)]">
+            <li>In Vercel, open the portfolio project, go to Analytics, and turn on Web Analytics (plan limits may apply).</li>
+            <li>Account Settings, then Tokens: create a token.</li>
+            <li>Project Settings: copy the Project ID, and the Team ID if the project sits in a team.</li>
+            <li>Paste them into .env.local as VERCEL_TOKEN, VERCEL_PROJECT_ID, and VERCEL_TEAM_ID, then restart the dev server.</li>
+          </ol>
+        </details>
+      </>
+    );
   if (stats.error) return <Note>Vercel: {stats.error}</Note>;
   const s = stats.data!;
   const max = Math.max(1, ...s.daily.map((d) => d.pageviews));
@@ -317,27 +331,53 @@ function Portfolio({ stats }: { stats: Loaded<PortfolioStats> | null }) {
   );
 }
 
-function LinkedIn({ data }: { data: LinkedInExport | null }) {
-  if (!data) return <Note>No export yet. LinkedIn has no analytics API, so export your post or profile analytics as a CSV and save it in data/linkedin/. The newest file shows here on every load.</Note>;
+function LinkedIn({ data, mail }: { data: LinkedInExport | null; mail: Loaded<LinkedInMailStat[]> }) {
+  const stats = mail.data ?? [];
+  const latest = stats[0];
   return (
     <>
-      <p className="mb-2 text-xs text-[var(--muted)]">
-        {data.file} · updated {data.modified.slice(0, 10)}
-      </p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead>
-            <tr>{data.headers.map((h) => <th key={h} className="pr-4 pb-1 font-medium">{h}</th>)}</tr>
-          </thead>
-          <tbody>
-            {data.rows.map((r, i) => (
-              <tr key={i} className="border-t border-black/5">
-                {r.map((c, j) => <td key={j} className="py-1 pr-4">{c}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {latest ? (
+        <>
+          <p className="font-display text-4xl font-semibold leading-none tracking-tight">{latest.value.toLocaleString()}</p>
+          <p className="mt-1 text-sm">
+            {latest.label} <span className="text-[var(--muted)]">· LinkedIn email from {latest.date.slice(0, 10)}</span>
+          </p>
+          {stats.length > 1 ? (
+            <ul className="mt-2 text-xs text-[var(--muted)]">
+              {stats.slice(1, 6).map((s) => (
+                <li key={s.id}>{s.date.slice(0, 10)}: {s.value.toLocaleString()} {s.label}</li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : (
+        <Note>{mail.error ? `LinkedIn emails: ${mail.error}` : "No LinkedIn analytics emails in the last 120 days."}</Note>
+      )}
+      {data ? (
+        <div className="mt-4">
+          <p className="mb-2 text-xs text-[var(--muted)]">
+            {data.file} · updated {data.modified.slice(0, 10)}
+          </p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead>
+                <tr>{data.headers.map((h) => <th key={h} className="pr-4 pb-1 font-medium">{h}</th>)}</tr>
+              </thead>
+              <tbody>
+                {data.rows.map((r, i) => (
+                  <tr key={i} className="border-t border-[var(--glass-border)]">
+                    {r.map((c, j) => <td key={j} className="py-1 pr-4">{c}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <p className="mt-3 text-xs text-[var(--muted)]">
+          LinkedIn only emails these numbers now and then. For the full picture, export your analytics as a CSV and save it in data/linkedin/ (no API exists for personal profiles).
+        </p>
+      )}
     </>
   );
 }
@@ -345,6 +385,7 @@ function LinkedIn({ data }: { data: LinkedInExport | null }) {
 export type DashboardProps = {
   mail: Loaded<MailItem[]>;
   mercor: Loaded<MercorMail[]>;
+  liMail: Loaded<LinkedInMailStat[]>;
   alerts: Loaded<Discovery>;
   stats: Loaded<PortfolioStats> | null;
   linkedin: LinkedInExport | null;
@@ -354,7 +395,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, alerts, stats, linkedin, pipeline, ranked, firstName, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, liMail, alerts, stats, linkedin, pipeline, ranked, firstName, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -417,7 +458,7 @@ export function DashboardUI({ mail, mercor, alerts, stats, linkedin, pipeline, r
       <div className="mt-6 grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
         <Card title="Mercor (your part-time work)" emoji="💼"><MercorCard mercor={mercor} /></Card>
         <Card title="Portfolio visits" emoji="👀"><Portfolio stats={stats} /></Card>
-        <Card title="LinkedIn analytics" emoji="📈"><LinkedIn data={linkedin} /></Card>
+        <Card title="LinkedIn analytics" emoji="📈"><LinkedIn data={linkedin} mail={liMail} /></Card>
       </div>
     </div>
   );

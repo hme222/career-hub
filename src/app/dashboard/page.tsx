@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
-import { getDiscoveredJobs, getJobMail, getMercorMail, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
+import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getMercorMail, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { buildContext, loadWant } from "@/lib/discovery/context";
@@ -64,9 +64,10 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const [mail, mercor, alerts, stats, linkedin, pipeline] = await Promise.all([
+  const [mail, mercor, liMail, alerts, stats, linkedin, pipeline] = await Promise.all([
     load(() => getJobMail()),
     load(() => getMercorMail()),
+    load(() => getLinkedInMailStats()),
     load(() => getDiscoveredJobs()),
     vercelConfigured() ? load(() => getPortfolioStats()) : Promise.resolve(null),
     getLinkedInExport(),
@@ -89,6 +90,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
     <DashboardUI
       mail={mail}
       mercor={mercor}
+      liMail={liMail}
       alerts={alerts}
       stats={stats}
       linkedin={linkedin}
