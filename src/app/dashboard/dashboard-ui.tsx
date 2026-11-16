@@ -614,8 +614,17 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
         </Card>
       ) : null}
       {stale.length ? (
-        <Card title="Gone quiet" emoji="🌙" subtitle="Applications with no change for 60 days." className="mt-8">
-          <p className="text-[var(--muted)]">{stale.map((j) => `${j.title} · ${j.company}`).join("; ")}. Close them if you have moved on.</p>
+        <Card title="Gone quiet" emoji="🌙" subtitle={`${stale.length} application${stale.length === 1 ? "" : "s"} with no change for 60 days or more. Close the ones you have moved on from.`} className="mt-8">
+          <Fold label="See the list" count={stale.length}>
+            <ul className="divide-y divide-[var(--glass-border)]">
+              {stale.map((j) => (
+                <li key={j.id} className="py-2">
+                  <span className="font-medium">{j.title}</span> · {j.company}
+                  <span className="ml-2 text-xs text-[var(--muted)]">applied {j.appliedOn ?? "date unknown"}</span>
+                </li>
+              ))}
+            </ul>
+          </Fold>
         </Card>
       ) : null}
       {mail.error ? (
