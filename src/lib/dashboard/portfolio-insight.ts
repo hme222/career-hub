@@ -38,6 +38,14 @@ export function periodChange(history: DayRow[], today: string): { visitors: numb
   return { visitors: pct(sum(cur, "visitors"), sum(prev, "visitors")), pageviews: pct(sum(cur, "pageviews"), sum(prev, "pageviews")), daysSaved: history.length };
 }
 
+/** Views on tagged links such as /r/brigit, one row per application. */
+export function byApplication(paths: PortfolioStats["paths"]): { label: string; pageviews: number }[] {
+  return paths
+    .filter((p) => /^\/r\/[^/]+\/?$/.test(p.label))
+    .map((p) => ({ label: p.label.replace(/^\/r\//, "").replace(/\/$/, ""), pageviews: p.pageviews }))
+    .toSorted((a, b) => b.pageviews - a.pageviews);
+}
+
 export function caseStudyShare(paths: PortfolioStats["paths"], pageviews: number): number {
   if (!pageviews) return 0;
   const cs = paths.filter((p) => p.label.startsWith("/case-study")).reduce((a, p) => a + p.pageviews, 0);
@@ -63,7 +71,7 @@ export function insights(stats: PortfolioStats, appliedOn: string[], today: stri
   const total = ch.reduce((a, c) => a + c.pageviews, 0) || stats.pageviews;
   const direct = ch.find((c) => c.channel === "Direct")?.pageviews ?? 0;
   if (total && direct / total >= 0.8) {
-    out.push(`${Math.round((direct / total) * 100)}% of views arrive with no referrer. That is normal for links in applications and emails, but it means you cannot tell which application brought someone. Add ?ref=company to the portfolio link on each application to see it.`);
+    out.push(`${Math.round((direct / total) * 100)}% of views arrive with no referrer. That is normal for links in applications and emails, but it means you cannot tell which application brought someone. Give each application its own link, like hillaryesposito.com/r/brigit. Vercel's free plan cannot read ?utm tags, so a short path works instead, and it needs a one-line rewrite on the portfolio site (see the panel below).`);
   }
   const share = caseStudyShare(stats.paths, stats.pageviews);
   if (stats.pageviews >= 30) {

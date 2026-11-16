@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applicationBump, caseStudyShare, channelOf, channels, insights, periodChange } from "./portfolio-insight";
+import { applicationBump, byApplication, caseStudyShare, channelOf, channels, insights, periodChange } from "./portfolio-insight";
 import type { DayRow, PortfolioStats } from "./vercel";
 
 const days = (start: string, n: number, pv: (i: number) => number): DayRow[] =>
@@ -51,5 +51,14 @@ describe("insights", () => {
     expect(text).toMatch(/no referrer/);
     expect(text).toMatch(/Only 5% of views reach a case study/);
     expect(text).toMatch(/No month-over-month comparison yet/);
+  });
+});
+
+describe("byApplication", () => {
+  it("lists views on /r/<company> links and ignores other paths", () => {
+    expect(byApplication([{ label: "/", pageviews: 50 }, { label: "/r/brigit", pageviews: 4 }, { label: "/r/amazon/", pageviews: 6 }, { label: "/r/a/b", pageviews: 1 }])).toEqual([
+      { label: "amazon", pageviews: 6 },
+      { label: "brigit", pageviews: 4 },
+    ]);
   });
 });

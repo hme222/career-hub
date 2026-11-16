@@ -6,7 +6,7 @@ import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import { jobKey } from "@/lib/jobs/job-key";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { rankListings, type Scored } from "@/lib/discovery/score";
-import { caseStudyShare, channels, insights, periodChange } from "@/lib/dashboard/portfolio-insight";
+import { byApplication, caseStudyShare, channels, insights, periodChange } from "@/lib/dashboard/portfolio-insight";
 
 export type Loaded<T> = { data?: T; error?: string; reauth?: boolean };
 export type PipelineData = { all: PipelineRecord[]; stale: PipelineRecord[] };
@@ -411,6 +411,24 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
           <Bars rows={s.topRoutes.map((r) => ({ label: r.label, value: r.pageviews }))} total={s.pageviews} />
         </div>
       </div>
+      {(() => {
+        const apps = byApplication(s.paths);
+        return apps.length ? (
+          <div className="mt-5">
+            <h3 className="mb-2 font-medium">By application</h3>
+            <Bars rows={apps.map((a) => ({ label: a.label, value: a.pageviews }))} total={apps.reduce((n, a) => n + a.pageviews, 0)} />
+          </div>
+        ) : (
+          <details className="mt-5">
+            <summary className="cursor-pointer text-[var(--muted)]">Track which application brings visitors</summary>
+            <div className="mt-2 space-y-2 text-[var(--muted)]">
+              <p>Vercel&apos;s free plan cannot read ?utm tags, so use a short path per application, such as hillaryesposito.com/r/brigit. Add this to the portfolio project&apos;s vercel.json:</p>
+              <pre className="overflow-x-auto rounded-xl bg-[var(--glass)] p-3 text-xs">{`{ "rewrites": [{ "source": "/r/:slug", "destination": "/" }] }`}</pre>
+              <p>Then this section lists views per application. Check that a /r/ link opens your home page before putting one on a resume.</p>
+            </div>
+          </details>
+        );
+      })()}
       <p className="mt-4 text-xs text-[var(--muted)]">
         Visitors adds up each day&apos;s unique visitors, so a return visit on another day counts again. Vercel&apos;s free plan returns 31 days; this Mac saves each day so history builds over time ({s.history.length} saved).
       </p>
