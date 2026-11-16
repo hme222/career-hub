@@ -81,6 +81,48 @@ ROLES = {
             'skills_tools': 'Figma, FigJam, Storybook, Mural, UserTesting, Jira, Confluence, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma, React',
         },
     },
+    '5397654008': {
+        'file': 'Hillary_Esposito_Anthropic_Product_Designer_Claude_Developer_Platform_5397654008_Resume.docx',
+        'note': 'Anthropic, Product Designer, Claude Developer Platform (Greenhouse job 5397654008)',
+        'override': {
+            'headline': 'PRODUCT DESIGNER | COMPLEX WORKFLOWS, AI-ASSISTED PROTOTYPING & ACCESSIBILITY',
+            'summary': 'Product designer for complex workflows, with six years at Memorial Sloan Kettering and 13+ years of Army service. I research where a system stalls, then prototype the fix in Figma, Figma Make, and Claude Code, and I direct AI-assisted builds with component catalogs. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
+            'skills_research': 'user research (qualitative and quantitative), usability testing, interviews, surveys, journey maps, service blueprints, personas, competitor research, prototypes, design systems and processes, human-centered design, accessibility (WCAG 2.2 AA, VoiceOver)',
+            'skills_tools': 'Figma, Figma Make, Claude Code, Storybook, React, FigJam, UserTesting, Jira, Confluence, Mural, Epic (instructor and end-user workflows), HIPAA, Lean Six Sigma',
+            'order': ['projects', 'experience', 'study', 'military', 'education'],
+        },
+    },
+    '6100e7d6-f105-4b52-8c9d-56d12e78dcdf': {
+        'file': 'Hillary_Esposito_Brigit_Product_Designer_II_6100e7d6_Resume.docx',
+        'note': 'Brigit, Product Designer II, Growth and Membership (Ashby job 6100e7d6-f105-4b52-8c9d-56d12e78dcdf)',
+        'override': {
+            'headline': 'PRODUCT DESIGNER | CONSUMER APPS, ACCESSIBILITY & USER RESEARCH',
+            'summary': 'Product designer with a research focus, six years at Memorial Sloan Kettering and 13+ years of Army service. I design flows people need to trust, test them with real users through interviews, surveys, and usability tests, and prototype in Figma and Figma Make with accessibility (WCAG 2.2 AA, VoiceOver) built in from the start. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
+            'skills_research': 'user research (qualitative and quantitative), usability testing, interviews, surveys, personas, journey maps, competitor research, service blueprints, prototypes, design systems and processes, human-centered design, accessibility (WCAG 2.2 AA, VoiceOver)',
+            'skills_tools': 'Figma, Figma Make, FigJam, Storybook, React, UserTesting, Jira, Confluence, Mural, Epic (instructor and end-user workflows), HIPAA, Lean Six Sigma',
+            'order': ['projects', 'experience', 'study', 'military', 'education'],
+        },
+    },
+    '10576467': {
+        'file': 'Hillary_Esposito_Amazon_UX_Designer_Shopping_Design_10576467_Resume.docx',
+        'note': 'Amazon, UX Designer, Shopping Design (New York, job 10576467)',
+        'override': {
+            'headline': 'UX DESIGNER | USER RESEARCH, SERVICE DESIGN & PROTOTYPING',
+            'summary': 'UX designer and researcher with six years at Memorial Sloan Kettering and 13+ years of Army service. I take a problem from interviews, surveys, and usability tests through journey maps to a tested prototype, and I pitch fixes to leadership, product managers, IT, and UX. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
+            'skills_research': 'user research (qualitative and quantitative), usability testing, interviews, surveys, journey maps, service blueprints, personas, competitor research, wireframes and prototypes, design systems and processes, human-centered design, accessibility (WCAG 2.2 AA, VoiceOver)',
+            'skills_tools': 'Figma, Figma Make, FigJam, Storybook, React, UserTesting, Jira, Confluence, Mural, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma',
+        },
+    },
+    '37e3a179-e08d-43ba-b8d3-2314358a6674': {
+        'file': 'Hillary_Esposito_Assort_Health_Product_Designer_37e3a179_Resume.docx',
+        'note': 'Assort Health, Product Designer (Ashby job 37e3a179-e08d-43ba-b8d3-2314358a6674)',
+        'override': {
+            'headline': 'PRODUCT DESIGNER | HEALTHCARE WORKFLOWS, MULTI-USER RESEARCH & AI-ASSISTED PROTOTYPING',
+            'summary': 'Product designer for healthcare workflows with six years at Memorial Sloan Kettering and 13+ years of Army service. I research how healthcare staff and providers get through steps like approvals, then design and prototype the fix, and I direct AI-assisted builds with component catalogs. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
+            'skills_research': 'personas, journey maps, service blueprints, user research (qualitative and quantitative), interviews, usability testing, surveys, competitor research, design systems and processes, human-centered design, accessibility (WCAG 2.2 AA, VoiceOver)',
+            'skills_tools': 'Figma, FigJam, Storybook, React, AI-assisted prototyping, UserTesting, Jira, Confluence, Mural, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma',
+        },
+    },
     '5392007008': {
         'file': 'Hillary_Esposito_Anthropic_UX_Researcher_Platform_5392007008_Resume.docx',
         'note': 'Anthropic, User Experience Researcher, Platform (Greenhouse job 5392007008)',
@@ -111,6 +153,26 @@ ROLES = {
             'summary': 'Product designer with a BS in Public Health and an MHA, six years at Memorial Sloan Kettering and 13+ years of Army service. I design accessible, plain-language digital products for health settings and direct AI-assisted builds of working prototypes with component catalogs, testing them with the people who use them. Professional proficiency in Spanish.',
             'skills_research': 'accessibility (WCAG 2.2 AA, VoiceOver), plain-language and health-literacy writing, user research (qualitative and quantitative), usability testing, surveys, interviews, journey maps, service blueprints, personas, design systems and processes, human-centered design',
             'skills_tools': 'React, Storybook, Figma, FigJam, UserTesting, Jira, Confluence, Mural, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma',
+            'order': ['projects', 'experience', 'study', 'military', 'education'],
+        },
+    },
+    '8189157': {
+        'file': 'Hillary_Esposito_Flatiron_Senior_Product_Designer_Global_Evidence_8189157_Resume.docx',
+        'note': 'Flatiron Health, Senior Product Designer, Global Evidence (NY office, hybrid; Greenhouse job 8189157)',
+        'override': {
+            'headline': 'PRODUCT DESIGNER | HEALTHCARE WORKFLOWS, RESEARCH-LED DESIGN & DATA/LLM-ASSISTED PROTOTYPING',
+            'summary': 'Product designer with a research focus, an MHA, six years at Memorial Sloan Kettering and 13+ years of Army service. I research how clinical and operations staff get work through a system, map where it stalls, and test fixes with the people who use them. I work with data in SQL and Tableau and have built with LLMs using MCP. My work spans 21,000+ MSK staff and seven aid stations in three countries. Professional proficiency in Spanish.',
+            'skills_research': 'user research (qualitative and quantitative), interviews, usability testing, surveys, confidence-rated findings, journey maps, service blueprints, personas, competitor research, design systems and processes, human-centered design, accessibility (WCAG 2.2 AA, VoiceOver)',
+            'skills_tools': 'Figma, Figma Make, FigJam, SQL, Tableau, MCP, Claude Code, Storybook, React, UserTesting, Jira, Confluence, Mural, Epic (instructor and end-user workflows), EMR workflows, HIPAA, Lean Six Sigma',
+            'study': [
+                'Interviewed six healthcare stakeholders (providers and staff from patient financial services, revenue operations, orthopedics, utilization review, psychiatry, and health-plan member services) on how care stalls waiting for approval. One also spoke as a patient. No PHI collected; participants anonymized.',
+                BASE['study'][1],
+            ],
+            'credentials': 'Google UX Design; Lean Six Sigma Green Belt; Noble Desktop UX/Data/Software Engineering (full-time, completed after my Army deployment)',
+            'lead_projects': [
+                ('Builder | Career Hub (private job-search tool, MCP)', 'Oct 2026 - Present',
+                 'Built Career Hub, a private job-search tool: a local MCP server with 14 tools that tracks a job pipeline, scores fit against posting requirements with gaps marked, and reviews resume bullets, while every external action (submit, send) stays with me.'),
+            ],
             'order': ['projects', 'experience', 'study', 'military', 'education'],
         },
     },
@@ -168,6 +230,9 @@ def section(d, key, c):
         for t in c['study']: bullet(d, t)
     elif key == 'projects':
         heading(d, 'Projects')
+        for left, right, text in c.get('lead_projects', []):
+            role(d, left, right)
+            bullet(d, text)
         role(d, 'Participant | NYPL Built for NYC AI Hackathon (accessibility)', 'Aug 2026')
         bullet(d, c['hackathon'])
         role(d, 'Founder, Product Designer, Researcher | Grove Plant Care App', '2025 - Present')
