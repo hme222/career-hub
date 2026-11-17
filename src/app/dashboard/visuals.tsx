@@ -1,5 +1,4 @@
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { addToPipeline } from "./actions";
 
 /** Presentational pieces for the dashboard. Colors come from the site's tokens so dark mode follows. */
 
@@ -192,21 +191,4 @@ export function FamilyBadge({ family }: { family: string }) {
   return <span className={`badge ${FAMILY_BADGE[family] ?? "badge-neutral"}`}>{family}</span>;
 }
 
-export function SaveButton({
-  job,
-}: {
-  job: { title: string; company: string; url: string; source: string; emailDate: string };
-}) {
-  return (
-    <form action={addToPipeline}>
-      <input type="hidden" name="title" value={job.title} />
-      <input type="hidden" name="company" value={job.company} />
-      <input type="hidden" name="url" value={job.url} />
-      <input type="hidden" name="source" value={job.source} />
-      <input type="hidden" name="date" value={job.emailDate} />
-      <button className="btn btn-ghost !px-3 !py-1 text-xs" aria-label={`Save ${job.title} to pipeline`}>
-        + Save to pipeline
-      </button>
-    </form>
-  );
-}
+export { SaveButton } from "./save-button";

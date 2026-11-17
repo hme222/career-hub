@@ -94,7 +94,10 @@ function findJobPosting(node: unknown): Json | null {
 export type PageDetails = { text: string; title?: string; company?: string };
 
 function clean(v: unknown): string | undefined {
-  return typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim().slice(0, 140) : undefined;
+  if (typeof v !== "string" || !v.trim()) return undefined;
+  // A page <title> often carries the site name: "UX Designer - Careers", "Designer | Acme Jobs".
+  const t = v.replace(/\s+/g, " ").trim().replace(/\s*[-|\u2013\u2014]\s*(careers?|jobs?|job openings?|current openings?|apply( now)?)\s*$/i, "");
+  return t.slice(0, 140) || undefined;
 }
 
 /** The schema.org JobPosting most career pages embed for search engines: description, title, employer. */

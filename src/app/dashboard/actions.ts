@@ -26,18 +26,20 @@ function employerHost(url: string): string {
   return ats || host.endsWith("wellfound.com") || host.endsWith("substack.com") ? "" : host;
 }
 
-export async function addToPipeline(formData: FormData): Promise<void> {
+export type SaveResult = { ok: boolean; message: string };
+
+export async function addToPipeline(formData: FormData): Promise<SaveResult> {
   if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
   const title = text(formData, "title");
   const company = String(formData.get("company") ?? "").trim().slice(0, MAX) || "Company not listed";
   const url = text(formData, "url");
-  if (!/^https?:\/\//i.test(url)) throw new Error("Posting link must be http or https.");
+  if (!/^https?:\/\//i.test(url)) return { ok: false, message: "The posting link must start with http or https." };
   const source = text(formData, "source");
   const date = text(formData, "date").slice(0, 10);
 
   const db = openPipeline();
   try {
-    if (db.findByKey({ company, title, url })) return;
+    if (db.findByKey({ company, title, url })) return { ok: true, message: "Already in your pipeline." };
     db.add({
       title,
       company,
@@ -45,10 +47,11 @@ export async function addToPipeline(formData: FormData): Promise<void> {
       postingUrl: url,
       source: "alert",
       stage: "saved",
-      notes: `Saved from ${source} (${date}). Not applied. Employer domain not confirmed.`,
+      notes: `Saved from ${source}${date ? ` (${date})` : ""}. Not applied. Employer domain not confirmed.`,
     });
   } finally {
     db.close();
   }
   revalidatePath("/dashboard");
+  return { ok: true, message: "Saved. It is in the Your jobs list on the dashboard as Saved, not applied." };
 }
