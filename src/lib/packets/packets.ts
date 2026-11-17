@@ -3,6 +3,9 @@ import { readdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { parseBlocks, type Block } from "@/lib/text/blocks";
+
+export { parseBlocks, type Block };
 
 /**
  * Application packets: one markdown file per job in application-docs/packets
@@ -13,13 +16,6 @@ import { promisify } from "node:util";
 
 const DIR = path.join(process.cwd(), "application-docs", "packets");
 const DOWNLOADS = path.join(os.homedir(), "Downloads");
-
-export type Block =
-  | { kind: "h"; text: string }
-  | { kind: "p"; text: string }
-  | { kind: "ul"; items: string[] }
-  | { kind: "ol"; items: string[] }
-  | { kind: "table"; head: string[]; rows: string[][] };
 
 export type Section = { title: string; blocks: Block[]; raw: string };
 
@@ -35,39 +31,6 @@ export type Packet = {
   sections: Section[];
   coverLetter: string | null;
 };
-
-const cells = (line: string) => line.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
-
-export function parseBlocks(md: string): Block[] {
-  const lines = md.split("\n");
-  const out: Block[] = [];
-  let i = 0;
-  while (i < lines.length) {
-    const line = lines[i];
-    if (!line.trim()) {
-      i++;
-    } else if (/^\s*\|/.test(line) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] ?? "")) {
-      const head = cells(line);
-      i += 2;
-      const rows: string[][] = [];
-      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(cells(lines[i++]));
-      out.push({ kind: "table", head, rows });
-    } else if (/^\s*[-*] /.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*[-*] /.test(lines[i])) items.push(lines[i++].replace(/^\s*[-*] /, ""));
-      out.push({ kind: "ul", items });
-    } else if (/^\s*\d+\. /.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\s*\d+\. /.test(lines[i])) items.push(lines[i++].replace(/^\s*\d+\. /, ""));
-      out.push({ kind: "ol", items });
-    } else {
-      const para: string[] = [];
-      while (i < lines.length && lines[i].trim() && !/^\s*(\||[-*] |\d+\. )/.test(lines[i])) para.push(lines[i++].trim());
-      out.push({ kind: "p", text: para.join(" ") });
-    }
-  }
-  return out;
-}
 
 export function parsePacket(slug: string, md: string): Packet {
   const lines = md.split("\n");

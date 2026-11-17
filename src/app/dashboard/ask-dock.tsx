@@ -30,7 +30,7 @@ export function AskDock() {
           id="ask-panel"
           role="dialog"
           aria-label="Ask your hub"
-          className="glass max-h-[70vh] w-[min(26rem,calc(100vw-2rem))] overflow-y-auto rounded-3xl p-5 shadow-2xl"
+          className="glass max-h-[85vh] w-[min(30rem,calc(100vw-2rem))] overflow-y-auto rounded-3xl p-5 shadow-2xl"
           style={{ background: "color-mix(in oklab, var(--background) 88%, transparent)" }}
         >
           <div className="mb-3 flex items-start justify-between gap-3">
