@@ -91,15 +91,22 @@ function findJobPosting(node: unknown): Json | null {
   return null;
 }
 
-/** The schema.org JobPosting description most career pages embed for search engines. */
-export function jobPostingFromHtml(html: string): string | null {
+export type PageDetails = { text: string; title?: string; company?: string };
+
+function clean(v: unknown): string | undefined {
+  return typeof v === "string" && v.trim() ? v.replace(/\s+/g, " ").trim().slice(0, 140) : undefined;
+}
+
+/** The schema.org JobPosting most career pages embed for search engines: description, title, employer. */
+export function jobPostingFromHtml(html: string): PageDetails | null {
   for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
     try {
       const jp = findJobPosting(JSON.parse(m[1]));
       const d = jp && typeof jp.description === "string" ? jp.description : "";
-      if (d.length > 300) {
+      if (jp && d.length > 300) {
         const decoded = d.includes("&lt;") ? d.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") : d;
-        return htmlToText(decoded);
+        const org = jp.hiringOrganization as Json | string | undefined;
+        return { text: htmlToText(decoded), title: clean(jp.title), company: clean(typeof org === "string" ? org : org?.name) };
       }
     } catch {
       // not JSON we can read; try the next block
@@ -111,14 +118,16 @@ export function jobPostingFromHtml(html: string): string | null {
 const JOB_WORDS = /\b(responsibilit\w+|qualifications?|requirements?|you.ll (do|work|be)|about the (role|job|team)|what you.ll)\b/i;
 
 /** The readable text of a page, if it looks like a real posting and not a JavaScript shell or a login wall. */
-export function postingFromHtml(html: string): string | null {
+export function postingFromHtml(html: string): PageDetails | null {
   const ld = jobPostingFromHtml(html);
   if (ld) return ld;
   const text = htmlToText(html).replace(/\s+/g, " ").trim();
-  return text.length >= 900 && JOB_WORDS.test(text) ? text : null;
+  if (text.length < 900 || !JOB_WORDS.test(text)) return null;
+  const t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+  return { text, title: clean(t ? htmlToText(t) : undefined) };
 }
 
-export async function readPage(url: string): Promise<string | null> {
+export async function readPage(url: string): Promise<PageDetails | null> {
   try {
     const html = await safeGet(url);
     return html ? postingFromHtml(html) : null;

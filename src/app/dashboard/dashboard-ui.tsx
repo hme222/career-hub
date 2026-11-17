@@ -607,6 +607,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
   const nav = [
     ["#job-search", "Your job search"],
     ["#matches", "Jobs for you"],
+    ["/check", "Check a job"],
     ["#audience", "Who is finding you"],
     ["#mercor", "Mercor"],
   ];
@@ -687,6 +688,9 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
       </Section>
 
       <Section id="matches" title="Jobs for you" subtitle="Full-time roles pulled from your newsletters and job alerts. The top picks come first, and every job found is listed below them with the same two scores.">
+        <Card title="Found a job somewhere else?" emoji="🔎" subtitle="Paste a link or the posting text and see if it is worth applying to.">
+          <a href="/check" className="btn btn-primary">Check a job</a>
+        </Card>
         {packets.length ? (
           <Card title="Ready to review before you apply" emoji="📝" subtitle="A fit read, a cover letter, and a resume for each. Drafts only; nothing is sent.">
             <ul className="divide-y divide-[var(--glass-border)]">

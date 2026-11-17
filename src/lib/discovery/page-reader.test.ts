@@ -20,15 +20,19 @@ const LONG = "We are hiring a designer. Responsibilities include research, proto
 describe("postingFromHtml", () => {
   it("prefers the schema.org JobPosting description", () => {
     const html = `<html><script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "JobPosting", description: `<p>${LONG}</p>` })}</script><body>shell</body></html>`;
-    expect(jobPostingFromHtml(html)).toMatch(/Responsibilities include research/);
-    expect(postingFromHtml(html)).toMatch(/prototyping/);
+    expect(jobPostingFromHtml(html)?.text).toMatch(/Responsibilities include research/);
+    expect(postingFromHtml(html)?.text).toMatch(/prototyping/);
+  });
+  it("carries the title and employer from the JobPosting", () => {
+    const html = `<script type="application/ld+json">${JSON.stringify({ "@type": "JobPosting", title: "UX Researcher", hiringOrganization: { name: "Acme" }, description: LONG })}</script>`;
+    expect(jobPostingFromHtml(html)).toMatchObject({ title: "UX Researcher", company: "Acme" });
   });
   it("reads a JobPosting nested in @graph", () => {
     const html = `<script type="application/ld+json">${JSON.stringify({ "@graph": [{ "@type": "WebSite" }, { "@type": "JobPosting", description: LONG }] })}</script>`;
-    expect(jobPostingFromHtml(html)).toMatch(/hiring a designer/);
+    expect(jobPostingFromHtml(html)?.text).toMatch(/hiring a designer/);
   });
   it("accepts a long page that reads like a posting", () => {
-    expect(postingFromHtml(`<body><main><h1>Designer</h1><p>${LONG}</p><p>Qualifications: Figma.</p></main></body>`)).toMatch(/Qualifications/);
+    expect(postingFromHtml(`<body><main><h1>Designer</h1><p>${LONG}</p><p>Qualifications: Figma.</p></main></body>`)?.text).toMatch(/Qualifications/);
   });
   it("rejects a JavaScript shell or login wall", () => {
     expect(postingFromHtml("<html><body><div id='root'></div><script src='app.js'></script></body></html>")).toBeNull();

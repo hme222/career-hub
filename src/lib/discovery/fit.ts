@@ -72,6 +72,14 @@ function level(title: string): "entry" | "mid" | "senior" | "lead" {
   return "mid";
 }
 
+/** The skills and tools in a posting that her resume can back up, and the things it leans on that she cannot show yet. */
+export function skillMatches(text: string): { has: string[]; lacks: string[] } {
+  return {
+    has: SHE_HAS.filter(([, re]) => re.test(text)).map(([n]) => n),
+    lacks: SHE_LACKS.filter(([, re]) => re.test(text)).map(([n]) => n),
+  };
+}
+
 export function fitFor(l: Pick<Listing, "title" | "company" | "family">, postingText?: string | null): Fit {
   const reasons: string[] = [];
   let pts = 3;
