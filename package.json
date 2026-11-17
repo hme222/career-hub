@@ -16,6 +16,7 @@
     "export-site-stats": "tsx scripts/export-site-stats.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.4.0",
     "@modelcontextprotocol/sdk": "1.32.2",
     "geist": "^1.7.2",
     "next": "16.4.3",
