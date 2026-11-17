@@ -3,19 +3,16 @@ import type { Listing } from "./parse";
 import { rankListings, type ScoreContext } from "./score";
 
 /**
- * Ranks listings with posting text where it can be read. A first pass without
- * any posting text picks the most promising full-time listings; their postings
- * are read (cached for a week, a limited number fetched per load), and the final
- * ranking uses what was read. Listings whose posting cannot be read are scored
- * from the title and say so.
+ * Ranks only the listings whose posting could be read, so every score rests on
+ * what the job actually asks for. Cached postings are used as they are; a limited
+ * number of new ones are read per load (run `npm run read-postings` to read them
+ * all). Listings whose posting cannot be read, often because it has closed or
+ * the site needs JavaScript, are left out and returned as `unread`.
  */
 export async function rankWithPostings(listings: Listing[], makeContext: (postings: Map<string, string>) => ScoreContext) {
-  const first = rankListings(listings, makeContext(new Map()));
-  const urls = first.all
-    .filter((s) => !s.alreadyApplied && s.employment === "full-time")
-    .toSorted((a, b) => b.score - a.score || b.fit - a.fit)
-    .map((s) => s.url)
-    .slice(0, 60);
+  const urls = listings.map((l) => l.url);
   const postings = await getPostings(urls);
-  return { ...rankListings(listings, makeContext(postings)), postingsRead: postings.size };
+  const readable = listings.filter((l) => postings.has(l.url));
+  const unread = listings.filter((l) => !postings.has(l.url));
+  return { ...rankListings(readable, makeContext(postings)), postingsRead: readable.length, unread };
 }

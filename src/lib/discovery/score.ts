@@ -158,7 +158,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
 export function rankListings(
   listings: Listing[],
   ctx: ScoreContext,
-): { best: Scored[]; fallback: boolean; skipped: number; interim: Scored[]; all: Scored[] } {
+): { best: Scored[]; fallback: boolean; skipped: number; interim: Scored[]; all: Scored[]; nearest: Scored[] } {
   const all = listings.map((l) => scoreListing(l, ctx));
   const open = all.filter((s) => !s.alreadyApplied);
   const order = (a: Scored, b: Scored) => b.score - a.score || b.fit - a.fit || b.emailDate.localeCompare(a.emailDate);
@@ -166,6 +166,11 @@ export function rankListings(
   const interim = open.filter((s) => s.employment === "interim").toSorted(order).slice(0, 5);
   const skipped = all.length - open.length;
   const top = full.filter((s) => s.score >= 4).toSorted(order);
-  if (top.length) return { best: top, fallback: false, skipped, interim, all };
-  return { best: full.filter((s) => s.score === 3).toSorted(order).slice(0, 10), fallback: true, skipped, interim, all };
+  // When few jobs reach 4, show the next best by reply chance then fit so the list is not nearly empty.
+  const nearest = full
+    .filter((s) => s.score < 4 && s.score >= 2)
+    .toSorted(order)
+    .slice(0, Math.max(0, 8 - top.length));
+  if (top.length) return { best: top, fallback: false, skipped, interim, all, nearest };
+  return { best: full.filter((s) => s.score === 3).toSorted(order).slice(0, 10), fallback: true, skipped, interim, all, nearest: [] };
 }

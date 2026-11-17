@@ -2,6 +2,7 @@ import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { guardPostingText } from "@/lib/security/posting-guard";
 import { htmlToText } from "./parse";
+import { readPage } from "./page-reader";
 
 /**
  * Posting text for the listings, so fit can be read from what a job actually
@@ -14,6 +15,7 @@ import { htmlToText } from "./parse";
 
 const FILE = path.join(process.cwd(), ".data", "postings.json");
 const TTL_MS = 7 * 86_400_000;
+const RETRY_MS = 86_400_000;
 const MAX_CHARS = 12_000;
 const MAX_BYTES = 2_000_000;
 
@@ -51,6 +53,17 @@ export function postingApi(url: string): Api | null {
       },
     };
   }
+  m = url.match(/^https:\/\/jobs\.smartrecruiters\.com\/([A-Za-z0-9_-]{1,60})\/(\d{6,20})(?:[-/?#]|$)/);
+  if (m) {
+    return {
+      api: `https://api.smartrecruiters.com/v1/companies/${m[1]}/postings/${m[2]}`,
+      id: m[2],
+      pick: (j) => {
+        const sections = rec(rec(rec(j).jobAd).sections);
+        return Object.values(sections).map((v) => str(rec(v).text)).filter(Boolean).join("\n") || null;
+      },
+    };
+  }
   m = url.match(/^https:\/\/jobs\.lever\.co\/([a-z0-9-]{1,60})\/([0-9a-f-]{36})(?:[/?#]|$)/i);
   if (m) return { api: `https://api.lever.co/v0/postings/${m[1]}/${m[2]}`, id: m[2], pick: (j) => str(rec(j).description) || str(rec(j).descriptionPlain) || null };
   m = url.match(/^https:\/\/([a-z0-9-]{1,40})\.(wd\d{1,2})\.myworkdayjobs\.com\/(?:[a-z]{2}-[A-Z]{2}\/)?([A-Za-z0-9_-]{1,60})\/job\/([A-Za-z0-9_%.\-/]{1,200})$/);
@@ -82,7 +95,7 @@ async function savePostingCache(c: PostingCache): Promise<void> {
   }
 }
 
-async function fetchOne(url: string, api: Api): Promise<string | null> {
+async function viaApi(api: Api): Promise<string | null> {
   try {
     const res = await fetch(api.api, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000), cache: "no-store" });
     if (!res.ok) return null;
@@ -91,12 +104,18 @@ async function fetchOne(url: string, api: Api): Promise<string | null> {
     const html = api.pick(JSON.parse(new TextDecoder().decode(buf)), api.id);
     if (!html) return null;
     // Greenhouse sends HTML escaped inside JSON text; decode before stripping tags.
-    const text = htmlToText(html.includes("&lt;") ? html.replace(/&lt;/g, "<").replace(/&gt;/g, ">") : html).slice(0, MAX_CHARS);
-    const verdict = guardPostingText(text);
-    return verdict.flagged ? null : verdict.text;
+    return htmlToText(html.includes("&lt;") ? html.replace(/&lt;/g, "<").replace(/&gt;/g, ">") : html);
   } catch {
     return null;
   }
+}
+
+/** The public board API when there is one, otherwise the page itself. Text is cleaned, scanned, and capped. */
+async function fetchOne(url: string, api: Api | null): Promise<string | null> {
+  const raw = (api ? await viaApi(api) : null) ?? (await readPage(url));
+  if (!raw) return null;
+  const verdict = guardPostingText(raw.slice(0, MAX_CHARS));
+  return verdict.flagged ? null : verdict.text;
 }
 
 /**
@@ -104,24 +123,28 @@ async function fetchOne(url: string, api: Api): Promise<string | null> {
  * are; up to `max` missing ones are fetched, a few at a time, inside a time
  * budget. Whatever is left is picked up on a later load.
  */
-export async function getPostings(urls: string[], opts: { max?: number; budgetMs?: number } = {}): Promise<Map<string, string>> {
-  const { max = 24, budgetMs = 7000 } = opts;
+export async function getPostings(
+  urls: string[],
+  opts: { max?: number; budgetMs?: number; concurrency?: number; onProgress?: (done: number, total: number) => void } = {},
+): Promise<Map<string, string>> {
+  const { max = 24, budgetMs = 7000, concurrency = 6, onProgress } = opts;
   const cache = await loadPostingCache();
   const now = Date.now();
-  const fresh = (u: string) => cache[u] && now - Date.parse(cache[u].at) < TTL_MS;
-  const todo = urls.filter((u) => !fresh(u) && postingApi(u)).slice(0, max);
+  // A posting that could not be read is tried again after a day; one that was read is kept for a week.
+  const fresh = (u: string) => cache[u] && now - Date.parse(cache[u].at) < (cache[u].text ? TTL_MS : RETRY_MS);
+  const todo = urls.filter((u) => !fresh(u)).slice(0, max);
   const deadline = now + budgetMs;
   let i = 0;
+  let done = 0;
   const worker = async () => {
     while (i < todo.length && Date.now() < deadline) {
       const u = todo[i++];
-      const api = postingApi(u);
-      if (!api) continue;
-      cache[u] = { at: new Date().toISOString(), text: await fetchOne(u, api) };
+      cache[u] = { at: new Date().toISOString(), text: await fetchOne(u, postingApi(u)) };
+      onProgress?.(++done, todo.length);
     }
   };
   if (todo.length) {
-    await Promise.all(Array.from({ length: 6 }, worker));
+    await Promise.all(Array.from({ length: concurrency }, worker));
     await savePostingCache(cache);
   }
   const out = new Map<string, string>();

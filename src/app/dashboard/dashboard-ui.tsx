@@ -195,7 +195,7 @@ function ScoredRow({ j }: { j: Scored }) {
   );
 }
 
-function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (ReturnType<typeof rankListings> & { postingsRead?: number }) | null; tracked: Set<string> }) {
+function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (ReturnType<typeof rankListings> & { postingsRead?: number; unread?: { title: string; company: string; url: string }[] }) | null; tracked: Set<string> }) {
   if (jobs.error) return <><Note>Job emails: {jobs.error}</Note>{jobs.reauth ? <Reconnect /> : null}</>;
   const d = jobs.data;
   if (!d || !d.jobs.length || !ranked) return <Note>No matching jobs in your recent newsletters and alerts.</Note>;
@@ -203,9 +203,21 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (
   return (
     <>
       <p className="text-[var(--muted)]">
-        {d.jobs.filter((j) => j.employment === "full-time").length} full-time jobs{d.jobs.some((j) => j.employment === "interim") ? ` (and ${d.jobs.filter((j) => j.employment === "interim").length} contract or part-time)` : ""} in New York or remote US from {d.issues} recent email{d.issues === 1 ? "" : "s"}.
+        {ranked.all.filter((j) => j.employment === "full-time").length} full-time jobs{ranked.all.some((j) => j.employment === "interim") ? ` (and ${ranked.all.filter((j) => j.employment === "interim").length} contract or part-time)` : ""} in New York or remote US, each rated from its full posting.
         {ranked.skipped ? ` ${ranked.skipped} hidden: already in your pipeline or you applied there.` : ""}
       </p>
+      {ranked.unread?.length ? (
+        <Fold label="Left out because the posting could not be read (often closed, or the site needs JavaScript)" count={ranked.unread.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">
+            {ranked.unread.slice(0, 80).map((u) => (
+              <li key={u.url} className="py-2 text-sm">
+                <a href={u.url} target="_blank" rel="noreferrer" className="hover:underline">{u.title}</a>
+                <span className="text-[var(--muted)]"> · {u.company || "Company not listed"} · {host(u.url)}</span>
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      ) : null}
       <h3 className="mt-4 font-medium">
         {ranked.best.length === 0
           ? "Nothing scores 3 or higher right now"
@@ -218,6 +230,13 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (
         <Fold label="More matches" count={ranked.best.length - 5}>
           <ul className="divide-y divide-[var(--glass-border)]">{ranked.best.slice(5).map((j) => <ScoredRow key={j.url} j={j} />)}</ul>
         </Fold>
+      ) : null}
+      {!ranked.fallback && ranked.nearest.length ? (
+        <>
+          <h3 className="mt-6 font-medium">Next best</h3>
+          <p className="text-xs text-[var(--muted)]">Not as strong a bet, but the best of the rest.</p>
+          <ul className="divide-y divide-[var(--glass-border)]">{ranked.nearest.map((j) => <ScoredRow key={j.url} j={j} />)}</ul>
+        </>
       ) : null}
       <p className="mt-3 text-xs text-[var(--muted)]">
         An estimate from the signals above, not a prediction. A cold application usually gets no human reply, so a 4 is rare and a 5 needs a referral.
@@ -246,7 +265,7 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (
         </Fold>
       ) : null}
       {FAMILIES.map((f) => {
-        const rows = d.jobs.filter((j) => j.family === f);
+        const rows = d.jobs.filter((j) => j.family === f && scoreOf.has(j.url));
         if (!rows.length) return null;
         return (
           <Fold key={f} label={`Everything found: ${f}`} count={rows.length}>
@@ -556,7 +575,7 @@ export type DashboardProps = {
   stats: Loaded<PortfolioStats> | null;
   linkedin: LinkedInExport | null;
   pipeline: Loaded<PipelineData>;
-  ranked: (ReturnType<typeof rankListings> & { postingsRead?: number }) | null;
+  ranked: (ReturnType<typeof rankListings> & { postingsRead?: number; unread?: { title: string; company: string; url: string }[] }) | null;
   firstName: string;
   /** Application packets ready to review. */
   packets: { slug: string; title: string; verdictLabel: string }[];
@@ -620,7 +639,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
       <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
         <StatTile value={out} label="Applications out" note="sent, no answer yet" color="var(--sky)" emoji="🚀" />
         <StatTile value={needsYou.length} label="Need an answer" note={needsYou.length ? "from you" : "nothing waiting"} color="var(--mint)" emoji="💌" />
-        <StatTile value={matches} label={ranked?.fallback ? "Near picks" : "Top picks"} note={`out of ${alerts.data?.jobs.length ?? 0} jobs found`} color="var(--lilac)" emoji="✨" />
+        <StatTile value={matches} label={ranked?.fallback ? "Near picks" : "Top picks"} note={`out of ${ranked?.postingsRead ?? 0} jobs read`} color="var(--lilac)" emoji="✨" />
         <StatTile value={passes} label="Closed" note={saved ? `rejected, filled, or no reply · ${saved} saved` : "rejected, filled, or no reply"} color="var(--pink)" emoji="🫶" />
       </div>
 
