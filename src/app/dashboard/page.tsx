@@ -8,6 +8,7 @@ import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { buildContext, loadWant } from "@/lib/discovery/context";
+import { listPackets } from "@/lib/packets/packets";
 import { rankListings } from "@/lib/discovery/score";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { readProfile } from "@/lib/profile/store";
@@ -100,6 +101,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       pipeline={pipeline}
       ranked={ranked}
       firstName={firstName}
+      packets={(await listPackets()).map((p) => ({ slug: p.slug, title: p.title, verdictLabel: p.verdictLabel }))}
       today={today}
       checkedAt={new Date().toISOString()}
       liAppsAt={await applicationsImportedAt()}

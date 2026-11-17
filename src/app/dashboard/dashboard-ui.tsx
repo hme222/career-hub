@@ -542,6 +542,8 @@ export type DashboardProps = {
   pipeline: Loaded<PipelineData>;
   ranked: ReturnType<typeof rankListings> | null;
   firstName: string;
+  /** Application packets ready to review. */
+  packets: { slug: string; title: string; verdictLabel: string }[];
   /** When this page loaded its live data (ISO). */
   checkedAt: string;
   /** When .data/linkedin-applications.json was last imported (ISO), if it exists. */
@@ -551,7 +553,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -654,6 +656,19 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
       </Section>
 
       <Section id="matches" title="New jobs for you" subtitle="Full-time roles pulled from your newsletters and job alerts, scored by how likely a cold application is to get a reply.">
+        {packets.length ? (
+          <Card title="Ready to review before you apply" emoji="📝" subtitle="A fit read, a cover letter, and a resume for each. Drafts only; nothing is sent.">
+            <ul className="divide-y divide-[var(--glass-border)]">
+              {packets.map((p) => (
+                <li key={p.slug} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <a href={`/packets#${p.slug}`} className="font-medium hover:underline">{p.title}</a>
+                  <span className="badge badge-neutral">{p.verdictLabel} fit</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4"><a href="/packets" className="btn btn-primary">Open all packets</a></p>
+          </Card>
+        ) : null}
         <Card title="Best matches" emoji="🎯" subtitle="Meters run from 1 to 5 pips, and more is better. They are estimates, not promises." stamp={[["Checked", checkedAt], ["Newest listing email", newestJobEmail]]}><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
       </Section>
 
