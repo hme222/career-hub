@@ -1,5 +1,5 @@
 import { SectionHeading } from "@/components/section-heading";
-import { AskBox } from "./ask-box";
+import { AskDock } from "./ask-dock";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBadge, StageBar, StatTile } from "./visuals";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
@@ -618,10 +618,6 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
         </ul>
       </nav>
 
-      <Card title="Ask your hub" emoji="💬" subtitle="Type a question about your search and get a short answer. It runs on this Mac and uses only your own data." className="mt-10">
-        <AskBox />
-      </Card>
-
       {needsYou.length ? (
         <Card title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer." stamp={[["Checked", checkedAt]]} className="mt-8">
           <ul className="divide-y divide-[var(--glass-border)]">{needsYou.map((m) => <MailRow key={m.id} m={m} />)}</ul>
@@ -682,6 +678,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
       <Section id="mercor" title="Mercor" subtitle="Your part-time work. It is shown here so it never gets mixed into the job hunt.">
         <Card title="Latest from Mercor" emoji="💼" subtitle="Email subjects only. Pay amounts are never read." stamp={[["Checked", checkedAt], ["Newest email", newestMercor]]}><MercorCard mercor={mercor} /></Card>
       </Section>
+      <AskDock />
     </div>
   );
 }
