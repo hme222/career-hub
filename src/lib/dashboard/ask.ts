@@ -69,7 +69,7 @@ export function answerWaiting(mail: MailItem[], jobs: PipelineRecord[]): string[
 export function answerBest(best: Scored[], fallback: boolean, interimCount: number): string[] {
   if (!best.length) return ["Nothing scores 3 or higher right now."];
   const lines = [fallback ? "Nothing scores 4 yet. The nearest full-time matches:" : "Full-time roles worth applying to now:"];
-  for (const j of best.slice(0, 5)) lines.push(`${j.score}/5 (you want it ${j.want}/5): ${j.title}, ${j.company || "company not listed"}. ${j.next}.`);
+  for (const j of best.slice(0, 5)) lines.push(`reply chance ${j.score}/5, background fit ${j.fit}/5: ${j.title}, ${j.company || "company not listed"}. ${j.next}.`);
   if (interimCount) lines.push(`${plural(interimCount, "interim option")} (contract or part-time) sit below on the dashboard.`);
   lines.push("An estimate, not a prediction.");
   return lines;

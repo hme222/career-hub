@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Listing } from "./parse";
-import { DEFAULT_WANT, norm, rankListings, scoreListing, type ScoreContext } from "./score";
+import { norm, rankListings, scoreListing, type ScoreContext } from "./score";
 
 const NOW = new Date("2026-11-16T12:00:00Z");
 const ctx = (over: Partial<ScoreContext> = {}): ScoreContext => ({
@@ -8,7 +8,7 @@ const ctx = (over: Partial<ScoreContext> = {}): ScoreContext => ({
   warm: new Map(),
   applied: new Set(),
   trackedKeys: new Set(),
-  want: DEFAULT_WANT,
+  postings: new Map(),
   ...over,
 });
 const job = (over: Partial<Listing> = {}): Listing => ({
@@ -68,12 +68,14 @@ describe("rankListings", () => {
     expect(r.fallback).toBe(true);
     expect(r.best.every((s) => s.score === 3)).toBe(true);
   });
-  it("breaks ties by how much you want the role family", () => {
-    const want = { ...DEFAULT_WANT, "UX Engineer": 5 };
+  it("breaks ties by how well your background fits", () => {
+    const strongPosting = "Junior role, 1 year of experience. Figma prototyping, usability testing, user interviews, accessibility, design systems, healthcare patient workflows.";
     const r = rankListings(
-      [job({ company: "A", url: "https://x/a" }), job({ company: "B", url: "https://x/b", family: "UX Engineer", title: "UX Engineer" })],
-      ctx({ want }),
+      [job({ company: "A", url: "https://x/a" }), job({ company: "B", url: "https://x/b" })],
+      ctx({ postings: new Map([["https://x/b", strongPosting]]) }),
     );
+    const [a, b] = ["A", "B"].map((c) => r.all.find((s) => s.company === c)!);
+    expect(b.fit).toBeGreaterThan(a.fit);
     expect(r.best[0].company).toBe("B");
   });
 });

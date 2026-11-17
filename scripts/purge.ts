@@ -2,7 +2,7 @@ import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 /** Files the hub owns under .data/. The Google token lives in the Keychain and is not touched here. */
-const PURGE_FILES = [/^profile\.json$/, /^profile-facts\.json$/, /^jobs\.sqlite(-wal|-shm)?$/, /^audit\.log$/, /^linkedin-applications\.json$/, /^portfolio-daily\.json$/];
+const PURGE_FILES = [/^profile\.json$/, /^profile-facts\.json$/, /^jobs\.sqlite(-wal|-shm)?$/, /^audit\.log$/, /^linkedin-applications\.json$/, /^portfolio-daily\.json$/, /^postings\.json$/];
 
 export async function purgeData(opts: { dir?: string; confirm: boolean }): Promise<string[]> {
   if (opts.confirm !== true) throw new Error("Refusing to purge without confirm: true.");

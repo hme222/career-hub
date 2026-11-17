@@ -9,8 +9,8 @@ import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getMercorMail } fr
 import { loadApplications } from "@/lib/dashboard/linkedin-applications";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { getPortfolioStats, vercelConfigured } from "@/lib/dashboard/vercel";
-import { buildContext, loadWant } from "@/lib/discovery/context";
-import { rankListings } from "@/lib/discovery/score";
+import { buildContext } from "@/lib/discovery/context";
+import { rankWithPostings } from "@/lib/discovery/rank";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { listPackets } from "@/lib/packets/packets";
 import { FIELD_TIERS } from "@/lib/profile/schema";
@@ -69,7 +69,7 @@ async function claudeAnswer(question: string, history: Turn[]): Promise<AskState
     readProfile().catch(() => null),
     listPackets().catch(() => []),
   ]);
-  const ranked = discovery ? rankListings(discovery.jobs, buildContext(jobs, mail, await loadWant())) : null;
+  const ranked = discovery ? await rankWithPostings(discovery.jobs, (postings) => buildContext(jobs, mail, postings)) : null;
   const snapshot = buildSnapshot({
     today,
     pipeline: jobs,
@@ -109,7 +109,8 @@ async function localAnswer(question: string): Promise<string[]> {
       case "best":
       case "interim": {
         const d = await getDiscoveredJobs();
-        const ranked = rankListings(d.jobs, buildContext(jobs, await getJobMail().catch(() => []), await loadWant()));
+        const mailForRank = await getJobMail().catch(() => []);
+        const ranked = await rankWithPostings(d.jobs, (postings) => buildContext(jobs, mailForRank, postings));
         return detectIntent(question) === "interim" ? answerInterim(ranked.interim) : answerBest(ranked.best, ranked.fallback, ranked.interim.length);
       }
       case "portfolio":

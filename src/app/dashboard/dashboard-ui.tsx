@@ -158,7 +158,7 @@ function ScoredRow({ j }: { j: Scored }) {
             Chance of a reply <ScoreMeter score={j.score} label="Chance of a reply" />
           </span>
           <span className="flex items-center gap-2 text-[var(--muted)]">
-            How much you want it <ScoreMeter score={j.want} label="How much you want it" />
+            How well you fit <ScoreMeter score={j.fit} label="How well your background fits" />
           </span>
         </div>
       </div>
@@ -174,10 +174,19 @@ function ScoredRow({ j }: { j: Scored }) {
       </p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <details className="min-w-0 flex-1">
-          <summary className="cursor-pointer text-xs text-[var(--muted)]">Why this score</summary>
+          <summary className="cursor-pointer text-xs text-[var(--muted)]">Why these scores</summary>
+          <p className="mt-2 text-xs font-medium">Chance of a reply</p>
           <ul className="mt-1 list-disc pl-5 text-[var(--muted)]">
             {j.reasons.map((r) => <li key={r}>{r}</li>)}
             {j.raise.map((r) => <li key={r}><span className="font-medium">To raise it:</span> {r}</li>)}
+          </ul>
+          <p className="mt-3 text-xs font-medium">
+            How well your background fits{" "}
+            <span className="font-normal text-[var(--muted)]">({j.fitBasis === "posting" ? "read from the posting" : "from the title only"})</span>
+          </p>
+          <p className="mt-1 text-[var(--muted)]">{j.fitMeaning}</p>
+          <ul className="mt-1 list-disc pl-5 text-[var(--muted)]">
+            {j.fitReasons.map((r) => <li key={r}>{r}</li>)}
           </ul>
         </details>
         <SaveButton job={j} />
@@ -186,10 +195,11 @@ function ScoredRow({ j }: { j: Scored }) {
   );
 }
 
-function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: ReturnType<typeof rankListings> | null; tracked: Set<string> }) {
+function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (ReturnType<typeof rankListings> & { postingsRead?: number }) | null; tracked: Set<string> }) {
   if (jobs.error) return <><Note>Job emails: {jobs.error}</Note>{jobs.reauth ? <Reconnect /> : null}</>;
   const d = jobs.data;
   if (!d || !d.jobs.length || !ranked) return <Note>No matching jobs in your recent newsletters and alerts.</Note>;
+  const scoreOf = new Map(ranked.all.map((s) => [s.url, s]));
   return (
     <>
       <p className="text-[var(--muted)]">
@@ -239,7 +249,7 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: R
         const rows = d.jobs.filter((j) => j.family === f);
         if (!rows.length) return null;
         return (
-          <Fold key={f} label={`All ${f} listings`} count={rows.length}>
+          <Fold key={f} label={`Everything found: ${f}`} count={rows.length}>
             <ul className="divide-y divide-[var(--glass-border)]">
               {rows.slice(0, 25).map((j) => (
                 <li key={j.url} className="flex items-start justify-between gap-3 py-2">
@@ -252,6 +262,12 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: R
                     <span className="text-xs text-[var(--muted)]">
                       {j.employment === "interim" ? "Interim · " : ""}{j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
                     </span>
+                    {scoreOf.get(j.url) ? (
+                      <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                        <span className="flex items-center gap-1.5">Reply <ScoreMeter score={scoreOf.get(j.url)!.score} label="Chance of a reply" /></span>
+                        <span className="flex items-center gap-1.5">Fit <ScoreMeter score={scoreOf.get(j.url)!.fit} label="How well your background fits" /></span>
+                      </span>
+                    ) : null}
                   </span>
                   {tracked.has(jobKey({ company: j.company, title: j.title, url: j.url })) ? (
                     <span className="badge badge-mint">In pipeline</span>
@@ -540,7 +556,7 @@ export type DashboardProps = {
   stats: Loaded<PortfolioStats> | null;
   linkedin: LinkedInExport | null;
   pipeline: Loaded<PipelineData>;
-  ranked: ReturnType<typeof rankListings> | null;
+  ranked: (ReturnType<typeof rankListings> & { postingsRead?: number }) | null;
   firstName: string;
   /** Application packets ready to review. */
   packets: { slug: string; title: string; verdictLabel: string }[];
@@ -571,7 +587,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
 
   const nav = [
     ["#job-search", "Your job search"],
-    ["#matches", "New jobs for you"],
+    ["#matches", "Jobs for you"],
     ["#audience", "Who is finding you"],
     ["#mercor", "Mercor"],
   ];
@@ -604,7 +620,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
       <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
         <StatTile value={out} label="Applications out" note="sent, no answer yet" color="var(--sky)" emoji="🚀" />
         <StatTile value={needsYou.length} label="Need an answer" note={needsYou.length ? "from you" : "nothing waiting"} color="var(--mint)" emoji="💌" />
-        <StatTile value={matches} label={ranked?.fallback ? "Near matches" : "Top matches"} note={`out of ${alerts.data?.jobs.length ?? 0} jobs found`} color="var(--lilac)" emoji="✨" />
+        <StatTile value={matches} label={ranked?.fallback ? "Near picks" : "Top picks"} note={`out of ${alerts.data?.jobs.length ?? 0} jobs found`} color="var(--lilac)" emoji="✨" />
         <StatTile value={passes} label="Closed" note={saved ? `rejected, filled, or no reply · ${saved} saved` : "rejected, filled, or no reply"} color="var(--pink)" emoji="🫶" />
       </div>
 
@@ -651,7 +667,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
         </div>
       </Section>
 
-      <Section id="matches" title="New jobs for you" subtitle="Full-time roles pulled from your newsletters and job alerts, scored by how likely a cold application is to get a reply.">
+      <Section id="matches" title="Jobs for you" subtitle="Full-time roles pulled from your newsletters and job alerts. The top picks come first, and every job found is listed below them with the same two scores.">
         {packets.length ? (
           <Card title="Ready to review before you apply" emoji="📝" subtitle="A fit read, a cover letter, and a resume for each. Drafts only; nothing is sent.">
             <ul className="divide-y divide-[var(--glass-border)]">
@@ -665,7 +681,7 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
             <p className="mt-4"><a href="/packets" className="btn btn-primary">Open all packets</a></p>
           </Card>
         ) : null}
-        <Card title="Best matches" emoji="🎯" subtitle="Meters run from 1 to 5 pips, and more is better. They are estimates, not promises." stamp={[["Checked", checkedAt], ["Newest listing email", newestJobEmail]]}><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
+        <Card title="Top picks" emoji="🎯" subtitle="Two meters per job, 1 to 5 pips, more is better. Chance of a reply: how likely a cold application is to be answered. Fit: how well your background matches what the job asks for. Both are estimates." stamp={[["Checked", checkedAt], ["Newest listing email", newestJobEmail]]}><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
       </Section>
 
       <Section id="audience" title="Who is finding you" subtitle="How many people visit your portfolio and see your LinkedIn posts, and what that suggests.">

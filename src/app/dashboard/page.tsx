@@ -7,9 +7,9 @@ import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getMercorMail, goo
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
-import { buildContext, loadWant } from "@/lib/discovery/context";
+import { buildContext } from "@/lib/discovery/context";
+import { rankWithPostings } from "@/lib/discovery/rank";
 import { listPackets } from "@/lib/packets/packets";
-import { rankListings } from "@/lib/discovery/score";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { readProfile } from "@/lib/profile/store";
 import { checkSessionSecret } from "@/lib/security/env-check";
@@ -86,7 +86,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
 
   const secret = checkSessionSecret(process.env.SESSION_SECRET);
   const all = pipeline.data?.all ?? [];
-  const ranked = alerts.data ? rankListings(alerts.data.jobs, buildContext(all, mail.data ?? [], await loadWant())) : null;
+  const ranked = alerts.data ? await rankWithPostings(alerts.data.jobs, (postings) => buildContext(all, mail.data ?? [], postings)) : null;
   const firstName = await readProfile().then((p) => p.identity.firstName).catch(() => "");
 
   return (

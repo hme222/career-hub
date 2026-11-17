@@ -20,3 +20,12 @@ Mail from Mercor (the owner works there part-time) is never shown as a to-do.
 ## Calibration data correction (2026-11-16)
 
 Earlier notes said the owner had sent one application (Mount Sinai). LinkedIn's data export shows **109 applications on LinkedIn since 2017, 32 of them in 2026** (17 in March, then 3, 1, 7, 3, 1 through August; one in the last 90 days). The export has no replies or outcomes, so these are effort data, not calibration data: the score is still uncalibrated. Outcomes would have to come from Gmail confirmations and replies, or from the owner. `npm run import-linkedin -- <zip>` keeps only date, company and title in `.data/linkedin-applications.json`; the export's messages, contacts and screening answers are never read or copied.
+
+## Second meter: background fit, not "how much you want it" (2026-11-17)
+
+Owner decision: every job shows two scores, the chance of a reply and how well her background fits. The "how much you want it" number and its prefs file are gone.
+
+- **Chance of a reply** (1 to 5): title level, listing age, New York vs remote, health setting, years asked (from the posting text where it is read), warm path, and whether her background fits. Cold applications cap at 4; a 5 needs a referral.
+- **Background fit** (1 to 5, `src/lib/discovery/fit.ts`): with the posting text, compares what the job asks for against what her resume can show: years asked, tools she has (Figma, prototyping, usability testing, interviews, accessibility, design systems, React, SQL or Tableau), healthcare setting, and things she cannot show (native iOS or Android, motion, illustration, game design, statistics). With only the title it is a weaker read and the dashboard says "from the title only".
+- **Posting text** (`src/lib/discovery/postings.ts`): read from the public Greenhouse, Ashby, Workable, Lever and Workday APIs at fixed hosts, cleaned and scanned by the posting guard, capped, and cached for a week in `.data/postings.json`. Up to 24 uncached postings are fetched per load; the rest are read on later loads. About a quarter of listings use another site and stay title-only.
+- Ordering: reply chance, then fit, then newest.

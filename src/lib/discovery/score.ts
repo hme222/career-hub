@@ -1,5 +1,6 @@
 import { jobKey } from "@/lib/jobs/job-key";
-import type { Listing, RoleFamily } from "./parse";
+import { FIT_MEANING, fitFor, yearsAsked, type FitBasis } from "./fit";
+import type { Listing } from "./parse";
 
 /**
  * Reply-likelihood estimate for one listing, 1 to 5, from signals visible in
@@ -21,14 +22,18 @@ export type ScoreContext = {
   applied: Set<string>;
   /** Job keys already in the pipeline. */
   trackedKeys: Set<string>;
-  /** How much the owner wants a role family, 1 to 5. */
-  want: Record<RoleFamily, number>;
+  /** Posting text by listing link, for the listings whose posting could be read. */
+  postings: Map<string, string>;
 };
 
 export type Scored = Listing & {
   score: number;
   meaning: string;
-  want: number;
+  /** How well her background fits the role, 1 to 5. Separate from the chance of a reply. */
+  fit: number;
+  fitMeaning: string;
+  fitReasons: string[];
+  fitBasis: FitBasis;
   reasons: string[];
   raise: string[];
   next: "Apply now" | "Reach out first" | "Skip";
@@ -41,12 +46,6 @@ export const MEANING: Record<number, string> = {
   3: "Possible. Expect silence unless you get a warm intro.",
   2: "Long shot.",
   1: "Very unlikely.",
-};
-
-export const DEFAULT_WANT: Record<RoleFamily, number> = {
-  "UX Researcher": 3,
-  "UX Engineer": 3,
-  "Digital Product Designer": 3,
 };
 
 export const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -65,7 +64,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
   const raise: string[] = [];
   let pts = 0;
 
-  if (/\b(lead|manager|head)\b/i.test(l.title)) {
+  if (/\b(lead|manager|head|founding)\b/i.test(l.title)) {
     pts -= 1;
     reasons.push("Lead or manager title: screens look for years in role, and your UX title is recent.");
   } else if (/\b(senior|sr\.?)\b/i.test(l.title)) {
@@ -99,13 +98,26 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     reasons.push("Health setting, where your MSK and Epic experience reads as relevant.");
   }
 
-  const years = Number(l.yearsExperience?.match(/\d+/)?.[0] ?? "");
+  const text = ctx.postings.get(l.url) ?? null;
+  const years = Number(l.yearsExperience?.match(/\d+/)?.[0] ?? "") || (text ? (yearsAsked(text) ?? 0) : 0);
   if (years >= 8) {
     pts -= 2;
     reasons.push(`Asks for ${years} years of experience.`);
   } else if (years >= 5) {
     pts -= 1;
     reasons.push(`Asks for ${years} years of experience.`);
+  } else if (years >= 3) {
+    pts -= 1;
+    reasons.push(`Asks for ${years}+ years, and screens often filter on it.`);
+  }
+
+  const fit = fitFor(l, text);
+  if (fit.score >= 4) {
+    pts += 1;
+    reasons.push("Your background fits what the role asks for, which helps a screen.");
+  } else if (fit.score <= 2) {
+    pts -= 1;
+    reasons.push("Your background fits the role only thinly, which a screen will notice.");
   }
 
   const warmth = ctx.warm.get(company);
@@ -121,13 +133,15 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
 
   const cap = warmth ? 5 : 4;
   const score = Math.min(cap, Math.max(1, pts));
-  const want = ctx.want[l.family];
   const next: Scored["next"] = alreadyApplied ? "Skip" : warmth || score < 4 ? (score >= 3 ? "Reach out first" : "Skip") : "Apply now";
   return {
     ...l,
     score,
     meaning: MEANING[score],
-    want,
+    fit: fit.score,
+    fitMeaning: FIT_MEANING[fit.score],
+    fitReasons: fit.reasons,
+    fitBasis: fit.basis,
     reasons,
     raise: score >= 4 ? [] : raise,
     next,
@@ -136,7 +150,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
 }
 
 /**
- * Best first: score, then how much the owner wants the role family, then
+ * Best first: chance of a reply, then how well her background fits, then
  * newest. Full-time roles are the priority; contract and part-time listings
  * come back separately as interim options. Jobs already in the pipeline or at a
  * company you applied to are set apart.
@@ -144,14 +158,14 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
 export function rankListings(
   listings: Listing[],
   ctx: ScoreContext,
-): { best: Scored[]; fallback: boolean; skipped: number; interim: Scored[] } {
+): { best: Scored[]; fallback: boolean; skipped: number; interim: Scored[]; all: Scored[] } {
   const all = listings.map((l) => scoreListing(l, ctx));
   const open = all.filter((s) => !s.alreadyApplied);
-  const order = (a: Scored, b: Scored) => b.score - a.score || b.want - a.want || b.emailDate.localeCompare(a.emailDate);
+  const order = (a: Scored, b: Scored) => b.score - a.score || b.fit - a.fit || b.emailDate.localeCompare(a.emailDate);
   const full = open.filter((s) => s.employment === "full-time");
   const interim = open.filter((s) => s.employment === "interim").toSorted(order).slice(0, 5);
   const skipped = all.length - open.length;
   const top = full.filter((s) => s.score >= 4).toSorted(order);
-  if (top.length) return { best: top, fallback: false, skipped, interim };
-  return { best: full.filter((s) => s.score === 3).toSorted(order).slice(0, 10), fallback: true, skipped, interim };
+  if (top.length) return { best: top, fallback: false, skipped, interim, all };
+  return { best: full.filter((s) => s.score === 3).toSorted(order).slice(0, 10), fallback: true, skipped, interim, all };
 }
