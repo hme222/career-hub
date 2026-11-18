@@ -43,6 +43,9 @@ export default async function Home() {
               <Link href="#beliefs" className="btn btn-ghost">
                 Core beliefs
               </Link>
+              <Link href="/profile" className="btn btn-ghost">
+                <span aria-hidden>🪪</span> My profile hub
+              </Link>
             </div>
 
             <ul className="mt-8 flex flex-wrap gap-2" aria-label="Browse by area">
