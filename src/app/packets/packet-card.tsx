@@ -1,5 +1,6 @@
 import { resumeText, type Block, type Packet } from "@/lib/packets/packets";
 import { CopyButton } from "./copy-button";
+import { MarkApplied } from "./mark-applied";
 
 /** **bold** only; everything else is plain text, so a stranger's wording can never become markup. */
 function Inline({ text }: { text: string }) {
@@ -61,7 +62,7 @@ function Blocks({ blocks }: { blocks: Block[] }) {
 
 const VERDICT_BADGE: Record<Packet["verdictLabel"], string> = { Strong: "badge-mint", Good: "badge-lilac", Review: "badge-neutral", Stretch: "badge-peach" };
 
-export async function PacketCard({ p }: { p: Packet }) {
+export async function PacketCard({ p, today }: { p: Packet; today: string }) {
   const resume = await resumeText(p.resume);
   const rest = p.sections.filter((s) => !s.title.toLowerCase().startsWith("cover letter"));
   return (
@@ -76,6 +77,8 @@ export async function PacketCard({ p }: { p: Packet }) {
         {p.portfolioLink ? <span className="text-[var(--muted)]">Portfolio link: {p.portfolioLink}</span> : null}
         {p.pipelineId ? <span className="text-[var(--muted)]">Pipeline id {p.pipelineId}</span> : null}
       </p>
+
+      {p.pipelineId ? <div className="mt-5"><MarkApplied pipelineId={p.pipelineId.trim()} company={p.title.split(",")[0]} today={today} /></div> : null}
 
       <div className="mt-6 grid gap-3">
         {p.coverLetter ? (

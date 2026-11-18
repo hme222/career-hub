@@ -12,6 +12,7 @@ import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { buildContext } from "@/lib/discovery/context";
 import { rankWithPostings } from "@/lib/discovery/rank";
 import { listPackets } from "@/lib/packets/packets";
+import { splitPackets } from "@/lib/packets/status";
 import { keyDates } from "@/lib/dashboard/overview";
 import { loadPrograms, matchesSchool } from "@/lib/programs/store";
 import { openPipeline } from "@/lib/jobs/pipeline";
@@ -125,7 +126,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       pipeline={pipeline}
       ranked={ranked}
       firstName={firstName}
-      packets={(await listPackets()).map((p) => ({ slug: p.slug, title: p.title, verdictLabel: p.verdictLabel }))}
+      packets={splitPackets(await listPackets(), all).review.map((p) => ({ slug: p.slug, title: p.title, verdictLabel: p.verdictLabel }))}
       today={today}
       checkedAt={new Date().toISOString()}
       liAppsAt={await applicationsImportedAt()}
