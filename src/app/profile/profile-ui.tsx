@@ -1,6 +1,7 @@
 import { SectionHeading } from "@/components/section-heading";
 import type { Profile } from "@/lib/profile/schema";
 import { FIELD_KEYS, type FieldKey } from "@/lib/profile/schema";
+import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import { Stamp } from "../dashboard/visuals";
 import { saveProfile } from "./actions";
 
@@ -153,9 +154,17 @@ export function ProfileUI({ profile, missingKeys, savedAt = null }: { profile: P
     .map((sec) => ({ sec, fields: sec.fields.filter((f) => !missing.has(f.name)) }))
     .filter((x) => x.fields.length);
   const minutes = Math.max(1, Math.ceil(todo.length / 4));
+  const menu: SideMenuItem[] = [
+    { target: "overview", label: "Overview", emoji: "🏠" },
+    ...(todo.length ? [{ target: "todo", label: "Add these", emoji: "✨", count: todo.length }] : []),
+    ...saved.map(({ sec }) => ({ target: `sec-${sec.id}`, label: sec.title, emoji: sec.emoji })),
+    { target: "never-stored", label: "Never stored", emoji: "🔒" },
+  ];
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-14 sm:px-6 sm:py-20">
+    <WithSideMenu menu={<SideMenu title="On this page" items={menu} />} wide="max-w-5xl">
+     <div className="max-w-2xl">
+      <div id="overview" className="scroll-mt-28">
       <SectionHeading eyebrow="Private · stays on this Mac" title="Your profile" as="h1" />
       <p className="mt-4 text-[var(--muted)]">Fill this in once, and application forms can be filled in seconds.</p>
 
@@ -190,10 +199,11 @@ export function ProfileUI({ profile, missingKeys, savedAt = null }: { profile: P
           <Stamp items={[["Last saved", savedAt]]} />
         </div>
       </section>
+      </div>
 
       <form action={saveProfile} className="mt-12">
         {todo.length ? (
-          <section aria-labelledby="todo-h">
+          <section id="todo" aria-labelledby="todo-h" className="scroll-mt-28">
             <h2 id="todo-h" className="font-display text-2xl font-medium">
               <span aria-hidden className="mr-2">✨</span>Add these {todo.length}
             </h2>
@@ -219,7 +229,8 @@ export function ProfileUI({ profile, missingKeys, savedAt = null }: { profile: P
             {saved.map(({ sec, fields }) => (
               <details
                 key={sec.id}
-                className="group rounded-3xl p-1"
+                id={`sec-${sec.id}`}
+                className="group scroll-mt-28 rounded-3xl p-1"
                 style={{ background: tint(sec.tone, 20), border: `1px solid ${tint(sec.tone, 50)}` }}
               >
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-3xl px-5 py-4">
@@ -250,10 +261,11 @@ export function ProfileUI({ profile, missingKeys, savedAt = null }: { profile: P
 
       <p className="mt-6 text-xs text-[var(--muted)]">A blank required field keeps its current value. A blank private field is cleared.</p>
 
-      <p className="mt-8 rounded-2xl bg-[var(--glass)] p-4 text-sm text-[var(--muted)]">
+      <p id="never-stored" className="mt-8 scroll-mt-28 rounded-2xl bg-[var(--glass)] p-4 text-sm text-[var(--muted)]">
         <span aria-hidden className="mr-1">🔒</span>
         Never stored here: veteran, gender, race, disability, and similar answers. You answer those on each application.
       </p>
-    </div>
+     </div>
+    </WithSideMenu>
   );
 }

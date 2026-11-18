@@ -14,6 +14,20 @@ export * from "./types";
 const FILE = path.join(process.cwd(), ".data", "programs.json");
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** "2027-02-01 Financial aid deadline", one per line, to dates. A line that does not start with a date is an error, not silently dropped. */
+export function parseDates(text: string): { date: string; label: string }[] {
+  return text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const m = l.match(/^(\d{4}-\d{2}-\d{2})\s+(.{1,80})$/);
+      if (!m) throw new Error(`Write each extra date as 2027-02-01 and a short label. Not understood: "${l.slice(0, 40)}"`);
+      return { date: m[1], label: m[2].trim() };
+    })
+    .slice(0, 12);
+}
+
 export function clean(input: Partial<ProgramInput>): ProgramInput {
   const school = (input.school ?? "").trim().slice(0, 120);
   const program = (input.program ?? "").trim().slice(0, 160);
@@ -24,13 +38,14 @@ export function clean(input: Partial<ProgramInput>): ProgramInput {
   if (deadline && !ISO_DATE.test(deadline)) throw new Error("The deadline must be a date.");
   const url = (input.url ?? "").trim().slice(0, 500);
   if (url && !/^https?:\/\//i.test(url)) throw new Error("The link must start with http or https.");
-  return { school, program, stage, deadline, url, notes: (input.notes ?? "").slice(0, 4000) };
+  const dates = (input.dates ?? []).filter((d) => ISO_DATE.test(d.date) && d.label.trim()).slice(0, 12);
+  return { school, program, stage, deadline, url, dates, notes: (input.notes ?? "").slice(0, 4000) };
 }
 
 export async function loadPrograms(file = FILE): Promise<Program[]> {
   try {
     const rows: Program[] = JSON.parse(await readFile(file, "utf8"));
-    return Array.isArray(rows) ? rows : [];
+    return Array.isArray(rows) ? rows.map((r) => ({ ...r, dates: r.dates ?? [] })) : [];
   } catch {
     return [];
   }

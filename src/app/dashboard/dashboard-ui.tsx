@@ -1,8 +1,12 @@
 import { SectionHeading } from "@/components/section-heading";
 import { AskDock } from "./ask-dock";
+import { STAGE_LABEL } from "@/lib/programs/types";
 import { ProgramList, type ProgramView } from "./programs-ui";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBadge, StageBar, StatTile } from "./visuals";
-import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS, type AdmissionsStatus, type AdmissionsThread } from "@/lib/dashboard/admissions";
+import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/admissions-rules";
+import { funnel, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
+import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
+import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
@@ -636,6 +640,122 @@ function Admissions({ admissions }: { admissions: Loaded<AdmissionsThread[]> }) 
   );
 }
 
+function Today({ items, checkedAt }: { items: ReturnType<typeof todayQueue>; checkedAt: string }) {
+  return (
+    <Card title="Today" emoji="☀️" subtitle="Only what needs you now, most urgent first. If this is empty, nothing is waiting on you." stamp={[["Checked", checkedAt]]}>
+      {items.length ? (
+        <ul className="divide-y divide-[var(--glass-border)]">
+          {items.map((i) => (
+            <li key={i.text}>
+              <a href={i.href} className="flex items-start gap-3 py-3 hover:underline">
+                <span aria-hidden className="text-xl">{i.emoji}</span>
+                <span className="min-w-0 flex-1">{i.text}</span>
+                {i.urgent ? <span className="badge badge-pink shrink-0">Now</span> : null}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="font-medium">🎉 Nothing needs you today.</p>
+      )}
+    </Card>
+  );
+}
+
+function Kpis({ f, applicationsOnLinkedIn }: { f: Funnel; applicationsOnLinkedIn: number | null }) {
+  const peak = Math.max(1, ...f.weekly.map((w) => w.count));
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+        <StatTile value={f.sent} label="Applications sent" note={`${f.sentLast30} in the last 30 days`} color="var(--sky)" emoji="🚀" />
+        <StatTile value={f.replied} label="Real replies" note={f.replyRate === null ? "too few sent for a rate" : `${Math.round(f.replyRate * 100)}% of ${f.sent} sent`} color="var(--mint)" emoji="💬" />
+        <StatTile value={f.waiting} label="Waiting on an answer" note="applied, nothing back yet" color="var(--lilac)" emoji="⏳" />
+        <StatTile value={f.saved} label="Saved to review" note="not applied to yet" color="var(--pink)" emoji="🔖" />
+      </div>
+      <div className="glass mt-4 rounded-3xl p-5 sm:mt-6">
+        <p className="text-sm font-medium">Pace: applications sent per week</p>
+        <div role="img" aria-label={`Applications sent per week, last 8 weeks: ${f.weekly.map((w) => w.count).join(", ")}`} className="mt-3 flex h-16 items-end gap-2">
+          {f.weekly.map((w) => (
+            <div key={w.weekStart} className="flex flex-1 flex-col items-center justify-end gap-1" title={`Week from ${w.weekStart}: ${w.count}`}>
+              <span className="text-[0.65rem] text-[var(--muted)]">{w.count || ""}</span>
+              <div className="w-full rounded-t-md" style={{ height: `${Math.max(w.count ? 10 : 3, (w.count / peak) * 100)}%`, background: w.count ? "var(--accent)" : "var(--glass-border)" }} />
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-[var(--muted)]">
+          Counted from your pipeline stages. A real reply is a person writing back (replied, interview or offer); rejections are not counted as replies, and the rate appears once 10 are sent.
+          {applicationsOnLinkedIn ? ` Your ${applicationsOnLinkedIn} LinkedIn applications since 2017 have no outcome data, so they are not in the rate.` : ""}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function KeyDates({ dates, programs, today }: { dates: KeyDate[]; programs: ProgramView[]; today: string }) {
+  const upcoming = dates.filter((d) => d.daysLeft >= 0);
+  const past = dates.filter((d) => d.daysLeft < 0);
+  const tone = (d: KeyDate) => (d.daysLeft <= 7 ? "badge-pink" : d.daysLeft <= 30 ? "badge-peach" : "badge-neutral");
+  const when = (n: number) => (n < 0 ? `${-n}d ago` : n === 0 ? "today" : `${n}d`);
+  const month = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  const months = [...new Set(upcoming.map((d) => d.date.slice(0, 7)))];
+  const nextFor = (id: string) => upcoming.find((d) => d.programId === id);
+  return (
+    <>
+      {upcoming.length ? (
+        months.map((m) => (
+          <div key={m} className="mt-4 first:mt-0">
+            <h3 className="text-sm font-medium text-[var(--muted)]">{month(`${m}-01`)}</h3>
+            <ul className="mt-1 divide-y divide-[var(--glass-border)]">
+              {upcoming.filter((d) => d.date.startsWith(m)).map((d) => (
+                <li key={`${d.programId}${d.date}${d.label}`} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="min-w-0">
+                    <span className="font-medium">{d.school}</span>
+                    <span className="text-[var(--muted)]"> · {d.label}</span>
+                    <br />
+                    <span className="text-xs text-[var(--muted)]">{new Date(`${d.date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}{d.kind === "nudge" ? " · from your last email" : ""}</span>
+                  </span>
+                  <span className={`badge ${tone(d)} shrink-0`}>{when(d.daysLeft)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      ) : (
+        <Note>No dates yet. Open a program above and add its deadline and other dates.</Note>
+      )}
+      {programs.length ? (
+        <div className="mt-8 overflow-x-auto">
+          <h3 className="font-medium">Per program</h3>
+          <table className="mt-2 w-full min-w-[34rem] text-left text-sm">
+            <thead>
+              <tr className="text-[var(--muted)]">
+                <th scope="col" className="pr-4 pb-2 font-normal">Program</th>
+                <th scope="col" className="pr-4 pb-2 font-normal">Deadline</th>
+                <th scope="col" className="pr-4 pb-2 font-normal">Next date</th>
+                <th scope="col" className="pb-2 font-normal">Last email</th>
+              </tr>
+            </thead>
+            <tbody>
+              {programs.map((p) => {
+                const n = nextFor(p.id);
+                return (
+                  <tr key={p.id} className="border-t border-[var(--glass-border)] align-top">
+                    <td className="py-2 pr-4"><span className="font-medium">{p.school}</span><br /><span className="text-xs text-[var(--muted)]">{STAGE_LABEL[p.stage]}</span></td>
+                    <td className="py-2 pr-4">{p.deadline ? <>{p.deadline}<br /><span className="text-xs text-[var(--muted)]">{p.daysLeft !== null && p.daysLeft >= 0 ? `${p.daysLeft} days left` : "passed"}</span></> : <span className="text-[var(--muted)]">Not set</span>}</td>
+                    <td className="py-2 pr-4">{n ? <>{n.date}<br /><span className="text-xs text-[var(--muted)]">{n.label}</span></> : <span className="text-[var(--muted)]">None</span>}</td>
+                    <td className="py-2">{p.mail ? <>{p.mail.lastDate.slice(0, 10)}<br /><span className="text-xs text-[var(--muted)]">{Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(p.mail.lastDate)) / 86_400_000)} days ago</span></> : <span className="text-[var(--muted)]">None found</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {past.length ? <Fold label="Dates that passed" count={past.length}><ul className="divide-y divide-[var(--glass-border)]">{past.map((d) => <li key={`${d.programId}${d.date}${d.label}`} className="py-2 text-sm">{d.date} · {d.school} · {d.label}</li>)}</ul></Fold> : null}
+    </>
+  );
+}
+
 export type DashboardProps = {
   mail: Loaded<MailItem[]>;
   mercor: Loaded<MercorMail[]>;
@@ -643,6 +763,7 @@ export type DashboardProps = {
   programs: ProgramView[];
   /** Schools you have emailed that are not on your program list yet. */
   unlistedSchools: string[];
+  keyDates: KeyDate[];
   liMail: Loaded<LinkedInMailStat[]>;
   /** From LinkedIn's data export, if imported. */
   liApps: LinkedInApplication[] | null;
@@ -663,14 +784,10 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchools, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchools, keyDates, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
-  const out = all.filter((j) => ["applied", "replied", "interview", "offer"].includes(j.stage)).length;
-  const passes = all.filter((j) => j.stage === "closed").length;
-  const saved = all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").length;
-  const matches = ranked?.best.length ?? 0;
   const newest = (dates: (string | undefined)[]) => dates.filter((d): d is string => Boolean(d)).toSorted().at(-1);
   const lastChange = newest(all.map((j) => j.updatedAt));
   const newestMail = newest((mail.data ?? []).map((m) => m.date));
@@ -680,17 +797,23 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
   const newestAdmissions = newest((admissions.data ?? []).map((t) => t.lastDate));
   const newestLi = liMail.data?.[0]?.date;
 
-  const nav = [
-    ["#job-search", "Your job search"],
-    ["#matches", "Jobs for you"],
-    ["/check", "Check a job"],
-    ["#programs", "Graduate programs"],
-    ["#audience", "Who is finding you"],
-    ["#mercor", "Mercor"],
+  const f = funnel(all, today);
+  const queue = todayQueue({ answers: needsYou.length, programsWaitingOnYou: programs.filter((p) => p.mail?.yourMove).map((p) => p.school), keyDates, quiet: stale.length, today });
+  const soon = keyDates.filter((k) => k.daysLeft >= 0 && k.daysLeft <= 14).length;
+  const menu: SideMenuItem[] = [
+    { target: "overview", label: "Today", emoji: "☀️", count: queue.length },
+    { target: "job-search", label: "Your job search", emoji: "📋" },
+    { target: "matches", label: "Jobs for you", emoji: "🎯" },
+    { target: "/check", label: "Check a job", emoji: "🔎" },
+    { target: "programs", label: "Graduate programs", emoji: "🎓" },
+    { target: "key-dates", label: "Key dates", emoji: "🗓️", count: soon },
+    { target: "audience", label: "Who is finding you", emoji: "👀" },
+    { target: "mercor", label: "Mercor", emoji: "💼" },
+    { target: "/profile", label: "Your profile", emoji: "🪪" },
   ];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-14 sm:px-8 sm:py-20">
+    <WithSideMenu menu={<SideMenu title="Career hub" items={menu} />} wide="max-w-7xl">
       {secretProblem ? (
         <p className="mb-8 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           {secretProblem} Replace it in .env.local with the output of{" "}
@@ -707,29 +830,17 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
         </div>
       </div>
       <p className="mt-4 max-w-prose text-lg text-[var(--muted)]">
-        {needsYou.length
-          ? `${needsYou.length} email${needsYou.length === 1 ? "" : "s"} need${needsYou.length === 1 ? "s" : ""} an answer from you. Everything else can wait.`
-          : "Nothing needs an answer from you today. Here is where things stand."}
+        {queue.length
+          ? `${queue.length} thing${queue.length === 1 ? "" : "s"} need${queue.length === 1 ? "s" : ""} you today. Everything else can wait.`
+          : "Nothing needs you today. Here is where things stand."}
       </p>
       <Stamp items={[["Page refreshed", checkedAt]]} />
       {pipeline.error ? <p className="mt-2 text-sm text-[var(--muted)]">Pipeline: {pipeline.error}</p> : null}
 
-      <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
-        <StatTile value={out} label="Applications out" note="sent, no answer yet" color="var(--sky)" emoji="🚀" />
-        <StatTile value={needsYou.length} label="Need an answer" note={needsYou.length ? "from you" : "nothing waiting"} color="var(--mint)" emoji="💌" />
-        <StatTile value={matches} label={ranked?.fallback ? "Near picks" : "Top picks"} note={`out of ${ranked?.postingsRead ?? 0} jobs read`} color="var(--lilac)" emoji="✨" />
-        <StatTile value={passes} label="Closed" note={saved ? `rejected, filled, or no reply · ${saved} saved` : "rejected, filled, or no reply"} color="var(--pink)" emoji="🫶" />
+      <div id="overview" className="mt-10 grid scroll-mt-28 gap-6">
+        <Today items={queue} checkedAt={checkedAt} />
+        <Kpis f={f} applicationsOnLinkedIn={liApps?.length ?? null} />
       </div>
-
-      <nav aria-label="Jump to a section" className="mt-8">
-        <ul className="flex flex-wrap gap-2">
-          {nav.map(([href, label]) => (
-            <li key={href}>
-              <a href={href} className="chip">{label}</a>
-            </li>
-          ))}
-        </ul>
-      </nav>
 
       {needsYou.length ? (
         <Card title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer." stamp={[["Checked", checkedAt]]} className="mt-8">
@@ -789,6 +900,11 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
           {unlistedSchools.length ? <p className="mb-4 rounded-xl p-3 text-sm" style={{ background: "color-mix(in oklab, var(--butter) 40%, transparent)" }}>You have emailed {unlistedSchools.join(", ")}, which {unlistedSchools.length === 1 ? "is" : "are"} not on this list. Add {unlistedSchools.length === 1 ? "it" : "them"} to keep notes next to the emails.</p> : null}
           <ProgramList programs={programs} />
         </Card>
+        <div id="key-dates" className="scroll-mt-28">
+          <Card title="Key dates" emoji="🗓️" subtitle="Every date to act on across your programs, soonest first: deadlines, your own extra dates, and when to nudge an office that has not answered." stamp={[["Checked", checkedAt]]}>
+            <KeyDates dates={keyDates} programs={programs} today={today} />
+          </Card>
+        </div>
         <Card title="Admissions emails" emoji="🎓" subtitle="Read from your inbox and sent mail. Nothing is sent from here." stamp={[["Checked", checkedAt], ["Newest email", newestAdmissions]]}><Admissions admissions={admissions} /></Card>
       </Section>
 
@@ -803,6 +919,6 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
         <Card title="Latest from Mercor" emoji="💼" subtitle="Email subjects only. Pay amounts are never read." stamp={[["Checked", checkedAt], ["Newest email", newestMercor]]}><MercorCard mercor={mercor} /></Card>
       </Section>
       <AskDock />
-    </div>
+    </WithSideMenu>
   );
 }

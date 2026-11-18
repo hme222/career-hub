@@ -9,7 +9,7 @@ const tmp = async () => path.join(await mkdtemp(path.join(os.tmpdir(), "programs
 describe("programs store", () => {
   it("adds, updates and removes, keeping the file private", async () => {
     const f = await tmp();
-    const p = await addProgram({ school: "Pratt", program: "MS Information Experience Design", notes: "Ask about fee waiver" }, new Date("2026-11-18T00:00:00Z"), f);
+    const p = await addProgram({ dates: [], school: "Pratt", program: "MS Information Experience Design", notes: "Ask about fee waiver" }, new Date("2026-11-18T00:00:00Z"), f);
     expect((await loadPrograms(f))[0].notes).toBe("Ask about fee waiver");
     expect(((await stat(f)).mode & 0o777).toString(8)).toBe("600");
     const u = await updateProgram(p.id, { stage: "applied", deadline: "2027-01-15" }, new Date("2026-11-19T00:00:00Z"), f);

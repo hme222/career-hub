@@ -9,11 +9,9 @@ import { accessToken } from "./gmail";
  * day counts so each one can be read, tested and changed.
  */
 
-/** Days of silence after your last message before it is worth a polite nudge, and before it counts as gone quiet. */
-export const ADMISSIONS_NUDGE_DAYS = 7;
-export const ADMISSIONS_QUIET_DAYS = 21;
-/** How far back to look. A program cycle runs about a year. */
-export const ADMISSIONS_LOOKBACK_DAYS = 540;
+import { ADMISSIONS_LOOKBACK_DAYS, ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "./admissions-rules";
+
+export { ADMISSIONS_LOOKBACK_DAYS, ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS };
 
 /** A thread is about admissions when the other side is a school, an admissions mailbox or a known program provider... */
 const SCHOOL_ADDRESS = /(@[\w.-]+\.edu\b|\b(grad)?admissions?@|\bgradadmit|\benrollment@|\bapply@|@(generalassemb\.ly|ga\.co|springboard\.com|designlab\.com|careerfoundry\.com|interaction-design\.org|bloomtech\.com|pursuit\.org|fullstackacademy\.com|flatironschool\.com|coursera\.org|emeritus\.org|2u\.com)\b)/i;

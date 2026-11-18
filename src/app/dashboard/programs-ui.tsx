@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { PROGRAM_STAGES, STAGE_LABEL, type Program } from "@/lib/programs/types";
+import { datesText, PROGRAM_STAGES, STAGE_LABEL, type Program } from "@/lib/programs/types";
 import { addProgramAction, removeProgramAction, updateProgramAction, type ProgramResult } from "./program-actions";
 
 export type ProgramView = Program & {
@@ -30,6 +30,9 @@ function Fields({ p }: { p?: Program }) {
       </label>
       <label className="grid gap-1 text-sm sm:col-span-2">Program page link
         <input name="url" type="url" maxLength={500} defaultValue={p?.url} className="field" placeholder="https://…" />
+      </label>
+      <label className="grid gap-1 text-sm sm:col-span-2">Other dates (one per line: date, then a label)
+        <textarea name="dates" rows={3} maxLength={1200} defaultValue={p ? datesText(p.dates) : ""} className="field !rounded-2xl" placeholder={"2027-02-01 Financial aid deadline\n2027-03-15 Decision expected"} />
       </label>
       <label className="grid gap-1 text-sm sm:col-span-2">Your notes
         <textarea name="notes" rows={4} maxLength={4000} defaultValue={p?.notes} className="field !rounded-2xl" placeholder="Cost, what they asked for, who you spoke to, what to ask next" />

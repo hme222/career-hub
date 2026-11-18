@@ -12,6 +12,7 @@ import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { buildContext } from "@/lib/discovery/context";
 import { rankWithPostings } from "@/lib/discovery/rank";
 import { listPackets } from "@/lib/packets/packets";
+import { keyDates } from "@/lib/dashboard/overview";
 import { loadPrograms, matchesSchool } from "@/lib/programs/store";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { readProfile } from "@/lib/profile/store";
@@ -104,6 +105,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       };
     })
     .toSorted((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999") || a.school.localeCompare(b.school));
+  const keyDateList = keyDates(programList, (p) => threads.filter((t) => matchesSchool(p, t.school)), today);
   const unlistedSchools = [...new Set(threads.filter((t) => !programList.some((p) => matchesSchool(p, t.school))).map((t) => t.school))];
   const firstName = await readProfile().then((p) => p.identity.firstName).catch(() => "");
 
@@ -114,6 +116,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       admissions={admissions}
       programs={programs}
       unlistedSchools={unlistedSchools}
+      keyDates={keyDateList}
       liMail={liMail}
       liApps={liApps}
       alerts={alerts}

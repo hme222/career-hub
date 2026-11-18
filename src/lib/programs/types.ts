@@ -22,6 +22,8 @@ export type Program = {
   /** ISO date YYYY-MM-DD, or "" when unknown. */
   deadline: string;
   url: string;
+  /** More dates you track for this program: fee waiver, financial aid, info session, decision, deposit. */
+  dates: { date: string; label: string }[];
   /** Your own words. */
   notes: string;
   createdAt: string;
@@ -29,3 +31,5 @@ export type Program = {
 };
 
 export type ProgramInput = Omit<Program, "id" | "createdAt" | "updatedAt">;
+
+export const datesText = (d: { date: string; label: string }[]): string => d.map((x) => `${x.date} ${x.label}`).join("\n");

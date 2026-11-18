@@ -1,0 +1,107 @@
+import type { PipelineRecord } from "@/lib/jobs/types";
+import { ADMISSIONS_NUDGE_DAYS } from "./admissions-rules";
+
+/**
+ * The numbers behind the top of the dashboard. Pure functions, so every figure
+ * can be traced to a rule and tested. Definitions are shown beside each number.
+ */
+
+const DAY = 86_400_000;
+const ms = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+export const daysBetween = (from: string, to: string) => Math.round((ms(to) - ms(from)) / DAY);
+const addDays = (iso: string, n: number) => new Date(ms(iso) + n * DAY).toISOString().slice(0, 10);
+
+export type Funnel = {
+  /** Applications you sent: has an applied date, or is past the applied stage. */
+  sent: number;
+  /** Sent in the last 30 days. */
+  sentLast30: number;
+  /** Open and answered by a person: replied, interview or offer. Rejections are not counted. */
+  replied: number;
+  interviews: number;
+  offers: number;
+  /** Open applications with no answer yet. */
+  waiting: number;
+  closed: number;
+  saved: number;
+  /** replied / sent, or null when fewer than 10 were sent (too few for a rate). */
+  replyRate: number | null;
+  /** Applications sent per week, the last 8 weeks, oldest first. */
+  weekly: { weekStart: string; count: number }[];
+};
+
+export function funnel(all: PipelineRecord[], today: string): Funnel {
+  const past = ["applied", "replied", "interview", "offer"];
+  const sentRecs = all.filter((j) => j.appliedOn || past.includes(j.stage));
+  const replied = all.filter((j) => ["replied", "interview", "offer"].includes(j.stage)).length;
+  const weekly: Funnel["weekly"] = [];
+  for (let w = 7; w >= 0; w--) {
+    const start = addDays(today, -7 * w - 6);
+    const end = addDays(today, -7 * w);
+    weekly.push({ weekStart: start, count: sentRecs.filter((j) => j.appliedOn && j.appliedOn >= start && j.appliedOn <= end).length });
+  }
+  return {
+    sent: sentRecs.length,
+    sentLast30: sentRecs.filter((j) => j.appliedOn && daysBetween(j.appliedOn, today) <= 30 && daysBetween(j.appliedOn, today) >= 0).length,
+    replied,
+    interviews: all.filter((j) => j.stage === "interview").length,
+    offers: all.filter((j) => j.stage === "offer").length,
+    waiting: all.filter((j) => j.stage === "applied").length,
+    closed: all.filter((j) => j.stage === "closed").length,
+    saved: all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").length,
+    replyRate: sentRecs.length >= 10 ? replied / sentRecs.length : null,
+    weekly,
+  };
+}
+
+export type KeyDate = {
+  date: string;
+  /** Whole days from today; negative once it has passed. */
+  daysLeft: number;
+  label: string;
+  kind: "deadline" | "custom" | "nudge";
+  programId: string;
+  school: string;
+  program: string;
+};
+
+type P = { id: string; school: string; program: string; deadline: string; dates: { date: string; label: string }[]; stage: string };
+type T = { status: string; lastDate: string; sentCount: number };
+
+/** Every date worth acting on, for the programs you track, soonest first. `threadsFor` returns the admissions email threads that belong to a program. */
+export function keyDates(programs: P[], threadsFor: (p: P) => T[], today: string): KeyDate[] {
+  const out: KeyDate[] = [];
+  for (const p of programs) {
+    const base = { programId: p.id, school: p.school, program: p.program };
+    const add = (date: string, label: string, kind: KeyDate["kind"]) => out.push({ ...base, date, label, kind, daysLeft: daysBetween(today, date) });
+    if (p.deadline) add(p.deadline, "Application deadline", "deadline");
+    for (const d of p.dates) add(d.date, d.label, "custom");
+    const waiting = threadsFor(p).filter((t) => t.status === "waiting" && t.sentCount > 0);
+    const newest = waiting.toSorted((a, b) => b.lastDate.localeCompare(a.lastDate))[0];
+    if (newest) add(addDays(newest.lastDate, ADMISSIONS_NUDGE_DAYS), "Nudge them if no answer", "nudge");
+  }
+  return out.toSorted((a, b) => a.date.localeCompare(b.date) || a.school.localeCompare(b.school));
+}
+
+export type TodayItem = { emoji: string; text: string; href: string; urgent: boolean };
+
+/** What needs you today, most urgent first. Empty means nothing does. */
+export function todayQueue(input: {
+  answers: number;
+  programsWaitingOnYou: string[];
+  keyDates: KeyDate[];
+  quiet: number;
+  /** Open applications you sent that have gone 60 days with no change. */
+  today: string;
+}): TodayItem[] {
+  const items: TodayItem[] = [];
+  if (input.answers) items.push({ emoji: "💌", text: `${input.answers} job email${input.answers === 1 ? "" : "s"} look like an interview or an offer. Answer them first.`, href: "#job-search", urgent: true });
+  for (const s of input.programsWaitingOnYou) items.push({ emoji: "🎓", text: `${s} is waiting on you (documents, an interview or a decision).`, href: "#programs", urgent: true });
+  for (const k of input.keyDates) {
+    if (k.daysLeft > 14 || k.daysLeft < -3) continue;
+    const when = k.daysLeft < 0 ? `${-k.daysLeft} days ago` : k.daysLeft === 0 ? "today" : k.daysLeft === 1 ? "tomorrow" : `in ${k.daysLeft} days`;
+    items.push({ emoji: k.kind === "nudge" ? "✉️" : "🗓️", text: `${k.school}: ${k.label.toLowerCase()} ${when} (${k.date}).`, href: "#key-dates", urgent: k.daysLeft <= 3 && k.kind !== "nudge" });
+  }
+  if (input.quiet) items.push({ emoji: "🌙", text: `${input.quiet} application${input.quiet === 1 ? " has" : "s have"} had no change for 60+ days. Close the ones you have moved on from.`, href: "#job-search", urgent: false });
+  return items.toSorted((a, b) => Number(b.urgent) - Number(a.urgent));
+}

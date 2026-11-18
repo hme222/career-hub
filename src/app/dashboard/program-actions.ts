@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
-import { addProgram, PROGRAM_STAGES, removeProgram, updateProgram, type ProgramStage } from "@/lib/programs/store";
+import { addProgram, parseDates, PROGRAM_STAGES, removeProgram, updateProgram, type ProgramStage } from "@/lib/programs/store";
 
 /** Server Actions are reachable by direct POST, so every one checks the owner session. */
 
@@ -16,6 +16,7 @@ function fields(fd: FormData) {
     stage: PROGRAM_STAGES.includes(stage) ? stage : ("researching" as const),
     deadline: String(fd.get("deadline") ?? ""),
     url: String(fd.get("url") ?? ""),
+    dates: parseDates(String(fd.get("dates") ?? "")),
     notes: String(fd.get("notes") ?? ""),
   };
 }
