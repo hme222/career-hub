@@ -844,7 +844,7 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
       </div>
 
       {needsYou.length ? (
-        <Card title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer." stamp={[["Checked", checkedAt]]} className="mt-8">
+        <Card id="needs-answer" title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer." stamp={[["Checked", checkedAt]]} className="mt-8">
           <ul className="divide-y divide-[var(--glass-border)]">{needsYou.map((m) => <MailRow key={m.id} m={m} />)}</ul>
         </Card>
       ) : null}

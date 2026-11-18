@@ -56,6 +56,7 @@ export function Stamp({ items }: { items: [string, string | undefined | null][] 
 }
 
 export function Card({
+  id,
   title,
   emoji,
   subtitle,
@@ -63,6 +64,8 @@ export function Card({
   children,
   className = "",
 }: {
+  /** Lets a link such as "#needs-answer" jump to this box. */
+  id?: string;
   title: string;
   emoji?: string;
   /** When the box was last updated: checked time, newest item, import time. */
@@ -73,7 +76,7 @@ export function Card({
   className?: string;
 }) {
   return (
-    <section className={`glass rounded-3xl p-6 sm:p-8 ${className}`}>
+    <section id={id} className={`glass scroll-mt-28 rounded-3xl p-6 sm:p-8 ${className}`}>
       <h2 className="font-display text-xl font-medium tracking-tight">
         {emoji ? <span aria-hidden className="mr-2">{emoji}</span> : null}
         {title}

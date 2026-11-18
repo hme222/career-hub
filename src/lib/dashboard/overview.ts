@@ -95,7 +95,7 @@ export function todayQueue(input: {
   today: string;
 }): TodayItem[] {
   const items: TodayItem[] = [];
-  if (input.answers) items.push({ emoji: "💌", text: `${input.answers} job email${input.answers === 1 ? "" : "s"} look like an interview or an offer. Answer them first.`, href: "#job-search", urgent: true });
+  if (input.answers) items.push({ emoji: "💌", text: `${input.answers} job email${input.answers === 1 ? " looks" : "s look"} like an interview or an offer. Check ${input.answers === 1 ? "it" : "them"} first.`, href: "#needs-answer", urgent: true });
   for (const s of input.programsWaitingOnYou) items.push({ emoji: "🎓", text: `${s} is waiting on you (documents, an interview or a decision).`, href: "#programs", urgent: true });
   for (const k of input.keyDates) {
     if (k.daysLeft > 14 || k.daysLeft < -3) continue;

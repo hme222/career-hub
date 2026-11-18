@@ -135,8 +135,12 @@ const NOISE_SENDER = /(substack|luma-mail|eventbrite|hiretechladies|codeplatoon|
 /** Where the owner already works (part-time): its mail is never a to-do. */
 const OWN_EMPLOYER_SENDER = /mercor/i;
 
+/** Google Calendar reminders for events already on your own calendar, such as a webinar called "...Interview...". An "Invitation:" from a recruiter is not matched. */
+const CALENDAR_REMINDER_SENDER = /calendar-notification@google\.com/i;
+
 export function classify(text: string, from = ""): MailStatus {
   if (NOISE_SENDER.test(from)) return "noise";
+  if (CALENDAR_REMINDER_SENDER.test(from) && /^\s*(notification|reminder)\s*:/i.test(text)) return "noise";
   if (OWN_EMPLOYER_SENDER.test(from)) return "other";
   const t = text.toLowerCase();
   if (
