@@ -1,5 +1,6 @@
 import { SectionHeading } from "@/components/section-heading";
 import { AskDock } from "./ask-dock";
+import { ProgramList, type ProgramView } from "./programs-ui";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBadge, StageBar, StatTile } from "./visuals";
 import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS, type AdmissionsStatus, type AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
@@ -639,6 +640,9 @@ export type DashboardProps = {
   mail: Loaded<MailItem[]>;
   mercor: Loaded<MercorMail[]>;
   admissions: Loaded<AdmissionsThread[]>;
+  programs: ProgramView[];
+  /** Schools you have emailed that are not on your program list yet. */
+  unlistedSchools: string[];
   liMail: Loaded<LinkedInMailStat[]>;
   /** From LinkedIn's data export, if imported. */
   liApps: LinkedInApplication[] | null;
@@ -659,7 +663,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, admissions, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchools, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -781,6 +785,10 @@ export function DashboardUI({ mail, mercor, admissions, liMail, liApps, alerts, 
       </Section>
 
       <Section id="programs" title="Graduate programs" subtitle="Your emails with admissions offices for UX, HCI and design programs: what you sent, what came back, and what needs you next.">
+        <Card title="My programs" emoji="🗂️" subtitle="Each program you are considering, with your deadline, where you are, and your own notes. Stored only on this Mac." stamp={[["Newest edit", newest(programs.map((p) => p.updatedAt))]]}>
+          {unlistedSchools.length ? <p className="mb-4 rounded-xl p-3 text-sm" style={{ background: "color-mix(in oklab, var(--butter) 40%, transparent)" }}>You have emailed {unlistedSchools.join(", ")}, which {unlistedSchools.length === 1 ? "is" : "are"} not on this list. Add {unlistedSchools.length === 1 ? "it" : "them"} to keep notes next to the emails.</p> : null}
+          <ProgramList programs={programs} />
+        </Card>
         <Card title="Admissions emails" emoji="🎓" subtitle="Read from your inbox and sent mail. Nothing is sent from here." stamp={[["Checked", checkedAt], ["Newest email", newestAdmissions]]}><Admissions admissions={admissions} /></Card>
       </Section>
 

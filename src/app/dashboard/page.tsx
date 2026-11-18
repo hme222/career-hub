@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
+import type { ProgramView } from "./programs-ui";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
 import { getAdmissions } from "@/lib/dashboard/admissions";
 import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getMercorMail, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
@@ -11,6 +12,7 @@ import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { buildContext } from "@/lib/discovery/context";
 import { rankWithPostings } from "@/lib/discovery/rank";
 import { listPackets } from "@/lib/packets/packets";
+import { loadPrograms, matchesSchool } from "@/lib/programs/store";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { readProfile } from "@/lib/profile/store";
 import { checkSessionSecret } from "@/lib/security/env-check";
@@ -89,6 +91,20 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   const secret = checkSessionSecret(process.env.SESSION_SECRET);
   const all = pipeline.data?.all ?? [];
   const ranked = alerts.data ? await rankWithPostings(alerts.data.jobs, (postings) => buildContext(all, mail.data ?? [], postings)) : null;
+  const programList = await loadPrograms();
+  const threads = (admissions.data ?? []).filter((t) => t.status !== "marketing");
+  const programs: ProgramView[] = programList
+    .map((p) => {
+      const mine = threads.filter((t) => matchesSchool(p, t.school));
+      const newest = mine.toSorted((a, b) => b.lastDate.localeCompare(a.lastDate))[0];
+      return {
+        ...p,
+        mail: newest ? { count: mine.reduce((n, t) => n + t.count, 0), lastDate: newest.lastDate, status: newest.status, yourMove: mine.some((t) => t.yourMove), nudge: mine.some((t) => t.nudge) } : null,
+        daysLeft: p.deadline ? Math.round((Date.parse(`${p.deadline}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : null,
+      };
+    })
+    .toSorted((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999") || a.school.localeCompare(b.school));
+  const unlistedSchools = [...new Set(threads.filter((t) => !programList.some((p) => matchesSchool(p, t.school))).map((t) => t.school))];
   const firstName = await readProfile().then((p) => p.identity.firstName).catch(() => "");
 
   return (
@@ -96,6 +112,8 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       mail={mail}
       mercor={mercor}
       admissions={admissions}
+      programs={programs}
+      unlistedSchools={unlistedSchools}
       liMail={liMail}
       liApps={liApps}
       alerts={alerts}
