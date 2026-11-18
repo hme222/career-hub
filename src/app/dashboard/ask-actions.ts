@@ -15,6 +15,7 @@ import { openPipeline } from "@/lib/jobs/pipeline";
 import { listPackets } from "@/lib/packets/packets";
 import { FIELD_TIERS } from "@/lib/profile/schema";
 import { missingFields, readProfile } from "@/lib/profile/store";
+import { appendTurn, deleteChat, getChat, listChats, type ChatSummary } from "@/lib/chats/store";
 import { logToolCall } from "@/lib/security/audit";
 
 /**
@@ -34,6 +35,10 @@ export type AskState = {
   sent?: string;
   /** The last few exchanges, sent back with the next question so a follow-up has context. */
   history: Turn[];
+  /** The saved chat this answer belongs to. */
+  chatId?: string;
+  /** Claude could not answer; not saved to the chat history. */
+  failed?: boolean;
 } | null;
 
 function parseHistory(raw: FormDataEntryValue | null): Turn[] {
@@ -84,7 +89,7 @@ async function claudeAnswer(question: string, history: Turn[]): Promise<AskState
   const sent = JSON.stringify(snapshot, null, 1);
   const result = await askClaude({ question, history, snapshotJson: sent });
   await logToolCall({ tool: "ask_claude", outcome: result.ok ? "ok" : "error" });
-  if (!result.ok) return { question, lines: [result.message], source: "claude", sent, history };
+  if (!result.ok) return { question, lines: [result.message], source: "claude", sent, history, failed: true };
   return {
     question,
     lines: result.text.split(/\n{2,}/),
@@ -130,16 +135,28 @@ async function localAnswer(question: string): Promise<string[]> {
   }
 }
 
+async function save(state: AskState, chatId: string | null): Promise<AskState> {
+  if (!state || state.failed) return state;
+  try {
+    const id = await appendTurn(chatId, { question: state.question, lines: state.lines, source: state.source, note: state.note, cost: state.cost });
+    return { ...state, chatId: id };
+  } catch {
+    // saving history must never break an answer
+    return state;
+  }
+}
+
 export async function askHub(_prev: AskState, formData: FormData): Promise<AskState> {
   if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
   const question = String(formData.get("question") ?? "").trim().slice(0, 300);
   if (!question) return null;
+  const chatId = String(formData.get("chat") ?? "") || null;
   const wantsClaude = formData.get("mode") === "claude";
   let note: string | undefined;
   if (wantsClaude) {
     if (aiConfigured()) {
       try {
-        return await claudeAnswer(question, parseHistory(formData.get("history")));
+        return await save(await claudeAnswer(question, parseHistory(formData.get("history"))), chatId);
       } catch (e) {
         note = `Claude could not be reached (${e instanceof Error ? e.message : "error"}), so this is the local helper.`;
       }
@@ -147,5 +164,28 @@ export async function askHub(_prev: AskState, formData: FormData): Promise<AskSt
       note = "Claude is off because no ANTHROPIC_API_KEY is set. Add it to .env.local and restart the server. This answer is from the local helper.";
     }
   }
-  return { question, lines: await localAnswer(question), source: "local", note, history: parseHistory(formData.get("history")) };
+  return save({ question, lines: await localAnswer(question), source: "local", note, history: parseHistory(formData.get("history")) }, chatId);
+}
+
+/** Saved chats, newest first. */
+export async function listChatsAction(): Promise<ChatSummary[]> {
+  if (!(await isOwnerSignedIn())) return [];
+  return listChats();
+}
+
+/** A saved chat as a thread the chat box can continue. */
+export async function openChatAction(id: string): Promise<NonNullable<AskState>[]> {
+  if (!(await isOwnerSignedIn())) return [];
+  const chat = await getChat(String(id));
+  if (!chat) return [];
+  const claudeTurns: Turn[] = [];
+  return chat.turns.map((t) => {
+    if (t.source === "claude") claudeTurns.push({ q: t.question, a: t.lines.join("\n\n").slice(0, 2000) });
+    return { question: t.question, lines: t.lines, source: t.source, note: t.note, cost: t.cost, history: claudeTurns.slice(-4), chatId: chat.id };
+  });
+}
+
+export async function deleteChatAction(id: string): Promise<void> {
+  if (!(await isOwnerSignedIn())) return;
+  await deleteChat(String(id));
 }

@@ -809,6 +809,7 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
     { target: "key-dates", label: "Key dates", emoji: "🗓️", count: soon },
     { target: "audience", label: "Who is finding you", emoji: "👀" },
     { target: "mercor", label: "Mercor", emoji: "💼" },
+    { target: "/chats", label: "Saved chats", emoji: "💬" },
     { target: "/profile", label: "Your profile", emoji: "🪪" },
   ];
 

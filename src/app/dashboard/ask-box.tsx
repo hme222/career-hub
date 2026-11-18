@@ -12,7 +12,7 @@ const STARTERS: { emoji: string; text: string; tone: string }[] = [
   { emoji: "📝", text: "What is missing from my profile?", tone: "#ffc7a8" },
 ];
 
-type Turn = NonNullable<AskState>;
+export type Turn = NonNullable<AskState>;
 
 /** **bold** and `code` only; everything else stays plain text. */
 function Inline({ text }: { text: string }) {
@@ -79,7 +79,7 @@ function Typing() {
   );
 }
 
-function AnswerBubble({ t }: { t: Turn }) {
+export function AnswerBubble({ t }: { t: Turn }) {
   const text = t.lines.join("\n\n");
   return (
     <div className="flex items-start gap-2">
@@ -107,6 +107,22 @@ function AnswerBubble({ t }: { t: Turn }) {
   );
 }
 
+/** A finished conversation: each question and its answer, in order. */
+export function Transcript({ turns }: { turns: Turn[] }) {
+  return (
+    <div className="space-y-4">
+      {turns.map((t, i) => (
+        <div key={i} className="space-y-3">
+          <div className="flex justify-end">
+            <p className="max-w-[85%] rounded-2xl rounded-br-md px-4 py-2 text-sm font-medium text-[#2a1f3d]" style={{ background: "var(--iri)" }}>{t.question}</p>
+          </div>
+          <AnswerBubble t={t} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function AskBox({ initialThread = [] }: { initialThread?: Turn[] }) {
   const [thread, action, pending] = useActionState<Turn[], FormData>(async (prev, fd) => {
     const res = await askHub(null, fd);
@@ -115,6 +131,7 @@ export function AskBox({ initialThread = [] }: { initialThread?: Turn[] }) {
   const [claude, setClaude] = useState(true);
   const [asked, setAsked] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const chatId = [...thread].reverse().find((t) => t.chatId)?.chatId ?? "";
   const lastClaude = [...thread].reverse().find((t) => t.source === "claude");
 
   useEffect(() => {
@@ -124,6 +141,7 @@ export function AskBox({ initialThread = [] }: { initialThread?: Turn[] }) {
   const hidden = (
     <>
       <input type="hidden" name="mode" value={claude ? "claude" : "local"} />
+      <input type="hidden" name="chat" value={chatId} />
       <input type="hidden" name="history" value={JSON.stringify(lastClaude?.history ?? [])} />
     </>
   );
@@ -134,7 +152,7 @@ export function AskBox({ initialThread = [] }: { initialThread?: Turn[] }) {
         {thread.length === 0 && !pending ? (
           <div className="rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--lilac) 22%, transparent)" }}>
             <p className="font-medium">Hey! Ask me anything about your search.</p>
-            <p className="mt-1 text-sm text-[var(--muted)]">I read your jobs, replies, matches, and traffic. I cannot send or change anything.</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">I read your jobs, replies, matches, and traffic. I cannot send or change anything. Your chats are saved on this Mac under History.</p>
           </div>
         ) : null}
         {thread.map((t, i) => (
