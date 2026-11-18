@@ -105,7 +105,7 @@ async function migrateLegacyToken(): Promise<string | null> {
   }
 }
 
-async function accessToken(): Promise<string> {
+export async function accessToken(): Promise<string> {
   const refresh = (await loadRefreshToken()) ?? (await migrateLegacyToken());
   if (!refresh) throw new ReauthRequired("Gmail not connected. Sign in with Google again.");
   return (await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh }))

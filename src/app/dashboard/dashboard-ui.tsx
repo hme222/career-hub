@@ -1,6 +1,7 @@
 import { SectionHeading } from "@/components/section-heading";
 import { AskDock } from "./ask-dock";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBadge, StageBar, StatTile } from "./visuals";
+import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS, type AdmissionsStatus, type AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
@@ -565,9 +566,79 @@ function LinkedIn({ data, mail, apps, today }: { data: LinkedInExport | null; ma
   );
 }
 
+const ADMISSIONS_LABEL: Record<AdmissionsStatus, { label: string; badge: string }> = {
+  admitted: { label: "Admitted", badge: "badge-mint" },
+  waitlisted: { label: "Waitlisted", badge: "badge-peach" },
+  denied: { label: "Not admitted", badge: "badge-pink" },
+  "action-needed": { label: "They need something", badge: "badge-peach" },
+  interview: { label: "Interview", badge: "badge-lilac" },
+  applied: { label: "Application received", badge: "badge-mint" },
+  replied: { label: "They replied", badge: "badge-lilac" },
+  waiting: { label: "Waiting on them", badge: "badge-neutral" },
+  info: { label: "Info session", badge: "badge-neutral" },
+  marketing: { label: "Mailing list", badge: "badge-neutral" },
+};
+
+function AdmissionsRow({ t }: { t: AdmissionsThread }) {
+  const s = ADMISSIONS_LABEL[t.status];
+  return (
+    <li className="flex items-start justify-between gap-3 py-2.5">
+      <span className="min-w-0">
+        <a href={`https://mail.google.com/mail/u/0/#all/${t.id}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+          {t.school}: {t.subject}
+        </a>
+        <br />
+        <span className="text-xs text-[var(--muted)]">
+          {t.count} message{t.count === 1 ? "" : "s"}, {t.sentCount} from you · last {t.lastFrom === "me" ? "from you" : "from them"} {t.lastDate.slice(0, 10)} ({t.daysSince} days ago)
+          {t.deadline ? ` · deadline in their email: ${t.deadline}` : ""}
+          {t.quiet ? ` · quiet for ${ADMISSIONS_QUIET_DAYS}+ days` : t.nudge ? ` · ${ADMISSIONS_NUDGE_DAYS}+ days, time for a polite nudge` : ""}
+        </span>
+      </span>
+      <span className={`badge ${s.badge} shrink-0`}>{s.label}</span>
+    </li>
+  );
+}
+
+function Admissions({ admissions }: { admissions: Loaded<AdmissionsThread[]> }) {
+  if (admissions.error) return <Note>Gmail: {admissions.error}{admissions.reauth ? <Reconnect /> : null}</Note>;
+  const all = admissions.data ?? [];
+  if (!all.length) return <Note>No admissions emails found for UX or design programs in the last 18 months. Mail you send to an admissions office, or a school writes you, shows up here.</Note>;
+  const people = all.filter((t) => t.status !== "marketing");
+  const yours = people.filter((t) => t.yourMove);
+  const nudges = people.filter((t) => t.nudge);
+  const decided = people.filter((t) => ["admitted", "waitlisted", "denied"].includes(t.status));
+  const rest = people.filter((t) => !t.yourMove && !t.nudge && !decided.includes(t));
+  const marketing = all.filter((t) => t.status === "marketing");
+  const list = (items: AdmissionsThread[]) => <ul className="divide-y divide-[var(--glass-border)]">{items.map((t) => <AdmissionsRow key={t.id} t={t} />)}</ul>;
+  const schools = new Set(people.map((t) => t.school)).size;
+  return (
+    <>
+      <p className="text-[var(--muted)]">
+        {schools} school{schools === 1 ? "" : "s"} · {yours.length} need{yours.length === 1 ? "s" : ""} you · {nudges.length} due a nudge · {decided.length} decided
+      </p>
+      {yours.length ? <><h3 className="mt-5 font-medium">Your move</h3>{list(yours)}</> : null}
+      {nudges.length ? <><h3 className="mt-5 font-medium">You wrote last, no answer yet</h3>{list(nudges)}</> : null}
+      {rest.length ? <Fold label="Everything else" count={rest.length}>{list(rest)}</Fold> : null}
+      {decided.length ? <Fold label="Decisions" count={decided.length}>{list(decided)}</Fold> : null}
+      {marketing.length ? <Fold label="Mailing lists from schools" count={marketing.length}>{list(marketing)}</Fold> : null}
+      <details className="mt-5 text-sm text-[var(--muted)]">
+        <summary className="cursor-pointer">How these are sorted</summary>
+        <ul className="mt-2 list-disc space-y-1 pl-5">
+          <li>A thread counts when the other side is a school, an admissions mailbox or a program provider, and the mail is about applying to a UX, HCI or design program.</li>
+          <li>Your move: they asked for transcripts, recommendations or a fee, offered an interview, or admitted you.</li>
+          <li>Nudge: you wrote last and {ADMISSIONS_NUDGE_DAYS} days passed. Quiet: {ADMISSIONS_QUIET_DAYS} days.</li>
+          <li>Mailing lists: school mail with an unsubscribe link that you never replied to.</li>
+          <li>Subject lines and a short preview are read. Nothing is sent or changed in Gmail.</li>
+        </ul>
+      </details>
+    </>
+  );
+}
+
 export type DashboardProps = {
   mail: Loaded<MailItem[]>;
   mercor: Loaded<MercorMail[]>;
+  admissions: Loaded<AdmissionsThread[]>;
   liMail: Loaded<LinkedInMailStat[]>;
   /** From LinkedIn's data export, if imported. */
   liApps: LinkedInApplication[] | null;
@@ -588,7 +659,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, mercor, admissions, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -602,12 +673,14 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
   const newestJobEmail = newest((alerts.data?.jobs ?? []).map((j) => j.emailDate));
   const newestMercor = newest((mercor.data ?? []).map((m) => m.date));
   const newestVisit = stats?.data?.daily.at(-1)?.day;
+  const newestAdmissions = newest((admissions.data ?? []).map((t) => t.lastDate));
   const newestLi = liMail.data?.[0]?.date;
 
   const nav = [
     ["#job-search", "Your job search"],
     ["#matches", "Jobs for you"],
     ["/check", "Check a job"],
+    ["#programs", "Graduate programs"],
     ["#audience", "Who is finding you"],
     ["#mercor", "Mercor"],
   ];
@@ -705,6 +778,10 @@ export function DashboardUI({ mail, mercor, liMail, liApps, alerts, stats, linke
           </Card>
         ) : null}
         <Card title="Top picks" emoji="🎯" subtitle="Two meters per job, 1 to 5 pips, more is better. Chance of a reply: how likely a cold application is to be answered. Fit: how well your background matches what the job asks for. Both are estimates." stamp={[["Checked", checkedAt], ["Newest listing email", newestJobEmail]]}><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
+      </Section>
+
+      <Section id="programs" title="Graduate programs" subtitle="Your emails with admissions offices for UX, HCI and design programs: what you sent, what came back, and what needs you next.">
+        <Card title="Admissions emails" emoji="🎓" subtitle="Read from your inbox and sent mail. Nothing is sent from here." stamp={[["Checked", checkedAt], ["Newest email", newestAdmissions]]}><Admissions admissions={admissions} /></Card>
       </Section>
 
       <Section id="audience" title="Who is finding you" subtitle="How many people visit your portfolio and see your LinkedIn posts, and what that suggests.">

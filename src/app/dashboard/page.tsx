@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
+import { getAdmissions } from "@/lib/dashboard/admissions";
 import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getMercorMail, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
@@ -66,9 +67,10 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const [mail, mercor, liMail, liApps, alerts, stats, linkedin, pipeline] = await Promise.all([
+  const [mail, mercor, admissions, liMail, liApps, alerts, stats, linkedin, pipeline] = await Promise.all([
     load(() => getJobMail()),
     load(() => getMercorMail()),
+    load(() => getAdmissions(today)),
     load(() => getLinkedInMailStats()),
     loadApplications(),
     load(() => getDiscoveredJobs()),
@@ -93,6 +95,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
     <DashboardUI
       mail={mail}
       mercor={mercor}
+      admissions={admissions}
       liMail={liMail}
       liApps={liApps}
       alerts={alerts}

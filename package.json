@@ -13,6 +13,7 @@
     "mcp": "tsx mcp/server.ts",
     "purge": "tsx scripts/purge-cli.ts",
     "import-linkedin": "tsx scripts/import-linkedin.ts",
+    "import-linkedin-saved": "tsx scripts/import-linkedin-saved.ts",
     "export-site-stats": "tsx scripts/export-site-stats.ts",
     "read-postings": "tsx scripts/read-postings.ts"
   },
