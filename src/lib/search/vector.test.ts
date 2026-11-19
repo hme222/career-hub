@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildIndex, search, searchPrompt, tokens, type Doc } from "./vector";
+import { asksAboutApplications, buildIndex, search, searchPrompt, tokens, type Doc } from "./vector";
 
 const doc = (id: string, title: string, text: string, kind: Doc["kind"] = "job"): Doc => ({ id, kind, title, text, private: kind !== "job" });
 
@@ -48,5 +48,22 @@ describe("searchPrompt", () => {
     expect(searchPrompt("/search pratt deadline")).toBe("pratt deadline");
     expect(searchPrompt("Where do my applications stand?")).toBeNull();
     expect(searchPrompt("find")).toBeNull();
+  });
+});
+
+describe("applied jobs stay hidden unless asked for", () => {
+  const docs: Doc[] = [
+    { id: "a", kind: "pipeline", title: "Junior UX Researcher", sub: "Bask Health, applied", text: "usability research", private: true, sent: true },
+    { id: "b", kind: "job", title: "UX Researcher", sub: "Acme", text: "usability research with patients", private: false },
+  ];
+  const index = buildIndex(docs);
+  it("skips sent documents when asked to", () => {
+    expect(search(index, "ux research", { skip: (d) => Boolean(d.sent) }).map((h) => h.doc.id)).toEqual(["b"]);
+    expect(search(index, "ux research").map((h) => h.doc.id).sort()).toEqual(["a", "b"]);
+  });
+  it("includes them when the search is about applications", () => {
+    expect(asksAboutApplications("jobs I applied to at bask")).toBe(true);
+    expect(asksAboutApplications("which ones rejected me")).toBe(true);
+    expect(asksAboutApplications("remote healthcare research")).toBe(false);
   });
 });
