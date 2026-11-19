@@ -17,7 +17,7 @@ import { FIELD_TIERS } from "@/lib/profile/schema";
 import { missingFields, readProfile } from "@/lib/profile/store";
 import { appendTurn, deleteChat, getChat, listChats, type ChatSummary } from "@/lib/chats/store";
 import { buildCorpus } from "@/lib/search/corpus";
-import { asksAboutApplications, search, searchPrompt, type DocKind, type Hit } from "@/lib/search/vector";
+import { search, searchPrompt, type DocKind, type Hit } from "@/lib/search/vector";
 import { logToolCall } from "@/lib/security/audit";
 
 /**
@@ -150,12 +150,11 @@ function hitLine(h: Hit): string {
 /** The chat's search mode: vector search over your own data on this Mac. If Claude is on, the top job postings (title, company and the first lines) are sent for a short read. */
 async function searchAnswer(what: string, question: string, wantsClaude: boolean): Promise<AskState> {
   const corpus = await buildCorpus();
-  const includeSent = asksAboutApplications(what);
-  const hits = search(corpus.index, what, { limit: 8, skip: includeSent ? undefined : (d) => Boolean(d.sent) });
+  const hits = search(corpus.index, what, { limit: 8 });
   const where = Object.entries(corpus.counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${KIND_PLURAL[k as DocKind]}`).join(", ");
   const lines = hits.length
-    ? [`**Search for "${what}"**: ${hits.length} match${hits.length === 1 ? "" : "es"}, best first.`, hits.map(hitLine).join("\n"), `Searched ${corpus.total} items on this Mac (${where}).${!includeSent && corpus.hiddenSent ? ` ${corpus.hiddenSent} about jobs you already applied to or closed are left out. Add "applied" to the search to include them.` : ""}`]
-    : [`Nothing in your hub matches "${what}". Searched ${corpus.total} items (${where}).${!includeSent && corpus.hiddenSent ? ` ${corpus.hiddenSent} about jobs you already applied to are left out; add "applied" to include them.` : ""} Try a different word, or a related one such as "clinical" for "healthcare".`];
+    ? [`**Search for "${what}"**: ${hits.length} match${hits.length === 1 ? "" : "es"}, best first.`, hits.map(hitLine).join("\n"), `Searched ${corpus.total} items on this Mac (${where}).`]
+    : [`Nothing in your hub matches "${what}". Searched ${corpus.total} items (${where}). Try a different word, or a related one such as "clinical" for "healthcare".`];
   const state: NonNullable<AskState> = { question, lines, source: "local", history: [] };
 
   const jobs = hits.filter((h) => h.doc.kind === "job").slice(0, 5);

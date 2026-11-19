@@ -19,8 +19,6 @@ export type Doc = {
   url?: string;
   /** Your own notes, chats and email: shown to you here, never sent to Claude. */
   private: boolean;
-  /** About a job you already applied to (or that was closed): hidden from results unless you ask about applications. */
-  sent?: boolean;
 };
 
 export type Hit = { doc: Doc; score: number; terms: string[] };
@@ -117,13 +115,12 @@ function queryVector(q: string, idf: Map<string, number>): { vec: Vec; words: st
   return { vec: norm(v), words: [...new Set(base.filter((t) => !t.includes(" ")))] };
 }
 
-export function search(index: Index, query: string, opts: { limit?: number; kinds?: DocKind[]; minScore?: number; skip?: (d: Doc) => boolean } = {}): Hit[] {
+export function search(index: Index, query: string, opts: { limit?: number; kinds?: DocKind[]; minScore?: number } = {}): Hit[] {
   const { vec, words } = queryVector(query, index.idf);
   if (!vec.size) return [];
   const hits: Hit[] = [];
   index.docs.forEach((doc, i) => {
     if (opts.kinds && !opts.kinds.includes(doc.kind)) return;
-    if (opts.skip?.(doc)) return;
     let score = 0;
     const dv = index.vecs[i];
     const [small, big] = vec.size < dv.size ? [vec, dv] : [dv, vec];
@@ -140,9 +137,4 @@ export function searchPrompt(question: string): string | null {
   const m = question.trim().match(/^(?:\/search|search(?: my (?:hub|data|jobs))?(?: for)?|vector search(?: for)?|find(?: me)?|look (?:for|up)|show me)\b[\s:,-]*(.+)$/i);
   const q = m?.[1]?.trim();
   return q && q.length >= 2 ? q : null;
-}
-
-/** Words that mean you are looking for jobs you already sent. Without one, those are left out of results. */
-export function asksAboutApplications(query: string): boolean {
-  return /\b(appl(y|ied|ies|ication|ications)|sent|reject(ed|ion|ions)?|closed|repl(y|ied|ies)|interview(s|ed)?|offer(s|ed)?|pipeline|status|ghost(ed)?|waiting|declined)\b/i.test(query);
 }

@@ -1,9 +1,7 @@
 import { loadChats } from "@/lib/chats/store";
 import { getJobMail, getDiscoveredJobs } from "@/lib/dashboard/gmail";
 import { loadPostingCache } from "@/lib/discovery/postings";
-import { jobKey } from "@/lib/jobs/job-key";
 import { openPipeline } from "@/lib/jobs/pipeline";
-import { isSent } from "@/lib/packets/status";
 import { loadPrograms } from "@/lib/programs/store";
 import { buildIndex, type Doc, type Index } from "./vector";
 
@@ -22,7 +20,7 @@ const host = (u: string) => {
   }
 };
 
-export type Corpus = { index: Index; counts: Record<Doc["kind"], number>; total: number; hiddenSent: number };
+export type Corpus = { index: Index; counts: Record<Doc["kind"], number>; total: number };
 
 export async function buildCorpus(): Promise<Corpus> {
   const [cache, discovery, mail, programs, chats] = await Promise.all([
@@ -35,26 +33,19 @@ export async function buildCorpus(): Promise<Corpus> {
   const listing = new Map((discovery?.jobs ?? []).map((j) => [j.url, j]));
   const docs: Doc[] = [];
 
-  const db = openPipeline();
-  const records = (() => {
-    try {
-      return db.list();
-    } finally {
-      db.close();
-    }
-  })();
-  const sentRecords = records.filter((j) => isSent(j.stage));
-  const sentUrls = new Set(sentRecords.map((j) => j.postingUrl));
-  const sentKeys = new Set(sentRecords.map((j) => j.jobKey));
-
   for (const [url, v] of Object.entries(cache)) {
     if (!v?.text) continue;
     const l = listing.get(url);
-    const sent = sentUrls.has(url) || (l ? sentKeys.has(jobKey({ company: l.company, title: l.title, url })) : false);
-    docs.push({ id: `job:${url}`, kind: "job", title: l?.title ?? `Job posting on ${host(url) || "the web"}`, sub: l?.company || host(url), text: v.text, url, private: false, sent });
+    docs.push({ id: `job:${url}`, kind: "job", title: l?.title ?? `Job posting on ${host(url) || "the web"}`, sub: l?.company || host(url), text: v.text, url, private: false });
   }
-  for (const j of records) {
-    docs.push({ id: `pipeline:${j.id}`, kind: "pipeline", title: `${j.title}`, sub: `${j.company}, ${j.stage}`, text: [j.description, j.notes].filter(Boolean).join("\n"), url: j.postingUrl, private: true, sent: isSent(j.stage) });
+
+  const db = openPipeline();
+  try {
+    for (const j of db.list()) {
+      docs.push({ id: `pipeline:${j.id}`, kind: "pipeline", title: `${j.title}`, sub: `${j.company}, ${j.stage}`, text: [j.description, j.notes].filter(Boolean).join("\n"), url: j.postingUrl, private: true });
+    }
+  } finally {
+    db.close();
   }
 
   for (const p of programs) {
@@ -65,10 +56,10 @@ export async function buildCorpus(): Promise<Corpus> {
   }
   for (const m of mail) {
     if (m.status === "noise") continue;
-    docs.push({ id: `mail:${m.id}`, kind: "mail", title: m.subject, sub: m.company, text: m.snippet, url: `https://mail.google.com/mail/u/0/#all/${m.id}`, private: true, sent: m.status === "applied" || m.status === "rejected" });
+    docs.push({ id: `mail:${m.id}`, kind: "mail", title: m.subject, sub: m.company, text: m.snippet, url: `https://mail.google.com/mail/u/0/#all/${m.id}`, private: true });
   }
 
   const counts = { job: 0, pipeline: 0, program: 0, chat: 0, mail: 0 };
   for (const d of docs) counts[d.kind]++;
-  return { index: buildIndex(docs), counts, total: docs.length, hiddenSent: docs.filter((d) => d.sent).length };
+  return { index: buildIndex(docs), counts, total: docs.length };
 }
