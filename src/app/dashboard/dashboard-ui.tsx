@@ -7,10 +7,11 @@ import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/ad
 import { funnel, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
-import type { Discovery, LinkedInMailStat, MailItem, MailStatus, MercorMail } from "@/lib/dashboard/gmail";
+import type { Discovery, LinkedInMailStat, MailItem, MailStatus } from "@/lib/dashboard/gmail";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import { jobKey } from "@/lib/jobs/job-key";
+import { needsSignIn } from "@/lib/discovery/saved";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { rankListings, type Scored } from "@/lib/discovery/score";
 import { summarize, type LinkedInApplication } from "@/lib/dashboard/linkedin-applications";
@@ -58,7 +59,8 @@ function Fold({ label, count, children }: { label: string; count: number; childr
   );
 }
 
-function JobRow({ j }: { j: PipelineRecord }) {
+function JobRow({ j, score }: { j: PipelineRecord; score?: Scored }) {
+  const saved = j.stage === "saved" || j.stage === "fit-checked";
   return (
     <li className="flex items-start justify-between gap-3 py-2.5">
       <span className="min-w-0">
@@ -71,6 +73,18 @@ function JobRow({ j }: { j: PipelineRecord }) {
           {j.appliedOn ? ` · applied ${j.appliedOn}` : ""}
           {j.referralStatus === "referred" ? " · referral" : ""}
         </span>
+        {saved ? (
+          score ? (
+            <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              <span className="flex items-center gap-2">Chance of a reply <ScoreMeter score={score.score} label="Chance of a reply" /></span>
+              <span className="flex items-center gap-2 text-[var(--muted)]">How well you fit <ScoreMeter score={score.fit} label="How well your background fits" /></span>
+            </span>
+          ) : (
+            <span className="mt-1 block text-xs text-[var(--muted)]">
+              Not rated yet: {needsSignIn(j.postingUrl) ? "LinkedIn needs a sign-in, so I cannot read it. Paste the posting into Check a job to rate it." : "the posting could not be read (it may have closed)."}
+            </span>
+          )
+        ) : null}
       </span>
       <StageBadge stage={j.stage} />
     </li>
@@ -78,7 +92,7 @@ function JobRow({ j }: { j: PipelineRecord }) {
 }
 
 /** Jobs you already applied to are tucked away: you know what you sent. Saved jobs and anything that got an answer stay in view. */
-function Jobs({ all }: { all: PipelineRecord[] }) {
+function Jobs({ all, scores }: { all: PipelineRecord[]; scores: Map<string, Scored> }) {
   if (!all.length) return <Note>No jobs tracked yet. Save one from the matches, or add it through the career-hub tools.</Note>;
   const order = ["offer", "interview", "replied", "fit-checked", "saved"];
   const open = all
@@ -90,7 +104,7 @@ function Jobs({ all }: { all: PipelineRecord[] }) {
     <>
       <StageBar jobs={all} />
       {open.length ? (
-        <ul className="mt-4 divide-y divide-[var(--glass-border)]">{open.map((j) => <JobRow key={j.id} j={j} />)}</ul>
+        <ul className="mt-4 divide-y divide-[var(--glass-border)]">{open.map((j) => <JobRow key={j.id} j={j} score={scores.get(j.postingUrl)} />)}</ul>
       ) : (
         <Note>Nothing to act on here. Saved jobs and any job that answered you show up in this list.</Note>
       )}
@@ -221,18 +235,27 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (
         {ranked.all.filter((j) => j.employment === "full-time").length} full-time jobs{ranked.all.some((j) => j.employment === "interim") ? ` (and ${ranked.all.filter((j) => j.employment === "interim").length} contract or part-time)` : ""} in New York or remote US, each rated from its full posting.
         {ranked.skipped ? ` ${ranked.skipped} hidden: already in your pipeline or you applied there.` : ""}
       </p>
-      {ranked.unread?.length ? (
-        <Fold label="Left out because the posting could not be read (often closed, or the site needs JavaScript)" count={ranked.unread.length}>
-          <ul className="divide-y divide-[var(--glass-border)]">
-            {ranked.unread.slice(0, 80).map((u) => (
-              <li key={u.url} className="py-2 text-sm">
-                <a href={u.url} target="_blank" rel="noreferrer" className="hover:underline">{u.title}</a>
-                <span className="text-[var(--muted)]"> · {u.company || "Company not listed"} · {host(u.url)}</span>
-              </li>
-            ))}
-          </ul>
-        </Fold>
-      ) : null}
+      {(() => {
+        const signIn = (ranked.unread ?? []).filter((u) => needsSignIn(u.url));
+        const unread = (ranked.unread ?? []).filter((u) => !needsSignIn(u.url));
+        return (
+          <>
+            {signIn.length ? <p className="mt-2 text-xs text-[var(--muted)]">{signIn.length} saved LinkedIn job{signIn.length === 1 ? "" : "s"} cannot be rated: LinkedIn needs a sign-in. Paste a posting into Check a job to rate it. They stay in Your jobs.</p> : null}
+            {unread.length ? (
+              <Fold label="Left out because the posting could not be read (closed, or a site that needs JavaScript)" count={unread.length}>
+                <ul className="divide-y divide-[var(--glass-border)]">
+                  {unread.slice(0, 80).map((u) => (
+                    <li key={u.url} className="py-2 text-sm">
+                      <a href={u.url} target="_blank" rel="noreferrer" className="hover:underline">{u.title}</a>
+                      <span className="text-[var(--muted)]"> · {u.company || "Company not listed"} · {host(u.url)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Fold>
+            ) : null}
+          </>
+        );
+      })()}
       <h3 className="mt-4 font-medium">
         {ranked.best.length === 0
           ? "Nothing scores 3 or higher right now"
@@ -318,47 +341,6 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (
       {d.suspicious ? (
         <p className="mt-3 text-xs text-[var(--muted)]">{d.suspicious} listing{d.suspicious === 1 ? "" : "s"} hidden because the text looked like instructions to an AI.</p>
       ) : null}
-    </>
-  );
-}
-
-function MercorCard({ mercor }: { mercor: Loaded<MercorMail[]> }) {
-  if (mercor.error) return <Note>Mercor mail: {mercor.error}</Note>;
-  const items = mercor.data ?? [];
-  if (!items.length) return <Note>No Mercor email in the last 90 days.</Note>;
-  const payouts = items.filter((m) => m.kind === "payout");
-  const promos = items.filter((m) => m.kind === "promo");
-  const main = items.filter((m) => m.kind !== "promo");
-  const latestPause = items.find((m) => m.kind === "paused");
-  return (
-    <>
-      <div className="flex flex-wrap gap-2">
-        <span className="badge badge-mint">{payouts.length} payout email{payouts.length === 1 ? "" : "s"}</span>
-        {payouts[0] ? <span className="badge badge-neutral">last payout notice {payouts[0].date.slice(0, 10)}</span> : null}
-        {latestPause ? <span className="badge badge-peach">paused notice {latestPause.date.slice(0, 10)}</span> : null}
-      </div>
-      <ul className="mt-3 divide-y divide-[var(--glass-border)]">
-        {main.slice(0, 6).map((m) => (
-          <li key={m.id} className="py-2">
-            <a href={`https://mail.google.com/mail/u/0/#all/${m.id}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-              {m.subject}
-            </a>
-            <span className="ml-2 text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
-          </li>
-        ))}
-      </ul>
-      {promos.length ? (
-        <Fold label="Bonus and referral emails" count={promos.length}>
-          <ul className="divide-y divide-[var(--glass-border)]">
-            {promos.map((m) => (
-              <li key={m.id} className="py-2">
-                {m.subject} <span className="text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
-              </li>
-            ))}
-          </ul>
-        </Fold>
-      ) : null}
-      <p className="mt-3 text-xs text-[var(--muted)]">Subjects only. Pay amounts are not read, and none of this counts as a job-hunt to-do.</p>
     </>
   );
 }
@@ -767,7 +749,6 @@ function KeyDates({ dates, programs, today }: { dates: KeyDate[]; programs: Prog
 
 export type DashboardProps = {
   mail: Loaded<MailItem[]>;
-  mercor: Loaded<MercorMail[]>;
   admissions: Loaded<AdmissionsThread[]>;
   programs: ProgramView[];
   /** Schools you have emailed that are not on your program list yet. */
@@ -793,7 +774,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchools, keyDates, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, admissions, programs, unlistedSchools, keyDates, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
@@ -801,7 +782,6 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
   const lastChange = newest(all.map((j) => j.updatedAt));
   const newestMail = newest((mail.data ?? []).map((m) => m.date));
   const newestJobEmail = newest((alerts.data?.jobs ?? []).map((j) => j.emailDate));
-  const newestMercor = newest((mercor.data ?? []).map((m) => m.date));
   const newestVisit = stats?.data?.daily.at(-1)?.day;
   const newestAdmissions = newest((admissions.data ?? []).map((t) => t.lastDate));
   const newestLi = liMail.data?.[0]?.date;
@@ -817,7 +797,6 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
     { target: "programs", label: "Graduate programs", emoji: "🎓" },
     { target: "key-dates", label: "Key dates", emoji: "🗓️", count: soon },
     { target: "audience", label: "Who is finding you", emoji: "👀" },
-    { target: "mercor", label: "Mercor", emoji: "💼" },
     { target: "/chats", label: "Saved chats", emoji: "💬" },
     { target: "/profile", label: "Your profile", emoji: "🪪" },
   ];
@@ -880,7 +859,7 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
 
       <Section id="job-search" title="Your job search" subtitle="Every application you have tracked, and what your inbox says back.">
         <div className="grid items-start gap-8 lg:grid-cols-[1.25fr_1fr]">
-          <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its stage." stamp={[["Checked", checkedAt], ["Last change", lastChange]]}><Jobs all={all} /></Card>
+          <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its stage." stamp={[["Checked", checkedAt], ["Last change", lastChange]]}><Jobs all={all} scores={new Map((ranked?.all ?? []).map((s) => [s.url, s]))} /></Card>
           <Card title="Replies from email" emoji="📬" subtitle="What companies have written back, sorted from your inbox." stamp={[["Checked", checkedAt], ["Newest email", newestMail]]}><Replies mail={mail} /></Card>
         </div>
       </Section>
@@ -925,9 +904,6 @@ export function DashboardUI({ mail, mercor, admissions, programs, unlistedSchool
         <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more." stamp={[["Checked", checkedAt], ["Newest analytics email", newestLi], ["Applications imported", liAppsAt]]}><LinkedIn data={linkedin} mail={liMail} apps={liApps} today={today} /></Card>
       </Section>
 
-      <Section id="mercor" title="Mercor" subtitle="Your part-time work. It is shown here so it never gets mixed into the job hunt.">
-        <Card title="Latest from Mercor" emoji="💼" subtitle="Email subjects only. Pay amounts are never read." stamp={[["Checked", checkedAt], ["Newest email", newestMercor]]}><MercorCard mercor={mercor} /></Card>
-      </Section>
       <AskDock />
     </WithSideMenu>
   );

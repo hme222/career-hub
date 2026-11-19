@@ -1,5 +1,6 @@
 import { getPostings } from "./postings";
 import type { Listing } from "./parse";
+import { needsSignIn } from "./saved";
 import { rankListings, type ScoreContext } from "./score";
 
 /**
@@ -11,7 +12,7 @@ import { rankListings, type ScoreContext } from "./score";
  */
 export async function rankWithPostings(listings: Listing[], makeContext: (postings: Map<string, string>) => ScoreContext) {
   const urls = listings.map((l) => l.url);
-  const postings = await getPostings(urls);
+  const postings = await getPostings(urls.filter((u) => !needsSignIn(u)));
   const readable = listings.filter((l) => postings.has(l.url));
   const unread = listings.filter((l) => !postings.has(l.url));
   return { ...rankListings(readable, makeContext(postings)), postingsRead: readable.length, unread };

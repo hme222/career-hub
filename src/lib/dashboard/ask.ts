@@ -1,4 +1,4 @@
-import type { LinkedInMailStat, MailItem, MercorMail } from "./gmail";
+import type { LinkedInMailStat, MailItem } from "./gmail";
 import type { PortfolioStats } from "./vercel";
 import { insights, periodChange } from "./portfolio-insight";
 import type { Scored } from "@/lib/discovery/score";
@@ -10,11 +10,10 @@ import type { PipelineRecord } from "@/lib/jobs/types";
  * Nothing leaves the machine, and it says so when it does not understand.
  */
 
-export type Intent = "applied" | "closed" | "waiting" | "best" | "interim" | "portfolio" | "linkedin" | "mercor" | "profile" | "help";
+export type Intent = "applied" | "closed" | "waiting" | "best" | "interim" | "portfolio" | "linkedin" | "profile" | "help";
 
 const RULES: [Intent, RegExp][] = [
   ["profile", /\b(profile|missing|fill in|still need)\b/],
-  ["mercor", /\bmercor|part[- ]?time work|odin\b/],
   ["linkedin", /\blinkedin|impressions\b/],
   ["portfolio", /\b(portfolio|visitor|visits|traffic|page ?views?|site)\b/],
   ["interim", /\b(interim|contract|part[- ]?time|temp)\b/],
@@ -30,7 +29,7 @@ export function detectIntent(q: string): Intent {
 }
 
 export const HELP =
-  "I can answer: how many applications you have out, who has gone quiet or replied, which jobs are closed, your best matches, interim (contract) options, how your portfolio and LinkedIn are doing, Mercor, and what is missing from your profile. I match keywords, so short questions work best.";
+  "I can answer: how many applications you have out, who has gone quiet or replied, which jobs are closed, your best matches, interim (contract) options, how your portfolio and LinkedIn are doing, and what is missing from your profile. I match keywords, so short questions work best.";
 
 export const SUGGESTIONS = ["Where do my applications stand?", "What are my best matches?", "Who has replied?", "How is my portfolio doing?", "What is missing from my profile?"];
 
@@ -88,13 +87,6 @@ export function answerPortfolio(stats: PortfolioStats, appliedOn: string[], toda
 export function answerLinkedIn(stats: LinkedInMailStat[]): string[] {
   const s = stats[0];
   return s ? [`${s.value.toLocaleString()} ${s.label} in the LinkedIn email from ${s.date.slice(0, 10)}.`, "LinkedIn only emails these now and then."] : ["No LinkedIn analytics emails found in the last 120 days."];
-}
-
-export function answerMercor(items: MercorMail[]): string[] {
-  const payout = items.find((m) => m.kind === "payout");
-  const paused = items.find((m) => m.kind === "paused");
-  if (!items.length) return ["No Mercor email in the last 90 days."];
-  return [payout ? `Last payout notice: ${payout.date.slice(0, 10)}.` : "No payout notice found.", paused ? `Paused notice: ${paused.date.slice(0, 10)} ("${paused.subject}"). I have not read the email body.` : "No pause notice."];
 }
 
 export function answerProfile(missingLabels: string[]): string[] {

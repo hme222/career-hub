@@ -3,13 +3,15 @@
 import { aiConfigured, askClaude, type Turn } from "@/lib/ai/ask-claude";
 import { buildSnapshot } from "@/lib/ai/snapshot";
 import {
-  answerApplied, answerBest, answerClosed, answerInterim, answerLinkedIn, answerMercor, answerPortfolio, answerProfile, answerWaiting, detectIntent, HELP,
+  answerApplied, answerBest, answerClosed, answerInterim, answerLinkedIn, answerPortfolio, answerProfile, answerWaiting, detectIntent, HELP,
 } from "@/lib/dashboard/ask";
-import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getMercorMail } from "@/lib/dashboard/gmail";
+import { getDiscoveredJobs, getJobMail, getLinkedInMailStats } from "@/lib/dashboard/gmail";
 import { loadApplications } from "@/lib/dashboard/linkedin-applications";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { getPortfolioStats, vercelConfigured } from "@/lib/dashboard/vercel";
 import { buildContext } from "@/lib/discovery/context";
+import { dedupeListings } from "@/lib/discovery/parse";
+import { savedListings } from "@/lib/discovery/saved";
 import { rankWithPostings } from "@/lib/discovery/rank";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { listPackets } from "@/lib/packets/packets";
@@ -76,7 +78,8 @@ async function claudeAnswer(question: string, history: Turn[]): Promise<AskState
     readProfile().catch(() => null),
     listPackets().catch(() => []),
   ]);
-  const ranked = discovery ? await rankWithPostings(discovery.jobs, (postings) => buildContext(jobs, mail, postings)) : null;
+  const toRank = dedupeListings([...(discovery?.jobs ?? []), ...savedListings(jobs)]);
+  const ranked = toRank.length ? await rankWithPostings(toRank, (postings) => buildContext(jobs, mail, postings)) : null;
   const snapshot = buildSnapshot({
     today,
     pipeline: jobs,
@@ -117,7 +120,7 @@ async function localAnswer(question: string): Promise<string[]> {
       case "interim": {
         const d = await getDiscoveredJobs();
         const mailForRank = await getJobMail().catch(() => []);
-        const ranked = await rankWithPostings(d.jobs, (postings) => buildContext(jobs, mailForRank, postings));
+        const ranked = await rankWithPostings(dedupeListings([...d.jobs, ...savedListings(jobs)]), (postings) => buildContext(jobs, mailForRank, postings));
         return detectIntent(question) === "interim" ? answerInterim(ranked.interim) : answerBest(ranked.best, ranked.fallback, ranked.interim.length);
       }
       case "portfolio":
@@ -125,8 +128,6 @@ async function localAnswer(question: string): Promise<string[]> {
         return answerPortfolio(await getPortfolioStats(), jobs.flatMap((j) => (j.appliedOn ? [j.appliedOn] : [])), today);
       case "linkedin":
         return answerLinkedIn(await getLinkedInMailStats());
-      case "mercor":
-        return answerMercor(await getMercorMail());
       case "profile":
         return answerProfile((missingFields(await readProfile())).map((k) => `${k} (${FIELD_TIERS[k]})`));
       default:

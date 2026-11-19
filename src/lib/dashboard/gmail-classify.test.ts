@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, keepMail, linkedInStatFromSubject, mercorKind } from "./gmail";
+import { classify, keepMail, linkedInStatFromSubject } from "./gmail";
 
 describe("classify", () => {
   it("catches a Workday rejection cut off mid-sentence", () => {
@@ -38,16 +38,6 @@ describe("keepMail", () => {
     expect(keepMail({ deleted: true, status: "interview" })).toBe(false);
     expect(keepMail({ deleted: true, status: "other" })).toBe(false);
     expect(keepMail({ deleted: false, status: "interview" })).toBe(true);
-  });
-});
-
-describe("mercorKind", () => {
-  it("sorts Mercor mail by what it is", () => {
-    expect(mercorKind("Payout Notification from Mercor")).toBe("payout");
-    expect(mercorKind("Odin is temporarily paused: what to do next")).toBe("paused");
-    expect(mercorKind("A $600 bonus for your next 3 Odin tasks")).toBe("promo");
-    expect(mercorKind("Action Requested: Refer 5 friends to Odin, earn up to $1,600!")).toBe("promo");
-    expect(mercorKind("Next steps for your Odin - Writer role")).toBe("work");
   });
 });
 

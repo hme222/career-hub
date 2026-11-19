@@ -17,7 +17,8 @@ export function buildContext(
   const trackedKeys = new Set<string>();
   for (const j of pipeline) {
     const c = norm(j.company);
-    trackedKeys.add(j.jobKey);
+    // A job you only saved is still a candidate; it is not "already applied".
+    if (j.stage !== "saved" && j.stage !== "fit-checked") trackedKeys.add(j.jobKey);
     if (OPEN_STAGES.includes(j.stage)) applied.add(c);
     if (j.referralStatus === "referred") warm.set(c, "referred");
     else if (j.contactName && !warm.has(c)) warm.set(c, "contact");

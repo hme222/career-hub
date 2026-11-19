@@ -5,11 +5,13 @@ import { SectionHeading } from "@/components/section-heading";
 import type { ProgramView } from "./programs-ui";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
 import { getAdmissions } from "@/lib/dashboard/admissions";
-import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getMercorMail, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
+import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { buildContext } from "@/lib/discovery/context";
+import { savedListings } from "@/lib/discovery/saved";
+import { dedupeListings } from "@/lib/discovery/parse";
 import { rankWithPostings } from "@/lib/discovery/rank";
 import { listPackets } from "@/lib/packets/packets";
 import { splitPackets } from "@/lib/packets/status";
@@ -71,9 +73,8 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const [mail, mercor, admissions, liMail, liApps, alerts, stats, linkedin, pipeline] = await Promise.all([
+  const [mail, admissions, liMail, liApps, alerts, stats, linkedin, pipeline] = await Promise.all([
     load(() => getJobMail()),
-    load(() => getMercorMail()),
     load(() => getAdmissions(today)),
     load(() => getLinkedInMailStats()),
     loadApplications(),
@@ -92,7 +93,8 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
 
   const secret = checkSessionSecret(process.env.SESSION_SECRET);
   const all = pipeline.data?.all ?? [];
-  const ranked = alerts.data ? await rankWithPostings(alerts.data.jobs, (postings) => buildContext(all, mail.data ?? [], postings)) : null;
+  const toRank = dedupeListings([...(alerts.data?.jobs ?? []), ...savedListings(all)]);
+  const ranked = toRank.length ? await rankWithPostings(toRank, (postings) => buildContext(all, mail.data ?? [], postings)) : null;
   const programList = await loadPrograms();
   const threads = (admissions.data ?? []).filter((t) => t.status !== "marketing");
   const programs: ProgramView[] = programList
@@ -113,7 +115,6 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   return (
     <DashboardUI
       mail={mail}
-      mercor={mercor}
       admissions={admissions}
       programs={programs}
       unlistedSchools={unlistedSchools}
