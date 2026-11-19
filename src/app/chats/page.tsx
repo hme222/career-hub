@@ -6,7 +6,6 @@ import { loadChats, type Chat } from "@/lib/chats/store";
 import { googleConfigured } from "@/lib/dashboard/gmail";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { Transcript } from "../dashboard/ask-box";
-import { AskDock } from "../dashboard/ask-dock";
 import { removeChatForm } from "./actions";
 
 export const metadata: Metadata = { title: "Saved chats", robots: { index: false, follow: false } };
@@ -75,7 +74,6 @@ async function ChatsView() {
       ) : (
         <p className="glass mt-10 rounded-3xl p-8 text-center text-[var(--muted)]">No saved chats yet. Ask your hub something from the chat bubble on the dashboard and it will appear here.</p>
       )}
-      <AskDock />
     </div>
   );
 }

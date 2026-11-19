@@ -4,7 +4,6 @@ import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
 import { googleConfigured } from "@/lib/dashboard/gmail";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
-import { AskDock } from "../dashboard/ask-dock";
 import { CheckForm } from "./check-form";
 
 export const metadata: Metadata = { title: "Check a job", robots: { index: false, follow: false } };
@@ -30,7 +29,6 @@ async function CheckView() {
       <div className="mt-8">
         <CheckForm />
       </div>
-      <AskDock />
     </div>
   );
 }
