@@ -14,13 +14,17 @@ const STARTERS: { emoji: string; text: string; tone: string }[] = [
 
 export type Turn = NonNullable<AskState>;
 
-/** **bold** and `code` only; everything else stays plain text. */
+/** **bold**, `code` and [text](https://link) only; everything else stays plain text, and a link must be http(s). */
 function Inline({ text }: { text: string }) {
   return (
     <>
-      {text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((p, i) =>
-        p.startsWith("**") ? <strong key={i}>{p.slice(2, -2)}</strong> : p.startsWith("`") ? <code key={i} className="rounded bg-[var(--glass)] px-1">{p.slice(1, -1)}</code> : <span key={i}>{p}</span>,
-      )}
+      {text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/).map((p, i) => {
+        if (p.startsWith("**")) return <strong key={i}><Inline text={p.slice(2, -2)} /></strong>;
+        if (p.startsWith("`")) return <code key={i} className="rounded bg-[var(--glass)] px-1">{p.slice(1, -1)}</code>;
+        const link = p.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
+        if (link) return <a key={i} href={link[2]} target="_blank" rel="noreferrer" className="underline">{link[1]}</a>;
+        return <span key={i}>{p}</span>;
+      })}
     </>
   );
 }
@@ -131,6 +135,7 @@ export function AskBox({ initialThread = [] }: { initialThread?: Turn[] }) {
   const [claude, setClaude] = useState(true);
   const [asked, setAsked] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const chatId = [...thread].reverse().find((t) => t.chatId)?.chatId ?? "";
   const lastClaude = [...thread].reverse().find((t) => t.source === "claude");
 
@@ -152,7 +157,7 @@ export function AskBox({ initialThread = [] }: { initialThread?: Turn[] }) {
         {thread.length === 0 && !pending ? (
           <div className="rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--lilac) 22%, transparent)" }}>
             <p className="font-medium">Hey! Ask me anything about your search.</p>
-            <p className="mt-1 text-sm text-[var(--muted)]">I read your jobs, replies, matches, and traffic. I cannot send or change anything. Your chats are saved on this Mac under History.</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">I read your jobs, replies, matches, and traffic. Start a question with &ldquo;search:&rdquo; to look through your postings, pipeline, programs, notes, saved chats and mail by meaning. I cannot send or change anything. Chats are saved on this Mac under History.</p>
           </div>
         ) : null}
         {thread.map((t, i) => (
@@ -199,7 +204,21 @@ export function AskBox({ initialThread = [] }: { initialThread?: Turn[] }) {
       <form action={action} onSubmit={(e) => setAsked(String(new FormData(e.currentTarget).get("question") ?? ""))} className="flex gap-2">
         {hidden}
         <label htmlFor="ask-q" className="sr-only">Ask your hub a question</label>
-        <input id="ask-q" name="question" maxLength={300} autoComplete="off" placeholder="Ask about your jobs, replies, portfolio…" className="field flex-1" />
+        <input id="ask-q" ref={field} name="question" maxLength={300} autoComplete="off" placeholder="Ask, or search: remote healthcare research" className="field flex-1" />
+        <button
+          type="button"
+          className="btn btn-ghost !px-3"
+          title="Search your jobs, programs, notes and mail by meaning"
+          onClick={() => {
+            const el = field.current;
+            if (!el) return;
+            if (!/^\s*search\b/i.test(el.value)) el.value = `search: ${el.value}`;
+            el.focus();
+            el.setSelectionRange(el.value.length, el.value.length);
+          }}
+        >
+          <span aria-hidden>🔎</span> Search
+        </button>
         <button className="btn btn-primary" disabled={pending}>{pending ? "…" : "Ask"}</button>
       </form>
 
@@ -213,7 +232,7 @@ export function AskBox({ initialThread = [] }: { initialThread?: Turn[] }) {
         </label>
         <details className="mt-2">
           <summary className="cursor-pointer">What gets sent?</summary>
-          <p className="mt-1">Job titles, companies, stages and apply dates, email subjects, match scores, and portfolio and LinkedIn totals. Never your contact details, notes, links, resumes, or profile values. Each answer shows the exact data it used.</p>
+          <p className="mt-1">Job titles, companies, stages and apply dates, email subjects, match scores, and portfolio and LinkedIn totals. Never your contact details, notes, links, resumes, or profile values. Each answer shows the exact data it used. A search runs on this Mac; with Claude on, only the top job postings found (title, company, first lines) are sent for a short read, never your notes, chats or mail.</p>
         </details>
       </div>
     </div>

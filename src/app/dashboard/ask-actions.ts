@@ -16,6 +16,8 @@ import { listPackets } from "@/lib/packets/packets";
 import { FIELD_TIERS } from "@/lib/profile/schema";
 import { missingFields, readProfile } from "@/lib/profile/store";
 import { appendTurn, deleteChat, getChat, listChats, type ChatSummary } from "@/lib/chats/store";
+import { buildCorpus } from "@/lib/search/corpus";
+import { search, searchPrompt, type DocKind, type Hit } from "@/lib/search/vector";
 import { logToolCall } from "@/lib/security/audit";
 
 /**
@@ -135,6 +137,40 @@ async function localAnswer(question: string): Promise<string[]> {
   }
 }
 
+const KIND_LABEL: Record<DocKind, string> = { job: "job posting", pipeline: "your pipeline", program: "your programs", chat: "saved chat", mail: "email" };
+const KIND_PLURAL: Record<DocKind, string> = { job: "job postings", pipeline: "pipeline jobs", program: "programs", chat: "saved chats", mail: "emails" };
+const strength = (score: number) => (score >= 0.25 ? "strong match" : score >= 0.1 ? "good match" : "possible match");
+
+function hitLine(h: Hit): string {
+  const d = h.doc;
+  const head = d.url ? `[${d.title.replace(/[\[\]]/g, "")}](${d.url})` : d.title;
+  return `- **${head}**${d.sub ? `, ${d.sub}` : ""} (${KIND_LABEL[d.kind]}): ${strength(h.score)}${h.terms.length ? `, matched ${h.terms.join(", ")}` : ""}.`;
+}
+
+/** The chat's search mode: vector search over your own data on this Mac. If Claude is on, the top job postings (title, company and the first lines) are sent for a short read. */
+async function searchAnswer(what: string, question: string, wantsClaude: boolean): Promise<AskState> {
+  const corpus = await buildCorpus();
+  const hits = search(corpus.index, what, { limit: 8 });
+  const where = Object.entries(corpus.counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${KIND_PLURAL[k as DocKind]}`).join(", ");
+  const lines = hits.length
+    ? [`**Search for "${what}"**: ${hits.length} match${hits.length === 1 ? "" : "es"}, best first.`, hits.map(hitLine).join("\n"), `Searched ${corpus.total} items on this Mac (${where}).`]
+    : [`Nothing in your hub matches "${what}". Searched ${corpus.total} items (${where}). Try a different word, or a related one such as "clinical" for "healthcare".`];
+  const state: NonNullable<AskState> = { question, lines, source: "local", history: [] };
+
+  const jobs = hits.filter((h) => h.doc.kind === "job").slice(0, 5);
+  if (wantsClaude && aiConfigured() && jobs.length) {
+    const sent = JSON.stringify({ search: what, matchingJobPostings: jobs.map((h) => ({ title: h.doc.title, company: h.doc.sub, similarity: Number(h.score.toFixed(2)), firstLines: h.doc.text.slice(0, 300) })) }, null, 1);
+    try {
+      const r = await askClaude({ question: `I searched my hub for "${what}". Which of these postings best fit that, and why? Two or three sentences.`, history: [], snapshotJson: sent });
+      await logToolCall({ tool: "ask_claude", outcome: r.ok ? "ok" : "error" });
+      if (r.ok) return { ...state, lines: [...lines, `**Claude's read**\n\n${r.text}`], source: "claude", cost: r.costLabel, sent };
+    } catch {
+      // the local results above still stand
+    }
+  }
+  return state;
+}
+
 async function save(state: AskState, chatId: string | null): Promise<AskState> {
   if (!state || state.failed) return state;
   try {
@@ -152,6 +188,14 @@ export async function askHub(_prev: AskState, formData: FormData): Promise<AskSt
   if (!question) return null;
   const chatId = String(formData.get("chat") ?? "") || null;
   const wantsClaude = formData.get("mode") === "claude";
+  const what = searchPrompt(question);
+  if (what) {
+    try {
+      return await save(await searchAnswer(what, question, wantsClaude), chatId);
+    } catch (e) {
+      return { question, lines: [`The search could not run: ${e instanceof Error ? e.message : "something went wrong"}.`], source: "local", history: [], failed: true };
+    }
+  }
   let note: string | undefined;
   if (wantsClaude) {
     if (aiConfigured()) {
