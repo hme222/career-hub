@@ -2,6 +2,7 @@ import { SectionHeading } from "@/components/section-heading";
 import type { Profile } from "@/lib/profile/schema";
 import { FIELD_KEYS, type FieldKey } from "@/lib/profile/schema";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
+import { AskDock } from "../dashboard/ask-dock";
 import { Stamp } from "../dashboard/visuals";
 import { saveProfile } from "./actions";
 
@@ -266,6 +267,7 @@ export function ProfileUI({ profile, missingKeys, savedAt = null }: { profile: P
         Never stored here: veteran, gender, race, disability, and similar answers. You answer those on each application.
       </p>
      </div>
+      <AskDock />
     </WithSideMenu>
   );
 }

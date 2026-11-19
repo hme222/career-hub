@@ -58,38 +58,47 @@ function Fold({ label, count, children }: { label: string; count: number; childr
   );
 }
 
+function JobRow({ j }: { j: PipelineRecord }) {
+  return (
+    <li className="flex items-start justify-between gap-3 py-2.5">
+      <span className="min-w-0">
+        <a href={j.postingUrl} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+          {j.title}
+        </a>
+        <br />
+        <span className="text-xs text-[var(--muted)]">
+          {j.company}
+          {j.appliedOn ? ` · applied ${j.appliedOn}` : ""}
+          {j.referralStatus === "referred" ? " · referral" : ""}
+        </span>
+      </span>
+      <StageBadge stage={j.stage} />
+    </li>
+  );
+}
+
+/** Jobs you already applied to are tucked away: you know what you sent. Saved jobs and anything that got an answer stay in view. */
 function Jobs({ all }: { all: PipelineRecord[] }) {
   if (!all.length) return <Note>No jobs tracked yet. Save one from the matches, or add it through the career-hub tools.</Note>;
-  const order = ["offer", "interview", "replied", "applied", "fit-checked", "saved"];
+  const order = ["offer", "interview", "replied", "fit-checked", "saved"];
   const open = all
-    .filter((j) => j.stage !== "closed")
+    .filter((j) => order.includes(j.stage))
     .toSorted((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage) || (b.appliedOn ?? "").localeCompare(a.appliedOn ?? ""));
+  const applied = all.filter((j) => j.stage === "applied").toSorted((a, b) => (b.appliedOn ?? "").localeCompare(a.appliedOn ?? ""));
   const closed = all.filter((j) => j.stage === "closed");
   return (
     <>
       <StageBar jobs={all} />
       {open.length ? (
-        <ul className="mt-4 divide-y divide-[var(--glass-border)]">
-          {open.map((j) => (
-            <li key={j.id} className="flex items-start justify-between gap-3 py-2.5">
-              <span className="min-w-0">
-                <a href={j.postingUrl} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-                  {j.title}
-                </a>
-                <br />
-                <span className="text-xs text-[var(--muted)]">
-                  {j.company}
-                  {j.appliedOn ? ` · applied ${j.appliedOn}` : ""}
-                  {j.referralStatus === "referred" ? " · referral" : ""}
-                </span>
-              </span>
-              <StageBadge stage={j.stage} />
-            </li>
-          ))}
-        </ul>
+        <ul className="mt-4 divide-y divide-[var(--glass-border)]">{open.map((j) => <JobRow key={j.id} j={j} />)}</ul>
       ) : (
-        <Note>No open jobs.</Note>
+        <Note>Nothing to act on here. Saved jobs and any job that answered you show up in this list.</Note>
       )}
+      {applied.length ? (
+        <Fold label="Applied, no answer yet" count={applied.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">{applied.map((j) => <JobRow key={j.id} j={j} />)}</ul>
+        </Fold>
+      ) : null}
       {closed.length ? (
         <Fold label="Closed (rejected, filled, or no reply)" count={closed.length}>
           <ul className="divide-y divide-[var(--glass-border)]">

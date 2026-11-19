@@ -7,6 +7,7 @@ import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { listPackets } from "@/lib/packets/packets";
 import { splitPackets } from "@/lib/packets/status";
+import { AskDock } from "../dashboard/ask-dock";
 import { Card } from "../dashboard/visuals";
 import { PacketCard } from "./packet-card";
 
@@ -60,6 +61,7 @@ async function PacketsView() {
           <p className="mt-2 text-xs text-[var(--muted)]">These stay in your pipeline and on the dashboard under Your jobs. Their packet files are kept in application-docs/packets.</p>
         </details>
       ) : null}
+      <AskDock />
     </div>
   );
 }
