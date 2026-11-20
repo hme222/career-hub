@@ -106,17 +106,18 @@ export function buildIndex(docs: Doc[]): Index {
 }
 
 /** The question as a vector: its own words at full weight, related words at half. */
-function queryVector(q: string, idf: Map<string, number>): { vec: Vec; words: string[] } {
+function queryVector(q: string, idf: Map<string, number>, more: string[] = []): { vec: Vec; words: string[] } {
   const base = tokens(q);
-  const extra = base.flatMap((t) => RELATED[t] ?? []).map(stem);
+  // Related words from the built-in list, plus any the caller supplies (for example, from Claude).
+  const extra = [...base.flatMap((t) => RELATED[t] ?? []).map(stem), ...tokens(more.join(" "))];
   const v = weigh(base, idf);
   const e = weigh(extra, idf);
   for (const [k, x] of e) v.set(k, (v.get(k) ?? 0) + 0.5 * x);
   return { vec: norm(v), words: [...new Set(base.filter((t) => !t.includes(" ")))] };
 }
 
-export function search(index: Index, query: string, opts: { limit?: number; kinds?: DocKind[]; minScore?: number } = {}): Hit[] {
-  const { vec, words } = queryVector(query, index.idf);
+export function search(index: Index, query: string, opts: { limit?: number; kinds?: DocKind[]; minScore?: number; related?: string[] } = {}): Hit[] {
+  const { vec, words } = queryVector(query, index.idf, opts.related);
   if (!vec.size) return [];
   const hits: Hit[] = [];
   index.docs.forEach((doc, i) => {

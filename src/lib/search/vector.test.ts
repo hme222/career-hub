@@ -50,3 +50,15 @@ describe("searchPrompt", () => {
     expect(searchPrompt("find")).toBeNull();
   });
 });
+
+describe("related terms from Claude", () => {
+  const docs: Doc[] = [
+    { id: "a", kind: "job", title: "UX Researcher", text: "Study virtual care visits with clinicians.", private: false },
+    { id: "b", kind: "job", title: "Backend Engineer", text: "Payment services in Go.", private: false },
+  ];
+  const index = buildIndex(docs);
+  it("finds a document that only uses the related words", () => {
+    expect(search(index, "telehealth")).toEqual([]);
+    expect(search(index, "telehealth", { related: ["virtual care"] })[0].doc.id).toBe("a");
+  });
+});

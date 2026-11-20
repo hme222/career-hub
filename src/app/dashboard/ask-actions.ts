@@ -18,6 +18,7 @@ import { listPackets } from "@/lib/packets/packets";
 import { FIELD_TIERS } from "@/lib/profile/schema";
 import { missingFields, readProfile } from "@/lib/profile/store";
 import { appendTurn, deleteChat, getChat, listChats, type ChatSummary } from "@/lib/chats/store";
+import { expandQuery } from "@/lib/search/expand";
 import { buildCorpus } from "@/lib/search/corpus";
 import { search, searchPrompt, type DocKind, type Hit } from "@/lib/search/vector";
 import { logToolCall } from "@/lib/security/audit";
@@ -151,10 +152,11 @@ function hitLine(h: Hit): string {
 /** The chat's search mode: vector search over your own data on this Mac. If Claude is on, the top job postings (title, company and the first lines) are sent for a short read. */
 async function searchAnswer(what: string, question: string, wantsClaude: boolean): Promise<AskState> {
   const corpus = await buildCorpus();
-  const hits = search(corpus.index, what, { limit: 8 });
+  const related = wantsClaude && aiConfigured() ? await expandQuery(what) : [];
+  const hits = search(corpus.index, what, { limit: 8, related });
   const where = Object.entries(corpus.counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${KIND_PLURAL[k as DocKind]}`).join(", ");
   const lines = hits.length
-    ? [`**Search for "${what}"**: ${hits.length} match${hits.length === 1 ? "" : "es"}, best first.`, hits.map(hitLine).join("\n"), `Searched ${corpus.total} items on this Mac (${where}).`]
+    ? [`**Search for "${what}"**: ${hits.length} match${hits.length === 1 ? "" : "es"}, best first.${related.length ? ` Claude widened it to also look for: ${related.join(", ")}.` : ""}`, hits.map(hitLine).join("\n"), `Searched ${corpus.total} items on this Mac (${where}).`]
     : [`Nothing in your hub matches "${what}". Searched ${corpus.total} items (${where}). Try a different word, or a related one such as "clinical" for "healthcare".`];
   const state: NonNullable<AskState> = { question, lines, source: "local", history: [] };
 
