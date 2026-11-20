@@ -29,6 +29,8 @@ import { logToolCall } from "@/lib/security/audit";
  * Anthropic; see src/lib/ai/snapshot.ts). The owner picks per question.
  */
 
+export type SearchResult = { title: string; sub?: string; kind: string; strength: "strong" | "good" | "possible"; terms: string[]; url?: string };
+
 export type AskState = {
   question: string;
   lines: string[];
@@ -44,6 +46,8 @@ export type AskState = {
   chatId?: string;
   /** Claude could not answer; not saved to the chat history. */
   failed?: boolean;
+  /** Search matches, shown as cards. Saved chats keep only the text version of them. */
+  results?: SearchResult[];
 } | null;
 
 function parseHistory(raw: FormDataEntryValue | null): Turn[] {
@@ -158,7 +162,8 @@ async function searchAnswer(what: string, question: string, wantsClaude: boolean
   const lines = hits.length
     ? [`**Search for "${what}"**: ${hits.length} match${hits.length === 1 ? "" : "es"}, best first.${related.length ? ` Claude widened it to also look for: ${related.join(", ")}.` : ""}`, hits.map(hitLine).join("\n"), `Searched ${corpus.total} items on this Mac (${where}).`]
     : [`Nothing in your hub matches "${what}". Searched ${corpus.total} items (${where}). Try a different word, or a related one such as "clinical" for "healthcare".`];
-  const state: NonNullable<AskState> = { question, lines, source: "local", history: [] };
+  const results: SearchResult[] = hits.map((h) => ({ title: h.doc.title, sub: h.doc.sub, kind: h.doc.kind, strength: h.score >= 0.25 ? "strong" : h.score >= 0.1 ? "good" : "possible", terms: h.terms, url: h.doc.url }));
+  const state: NonNullable<AskState> = { question, lines, source: "local", history: [], results };
 
   const jobs = hits.filter((h) => h.doc.kind === "job").slice(0, 5);
   if (wantsClaude && aiConfigured() && jobs.length) {
