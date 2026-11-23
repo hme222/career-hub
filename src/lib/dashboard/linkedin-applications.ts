@@ -63,6 +63,29 @@ export function summarize(apps: LinkedInApplication[], today: string): Applicati
   };
 }
 
+const normCompany = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/**
+ * LinkedIn's export is a snapshot, and it never includes applications made on
+ * company sites. This adds the jobs you marked applied in the pipeline, so the
+ * monthly chart keeps up. An application that is in both (same day, same
+ * company) is counted once.
+ */
+export function mergeApplied(
+  linkedIn: LinkedInApplication[],
+  pipeline: { appliedOn?: string; company: string; title: string }[],
+): LinkedInApplication[] {
+  const seen = new Set(linkedIn.map((a) => `${a.date}|${normCompany(a.company)}`));
+  const extra = pipeline.flatMap((j) => {
+    if (!j.appliedOn || !/^\d{4}-\d{2}-\d{2}$/.test(j.appliedOn)) return [];
+    const key = `${j.appliedOn}|${normCompany(j.company)}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ date: j.appliedOn, company: j.company, title: j.title }];
+  });
+  return [...linkedIn, ...extra];
+}
+
 export async function loadApplications(): Promise<LinkedInApplication[] | null> {
   try {
     return JSON.parse(await readFile(FILE, "utf8")) as LinkedInApplication[];

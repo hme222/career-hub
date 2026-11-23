@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isoFromLinkedIn, parseApplications, summarize } from "./linkedin-applications";
+import { isoFromLinkedIn, mergeApplied, parseApplications, summarize } from "./linkedin-applications";
 
 const CSV = `Application Date,Contact Email,Contact Phone Number,Company Name,Job Title,Job Url,Resume Name,Question And Answers
 "8/16/17, 7:18 PM",a@b.com,555,COTA,Ops Manager,http://x,resume.docx,
@@ -42,5 +42,20 @@ describe("summarize", () => {
     expect(s.months).toHaveLength(12);
     expect(s.months.at(-1)).toEqual({ month: "2026-11", count: 1 });
     expect(s.lastApplied).toBe("2026-11-01");
+  });
+});
+
+describe("mergeApplied", () => {
+  const li = [{ date: "2026-07-10", company: "Acme Health", title: "UX Designer" }];
+  it("adds pipeline applications that LinkedIn's export does not have", () => {
+    const merged = mergeApplied(li, [{ appliedOn: "2026-11-18", company: "Bask Health", title: "Junior UX Researcher" }]);
+    expect(merged.map((a) => a.date)).toEqual(["2026-07-10", "2026-11-18"]);
+  });
+  it("counts an application in both places once, and skips jobs not applied to", () => {
+    const merged = mergeApplied(li, [
+      { appliedOn: "2026-07-10", company: "ACME health", title: "UX Designer" },
+      { company: "Saved Co", title: "Saved role" },
+    ]);
+    expect(merged).toHaveLength(1);
   });
 });

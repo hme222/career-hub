@@ -14,7 +14,7 @@ import { jobKey } from "@/lib/jobs/job-key";
 import { needsSignIn } from "@/lib/discovery/saved";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { rankListings, type Scored } from "@/lib/discovery/score";
-import { summarize, type LinkedInApplication } from "@/lib/dashboard/linkedin-applications";
+import { mergeApplied, summarize, type LinkedInApplication } from "@/lib/dashboard/linkedin-applications";
 import { byApplication, caseStudyShare, channels, insights, periodChange } from "@/lib/dashboard/portfolio-insight";
 
 export type Loaded<T> = { data?: T; error?: string; reauth?: boolean };
@@ -490,12 +490,12 @@ function LinkedInApplications({ apps, today }: { apps: LinkedInApplication[]; to
   return (
     <div className="mb-8">
       <div className="grid grid-cols-3 gap-3">
-        <Kpi value={String(s.total)} label="Applications" note="on LinkedIn, all time" />
+        <Kpi value={String(s.total)} label="Applications" note="tracked, all time" />
         <Kpi value={String(s.thisYear)} label="This year" note={s.lastApplied ? `latest ${s.lastApplied}` : ""} />
-        <Kpi value={String(s.last90)} label="Last 90 days" note="on LinkedIn" />
+        <Kpi value={String(s.last90)} label="Last 90 days" note="tracked" />
       </div>
       <p className="mt-5 text-sm font-medium">Applications per month, last 12 months</p>
-      <div className="mt-2 flex h-24 items-end gap-1" role="img" aria-label={`LinkedIn applications per month: ${s.months.map((m) => `${monthLabel(m.month)} ${m.count}`).join(", ")}`}>
+      <div className="mt-2 flex h-24 items-end gap-1" role="img" aria-label={`Applications per month: ${s.months.map((m) => `${monthLabel(m.month)} ${m.count}`).join(", ")}`}>
         {s.months.map((m) => (
           <div key={m.month} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
             <span className="text-[10px] text-[var(--muted)]">{m.count || ""}</span>
@@ -507,7 +507,7 @@ function LinkedInApplications({ apps, today }: { apps: LinkedInApplication[]; to
         {s.months.map((m) => <span key={m.month} className="flex-1 text-center">{monthLabel(m.month)}</span>)}
       </div>
       <p className="mt-3 text-xs text-[var(--muted)]">
-        This is effort, not results: LinkedIn&apos;s export has no replies. Applications you made on company sites are not counted here.
+        This is effort, not results. It combines your LinkedIn export (a snapshot from the day you imported it) with the jobs you marked applied in your pipeline, so company-site applications count too. The export has no replies.
       </p>
     </div>
   );
@@ -904,7 +904,7 @@ export function DashboardUI({ mail, admissions, programs, unlistedSchools, keyDa
         <Card title="Portfolio performance" emoji="👀" subtitle="Visits to hillaryesposito.com over the last 30 days, from Vercel." stamp={[["Checked", checkedAt], ["Latest day of data", newestVisit]]}>
           <Portfolio stats={stats} today={today} appliedOn={all.flatMap((j) => (j.appliedOn ? [j.appliedOn] : []))} />
         </Card>
-        <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more." stamp={[["Checked", checkedAt], ["Newest analytics email", newestLi], ["Applications imported", liAppsAt]]}><LinkedIn data={linkedin} mail={liMail} apps={liApps} today={today} /></Card>
+        <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more." stamp={[["Checked", checkedAt], ["Newest analytics email", newestLi], ["Applications imported", liAppsAt]]}><LinkedIn data={linkedin} mail={liMail} apps={mergeApplied(liApps ?? [], all)} today={today} /></Card>
       </Section>
 
       <AskDock />
