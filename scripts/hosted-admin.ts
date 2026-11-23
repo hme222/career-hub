@@ -154,12 +154,33 @@ async function deleteUser(emailArg: string | undefined, d: Deps): Promise<number
     d.out("Cancelled. Nothing was deleted.");
     return 1;
   }
+  // Invite first so the person cannot sign in again; the audit row only after the auth user is gone.
+  const done: string[] = [];
+  const doStep = async <T extends { error: DbError }>(name: string, p: PromiseLike<T>) => {
+    try {
+      await step(name, p);
+    } catch (e) {
+      if (e instanceof StepError) {
+        d.err(`Failed at step: ${name}. Stopped.`);
+        d.err(`Completed before the failure: ${done.length ? done.join(", ") : "none"}.`);
+        d.err(
+          name === "write audit log"
+            ? "The user is already deleted. Do NOT re-run; the audit row was not written."
+            : "Safe to re-run: delete-user <email>",
+        );
+        return false;
+      }
+      throw e;
+    }
+    done.push(name);
+    return true;
+  };
+  if (!(await doStep("remove invite", d.client.from("invites").delete().eq("email", email)))) return 1;
   for (const table of [...USER_DATA_TABLES, "ai_usage"]) {
-    await step(`delete rows from ${table}`, d.client.from(table).delete().eq("user_id", user.id));
+    if (!(await doStep(`delete rows from ${table}`, d.client.from(table).delete().eq("user_id", user.id)))) return 1;
   }
-  await step("delete invite", d.client.from("invites").delete().eq("email", email));
-  await step("delete auth user", d.client.auth.admin.deleteUser(user.id));
-  await step("write audit log", d.client.from("audit_log").insert({ action: "delete-user", subject_id: user.id }));
+  if (!(await doStep("delete auth user", d.client.auth.admin.deleteUser(user.id)))) return 1;
+  if (!(await doStep("write audit log", d.client.from("audit_log").insert({ action: "delete-user", subject_id: user.id })))) return 1;
   d.out("Deleted the user and their data. Nothing was sent.");
   return 0;
 }

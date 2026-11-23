@@ -177,11 +177,49 @@ describe("delete-user", () => {
     expect(all()).not.toContain(URL_SENTINEL);
   });
 
-  it("does not write the audit row when the auth delete fails", async () => {
+  it("auth delete fails: lists completed steps, says safe to re-run, and a re-run completes with one audit row", async () => {
     const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn: "auth.deleteUser" });
+    f.tables.invites.push({ email: "gone@x.co" });
+    for (const t of [...USER_DATA_TABLES, "ai_usage"]) f.tables[t] = [{ user_id: "u1" }];
     expect(await run(["delete-user", "gone@x.co"], deps(f.client, "gone@x.co"))).not.toBe(0);
+    const msg = errLines.join("\n");
+    expect(msg).toMatch(/Failed at step: delete auth user/);
+    expect(msg).toContain("remove invite");
+    expect(msg).toContain("delete rows from chats");
+    expect(msg).toContain("delete rows from ai_usage");
+    expect(msg).toMatch(/Safe to re-run: delete-user/);
     expect(f.tables.audit_log).toHaveLength(0);
-    expect(errLines.join("\n")).toMatch(/auth user/i);
+    expect(f.tables.invites).toHaveLength(0);
+    expect(f.users).toHaveLength(1);
+
+    const retry = makeFake({ users: [{ id: "u1", email: "gone@x.co" }] });
+    expect(await run(["delete-user", "gone@x.co"], deps(retry.client, "gone@x.co"))).toBe(0);
+    expect(retry.users).toHaveLength(0);
+    expect(retry.tables.audit_log).toEqual([{ action: "delete-user", subject_id: "u1" }]);
+  });
+
+  it("audit insert fails after auth delete: says already deleted, do not re-run; a re-run finds nothing", async () => {
+    const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn: "insert:audit_log" });
+    expect(await run(["delete-user", "gone@x.co"], deps(f.client, "gone@x.co"))).not.toBe(0);
+    const msg = errLines.join("\n");
+    expect(msg).toMatch(/Failed at step: write audit log/);
+    expect(msg).toContain("delete auth user");
+    expect(msg).toMatch(/already deleted\. Do NOT re-run/);
+    expect(f.users).toHaveLength(0);
+    f.calls.length = 0;
+    outLines = [];
+    await run(["delete-user", "gone@x.co"], deps(f.client, "gone@x.co"));
+    expect(all()).toMatch(/not found/i);
+    expect(f.calls).toEqual([]);
+  });
+
+  it("matches the exact email only: similar addresses are untouched", async () => {
+    const f = makeFake({ users: [{ id: "u1", email: "gone@x.com" }, { id: "u2", email: "xgone@x.com" }, { id: "u3", email: "gone@x.co" }] });
+    for (const t of USER_DATA_TABLES) f.tables[t] = [{ user_id: "u1" }, { user_id: "u2" }, { user_id: "u3" }];
+    expect(await run(["delete-user", "gone@x.com"], deps(f.client, "gone@x.com"))).toBe(0);
+    expect(f.users.map((u) => u.id)).toEqual(["u2", "u3"]);
+    for (const t of USER_DATA_TABLES) expect(f.tables[t]).toEqual([{ user_id: "u2" }, { user_id: "u3" }]);
+    expect(f.tables.audit_log).toEqual([{ action: "delete-user", subject_id: "u1" }]);
   });
 });
 
