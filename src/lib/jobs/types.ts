@@ -1,12 +1,10 @@
 /**
- * Domain types for the job board.
+ * Domain types for the "Open roles" board.
  *
- * These are intentionally close to how the Supabase tables will look
- * (snake_case columns map 1:1 to these camelCase fields), so swapping the
- * mock data for a real query later only touches `src/lib/jobs/index.ts`.
- *
- * NOTE: the exact set of fields on a posting is a placeholder until we
- * decide the real posting details together.
+ * Roles come from the UX Jobs board (see `src/lib/discovery/board.ts`). The
+ * board gives a title, employer, link, location and posted date. Anything it
+ * does not state (employment type, work mode other than remote, pay) is left
+ * undefined and shown as "not listed" - never guessed.
  */
 
 export type EmploymentType = "full-time" | "part-time" | "contract" | "internship";
@@ -19,13 +17,6 @@ export type JobCategory = {
   description: string;
 };
 
-export type SalaryRange = {
-  min: number;
-  max: number;
-  currency: "USD";
-  period: "year" | "hour";
-};
-
 export type Job = {
   id: string;
   slug: string;
@@ -33,23 +24,26 @@ export type Job = {
   /** Employer name (these are roles at other companies). */
   company: string;
   categorySlug: string;
-  employmentType: EmploymentType;
-  workMode: WorkMode;
-  location: string;
-  salary?: SalaryRange;
-  /** ISO date (YYYY-MM-DD) */
+  /** Not given by the board, so currently never set. */
+  employmentType?: EmploymentType;
+  /** Set to "remote" only when the board says remote. */
+  workMode?: WorkMode;
+  /** Location as the board states it, tidied for display; absent when not given. */
+  location?: string;
+  /** Pay as the board or the posting text states it; absent when neither does. */
+  pay?: string;
+  /** One or two sentences copied from the posting; absent when its text is unavailable or has none. */
+  summary?: string;
+  /** Years of experience the posting mentions. */
+  experience?: string;
+  /** True when the posting text could be read (so "not stated" means the posting does not say). */
+  postingRead: boolean;
+  /** ISO date (YYYY-MM-DD) the board published the role. */
   postedAt: string;
-  /** One or two sentences, shown on cards. */
-  summary: string;
-  /** Longer intro paragraph(s), shown on the detail page. */
-  overview: string;
-  responsibilities: string[];
-  requirements: string[];
-  niceToHave?: string[];
-  benefits: string[];
-  /** Where "Apply" goes: the employer's own posting. */
-  applyUrl: string;
-  featured: boolean;
+  /** The employer's or ATS's original posting page. Absent when it could not be found; a job-board page is never used. */
+  applyUrl?: string;
+  /** Where the role was read from, for the credit line. */
+  source: string;
 };
 
 export type JobFilters = {
@@ -72,7 +66,7 @@ export const WORK_MODE_LABELS: Record<WorkMode, string> = {
   onsite: "On-site",
 };
 
-/** Pipeline tracking (private, stored in .data/jobs.sqlite). Separate from the public mock `Job` board. */
+/** Pipeline tracking (private, stored in .data/jobs.sqlite). Separate from the public `Job` board. */
 export type PipelineStage =
   | "saved"
   | "fit-checked"

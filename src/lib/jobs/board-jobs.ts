@@ -1,0 +1,70 @@
+import { createHash } from "node:crypto";
+import { isAggregatorUrl, type Listing, type RoleFamily } from "@/lib/discovery/parse";
+import { summarizePosting } from "./posting-summary";
+import type { Job, JobCategory } from "./types";
+
+/** The three role families the hub reads, as the board's areas. */
+export const FAMILY_CATEGORIES: Record<RoleFamily, JobCategory> = {
+  "Digital Product Designer": {
+    slug: "digital-product-design",
+    name: "Digital Product Designer",
+    description: "Product, UX/UI and visual design roles.",
+  },
+  "UX Researcher": {
+    slug: "ux-research",
+    name: "UX Researcher",
+    description: "User research and insights roles.",
+  },
+  "UX Engineer": {
+    slug: "ux-engineering",
+    name: "UX Engineer",
+    description: "Design engineering and front-end UX roles.",
+  },
+};
+
+export const CATEGORIES: JobCategory[] = Object.values(FAMILY_CATEGORIES);
+
+function slugify(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/** The board writes places as hashtags ("#remote #US", "#NewYorkCity, NY"); show them as plain text. */
+export function tidyLocation(raw: string): string | undefined {
+  const t = raw.replace(/#/g, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/\s+/g, " ").trim();
+  if (!t) return undefined;
+  if (/^remote\b/i.test(t)) return ["Remote", ...t.split(" ").slice(1)].join(" · ");
+  return t;
+}
+
+/** One board listing as a Job. Only facts the board gave. */
+export function listingToJob(l: Listing, postingText?: string | null, originalUrl?: string): Job {
+  const posted = summarizePosting(postingText);
+  const hash = createHash("sha1").update(l.url).digest("hex").slice(0, 6);
+  const slug = `${slugify(`${l.title} ${l.company}`).slice(0, 70)}-${hash}`;
+  return {
+    id: slug,
+    slug,
+    title: l.title,
+    company: l.company || "Company not listed",
+    categorySlug: FAMILY_CATEGORIES[l.family].slug,
+    workMode: /^#?remote\b/i.test(l.location.trim()) ? "remote" : undefined,
+    location: tidyLocation(l.location),
+    pay: l.pay ?? posted.pay,
+    summary: posted.summary,
+    experience: posted.experience,
+    postingRead: Boolean(postingText),
+    postedAt: l.emailDate.slice(0, 10),
+    applyUrl: [originalUrl, l.url].find((u) => u && !isAggregatorUrl(u)),
+    source: l.source,
+  };
+}
+
+export function listingsToJobs(listings: Listing[], texts: Map<string, string> = new Map(), originals: Map<string, string> = new Map()): Job[] {
+  const jobs = listings.map((l) => {
+    const original = originals.get(l.url);
+    // Prefer the original posting's own text; fall back to the board copy of the same posting.
+    return listingToJob(l, (original && texts.get(original)) || texts.get(l.url), original);
+  });
+  const seen = new Set<string>();
+  return jobs.filter((j) => !seen.has(j.slug) && seen.add(j.slug));
+}

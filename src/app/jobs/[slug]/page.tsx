@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Badge, WORK_MODE_TONES } from "@/components/badge";
 import { JobCard } from "@/components/job-card";
@@ -8,39 +10,21 @@ import {
   EMPLOYMENT_TYPE_LABELS,
   WORK_MODE_LABELS,
   formatPostedDate,
-  formatSalary,
-  getAllJobSlugs,
   getCategories,
   getJobBySlug,
   getRelatedJobs,
 } from "@/lib/jobs";
 
-export async function generateStaticParams() {
-  const slugs = await getAllJobSlugs();
-  return slugs.map((slug) => ({ slug }));
-}
-
 export async function generateMetadata({ params }: PageProps<"/jobs/[slug]">): Promise<Metadata> {
+  await connection();
   const { slug } = await params;
   const job = await getJobBySlug(slug);
   if (!job) return { title: "Role not found" };
-  return { title: job.title, description: job.summary };
+  return { title: job.title, description: `${job.company} · ${job.location ?? "Location not listed"}` };
 }
 
-function Section({ title, items }: { title: string; items: string[] }) {
-  return (
-    <section className="mt-12">
-      <h2 className="font-display text-2xl font-medium tracking-tight">{title}</h2>
-      <ul className="star-list mt-4 space-y-3 leading-relaxed text-foreground/85">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
+async function JobDetail({ params }: { params: PageProps<"/jobs/[slug]">["params"] }) {
+  await connection();
   const { slug } = await params;
   const job = await getJobBySlug(slug);
   if (!job) notFound();
@@ -82,36 +66,41 @@ export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
           <header>
             <div className="flex flex-wrap items-center gap-2">
               {category ? <Badge tone="pink">{category.name}</Badge> : null}
-              <Badge tone={WORK_MODE_TONES[job.workMode]}>{WORK_MODE_LABELS[job.workMode]}</Badge>
-              <Badge>{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</Badge>
+              {job.workMode ? <Badge tone={WORK_MODE_TONES[job.workMode]}>{WORK_MODE_LABELS[job.workMode]}</Badge> : null}
+              {job.employmentType ? <Badge>{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</Badge> : null}
             </div>
             <h1 className="font-display mt-5 text-4xl font-medium leading-[1.05] tracking-tight sm:text-6xl">
               {job.title}
             </h1>
             <p className="eyebrow mt-4 !tracking-[0.14em]">{job.company}</p>
             <p className="mt-2 text-muted">
-              {job.location} · Posted {formatPostedDate(job.postedAt)}
+              {job.location ?? "Location not listed"} · Posted {formatPostedDate(job.postedAt)}
             </p>
           </header>
 
           <section className="mt-10">
             <h2 className="font-display text-2xl font-medium tracking-tight">About the role</h2>
-            <p className="mt-4 text-lg leading-relaxed text-foreground/85">{job.overview}</p>
+            <p className="mt-4 text-lg leading-relaxed text-foreground/85">
+              {job.summary ?? (job.postingRead ? "The posting has no role description to summarize." : "Posting text not available yet.")}
+            </p>
+            {job.summary ? <p className="mt-2 text-sm text-muted">Quoted from the posting.{job.applyUrl ? " Open it for the full description." : ""}</p> : null}
+            <p className="mt-3 text-sm text-muted">Sourced by {job.source}</p>
           </section>
-
-          <Section title="What you'll do" items={job.responsibilities} />
-          <Section title="What they're looking for" items={job.requirements} />
-          {job.niceToHave?.length ? <Section title="Nice to have" items={job.niceToHave} /> : null}
-          <Section title="Benefits" items={job.benefits} />
 
           <section id="apply" className="glass relative mt-14 overflow-hidden rounded-3xl p-8">
             <Sparkle size={18} color="var(--pink)" className="absolute right-6 top-6" />
             <Sparkle size={11} color="var(--sky)" delay={1.2} className="absolute right-14 top-12" />
             <h2 className="font-display text-2xl font-medium tracking-tight">Apply</h2>
-            <p className="mt-2 text-muted">Applications for this role are handled by {job.company}.</p>
-            <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-5">
-              Apply at {job.company} ↗
-            </a>
+            {job.applyUrl ? (
+              <>
+                <p className="mt-2 text-muted">Applications for this role are handled by {job.company}, on the original posting.</p>
+                <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-5">
+                  Open the original posting ↗
+                </a>
+              </>
+            ) : (
+              <p className="mt-2 text-muted">The original posting link for this role could not be found, so there is no link to show.</p>
+            )}
           </section>
         </article>
 
@@ -130,31 +119,30 @@ export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
               </div>
               <div>
                 <dt className="text-muted">Employment type</dt>
-                <dd className="font-medium">{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</dd>
+                <dd className="font-medium">{job.employmentType ? EMPLOYMENT_TYPE_LABELS[job.employmentType] : "Not listed"}</dd>
               </div>
               <div>
                 <dt className="text-muted">Work mode</dt>
-                <dd className="font-medium">{WORK_MODE_LABELS[job.workMode]}</dd>
+                <dd className="font-medium">{job.workMode ? WORK_MODE_LABELS[job.workMode] : "Not listed"}</dd>
               </div>
               <div>
                 <dt className="text-muted">Location</dt>
-                <dd className="font-medium">{job.location}</dd>
+                <dd className="font-medium">{job.location ?? "Not listed"}</dd>
               </div>
-              {job.salary ? (
-                <div>
-                  <dt className="text-muted">Compensation</dt>
-                  <dd className="font-medium">{formatSalary(job.salary)}</dd>
-                </div>
-              ) : null}
+              <div>
+                <dt className="text-muted">Experience</dt>
+                <dd className="font-medium">{job.experience ?? (job.postingRead ? "Not stated" : "Not listed")}</dd>
+              </div>
+              <div>
+                <dt className="text-muted">Compensation</dt>
+                <dd className="font-medium">{job.pay ?? (job.postingRead ? "Not stated" : "Not listed")}</dd>
+              </div>
             </dl>
-            <a
-              href={job.applyUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-primary mt-6 w-full"
-            >
-              Apply for this role ↗
-            </a>
+            {job.applyUrl ? (
+              <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary mt-6 w-full">
+                Open the original posting ↗
+              </a>
+            ) : null}
           </div>
         </aside>
       </div>
@@ -173,5 +161,14 @@ export default async function JobPage({ params }: PageProps<"/jobs/[slug]">) {
         </section>
       ) : null}
     </div>
+  );
+}
+
+export default function JobPage({ params }: PageProps<"/jobs/[slug]">) {
+  // The role is looked up at request time (roles come from the cached UX Jobs board), so it streams in behind Suspense.
+  return (
+    <Suspense fallback={null}>
+      <JobDetail params={params} />
+    </Suspense>
   );
 }

@@ -1,6 +1,6 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { dedupeListings, parseBoardCards, parseBoardFeed, type Listing } from "./parse";
+import { dedupeListings, isAggregatorUrl, originalLinkFromBoardPage, parseBoardCards, parseBoardFeed, type Listing } from "./parse";
 
 /**
  * Roles from the UX Jobs board (jobs.uxjobs.io), the site behind the UX Jobs
@@ -77,4 +77,48 @@ export async function getBoardListings(now: Date = new Date()): Promise<BoardRes
     // an unwritable cache only means the next load asks again
   }
   return fresh;
+}
+
+const ORIGINALS_FILE = path.join(process.cwd(), ".data", "ux-originals.json");
+type Originals = Record<string, { at: string; original: string | null }>;
+
+/**
+ * Original posting links for roles whose only link is a UX Jobs role page: the
+ * page's own Apply button names the employer's posting. Same polite rules as
+ * the rest of this file (fixed host, one second apart, cached on this Mac); a
+ * link found is kept for good, a miss is tried again after a day. At most
+ * `max` pages are read per call, so a first run fills in over a few loads.
+ */
+export async function resolveOriginalLinks(urls: string[], opts: { max?: number; budgetMs?: number } = {}): Promise<Map<string, string>> {
+  const { max = 8, budgetMs = 9000 } = opts;
+  let cache: Originals = {};
+  try {
+    cache = JSON.parse(await readFile(ORIGINALS_FILE, "utf8")) as Originals;
+  } catch {
+    // nothing cached yet
+  }
+  const now = Date.now();
+  const todo = urls.filter((u) => isAggregatorUrl(u) && new URL(u).hostname === "jobs.uxjobs.io" && !(cache[u] && (cache[u].original || now - Date.parse(cache[u].at) < 86_400_000))).slice(0, max);
+  const deadline = now + budgetMs;
+  for (const u of todo) {
+    if (Date.now() > deadline) break;
+    try {
+      cache[u] = { at: new Date().toISOString(), original: originalLinkFromBoardPage(await get(u, "text/html")) };
+    } catch {
+      cache[u] = { at: new Date().toISOString(), original: null };
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (todo.length) {
+    try {
+      await mkdir(path.dirname(ORIGINALS_FILE), { recursive: true });
+      await writeFile(ORIGINALS_FILE, JSON.stringify(cache), { mode: 0o600 });
+      await chmod(ORIGINALS_FILE, 0o600);
+    } catch {
+      // an unwritable cache only means the next load asks again
+    }
+  }
+  const out = new Map<string, string>();
+  for (const u of urls) if (cache[u]?.original) out.set(u, cache[u].original as string);
+  return out;
 }

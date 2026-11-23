@@ -1,11 +1,14 @@
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { JobCard } from "@/components/job-card";
 import { SectionHeading } from "@/components/section-heading";
 import { Sparkle, SparkleField } from "@/components/sparkle";
 import { coreBeliefs, mission, siteConfig } from "@/content/site";
 import { getCategories, getCategoryCounts, getFeaturedJobs } from "@/lib/jobs";
 
-export default async function Home() {
+async function HomeContent() {
+  await connection();
   const [categories, counts, featured] = await Promise.all([
     getCategories(),
     getCategoryCounts(),
@@ -145,7 +148,7 @@ export default async function Home() {
 
       {/* Featured roles */}
       <section className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
-        <SectionHeading eyebrow="Hand-picked" title="Featured roles" />
+        <SectionHeading eyebrow="From the UX Jobs board" title="Newest roles" />
         <div className="mt-8 grid gap-4 lg:grid-cols-3">
           {featured.map((job) => (
             <JobCard key={job.id} job={job} categoryName={categoryNames[job.categorySlug]} />
@@ -158,5 +161,14 @@ export default async function Home() {
         </div>
       </section>
     </>
+  );
+}
+
+export default function Home() {
+  // The roles are read from the cached UX Jobs board at request time, so the page streams in behind Suspense.
+  return (
+    <Suspense fallback={null}>
+      <HomeContent />
+    </Suspense>
   );
 }

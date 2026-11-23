@@ -221,3 +221,30 @@ export function dedupeListings(listings: Listing[]): Listing[] {
       return true;
     });
 }
+
+/** Job boards and aggregators: a link to one of these is not the original posting. */
+const AGGREGATOR_HOST = /(^|\.)(uxjobs\.io|uxjobs\.pro|linkedin\.com|indeed\.com|glassdoor\.com|ziprecruiter\.com|builtin\.com|wellfound\.com|angel\.co|otta\.com|welcometothejungle\.com|monster\.com|simplyhired\.com|dribbble\.com|remoteok\.com|weworkremotely\.com|flexjobs\.com|jooble\.org|talent\.com|jobright\.ai|careerbuilder\.com)$/i;
+
+export function isAggregatorUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol !== "https:" || AGGREGATOR_HOST.test(u.hostname);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The employer's own posting link on a UX Jobs role page: the page's "Apply"
+ * button points at the original posting. Returns null when there is none, or
+ * when it points at another board.
+ */
+export function originalLinkFromBoardPage(html: string): string | null {
+  for (const m of html.matchAll(/<a\b([^>]*)>/gi)) {
+    const attrs = m[1];
+    if (!/class="[^"]*\bapply\b[^"]*"/i.test(attrs)) continue;
+    const href = decodeEntities(attrs.match(/href="([^"]+)"/i)?.[1] ?? "");
+    if (href && !isAggregatorUrl(href)) return href;
+  }
+  return null;
+}

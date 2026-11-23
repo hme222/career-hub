@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { JobFilterBar } from "@/components/job-filters";
 import { JobCard } from "@/components/job-card";
@@ -86,15 +87,19 @@ async function AlertJobsSection({ q }: { q?: string }) {
  * <Suspense> boundary while the page header is prerendered.
  */
 async function JobsBrowser({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  await connection();
   const categories = await getCategories();
   const filters = parseFilters(await searchParams, categories.map((c) => c.slug));
-  const jobs = await getJobs(filters);
+  const [jobs, everyJob] = await Promise.all([getJobs(filters), getJobs()]);
+  // Only offer filters the board's roles actually state; it does not list employment type for any role.
+  const types = [...new Set(everyJob.flatMap((j) => (j.employmentType ? [j.employmentType] : [])))];
+  const modes = [...new Set(everyJob.flatMap((j) => (j.workMode ? [j.workMode] : [])))];
   const categoryNames = Object.fromEntries(categories.map((c) => [c.slug, c.name]));
 
   return (
     <>
       <div className="mt-8">
-        <JobFilterBar categories={categories} values={filters} />
+        <JobFilterBar categories={categories} values={filters} types={types} modes={modes} />
       </div>
 
       <Suspense fallback={null}>
