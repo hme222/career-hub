@@ -118,6 +118,52 @@ describe("withAiBudget", () => {
     expect(d.settle).toHaveBeenCalledWith(7, 3);
   });
 
+  it("rounds a fractional actual up to whole cents", async () => {
+    setCaps("150", "5000");
+    const d = deps(true);
+    await withAiBudget(d, 7, async () => ({ result: "x", actualCents: 3.4 }));
+    expect(d.settle).toHaveBeenCalledWith(7, 4);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])("settles the full reservation when actual is %s", async (bad) => {
+    setCaps("150", "5000");
+    const d = deps(true);
+    await withAiBudget(d, 7, async () => ({ result: "x", actualCents: bad }));
+    expect(d.settle).toHaveBeenCalledWith(7, 7);
+  });
+
+  it("settles 0 when actual is negative", async () => {
+    setCaps("150", "5000");
+    const d = deps(true);
+    await withAiBudget(d, 7, async () => ({ result: "x", actualCents: -2 }));
+    expect(d.settle).toHaveBeenCalledWith(7, 0);
+  });
+
+  it("rounds a fractional estimate up and settles with the same reserved number", async () => {
+    setCaps("150", "5000");
+    const d = deps(true);
+    await withAiBudget(d, 6.2, async () => ({ result: "x", actualCents: 3 }));
+    expect(d.reserve).toHaveBeenCalledWith(7, 150, 5000);
+    expect(d.settle).toHaveBeenCalledWith(7, 3);
+  });
+
+  it("releases the rounded reservation when run throws on a fractional estimate", async () => {
+    setCaps("150", "5000");
+    const d = deps(true);
+    await expect(withAiBudget(d, 6.2, async () => { throw new Error("x"); })).rejects.toThrow("x");
+    expect(d.settle).toHaveBeenCalledWith(7, 0);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, -3, 0])("refuses without reserving when the estimate is %s", async (bad) => {
+    setCaps("150", "5000");
+    const d = deps(true);
+    const run = vi.fn();
+    const r = await withAiBudget(d, bad, run);
+    expect(r.ok).toBe(false);
+    expect(d.reserve).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("settles with 0 and rethrows the original error when run throws", async () => {
     setCaps("150", "5000");
     const d = deps(true);

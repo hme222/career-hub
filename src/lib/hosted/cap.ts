@@ -45,11 +45,13 @@ export const CAP_REFUSAL = "AI answers are not available for your hub right now.
 
 export async function withAiBudget<T>(
   deps: CapDeps,
-  est: number,
+  estimate: number,
   run: () => Promise<{ result: T; actualCents: number }>,
 ): Promise<BudgetResult<T>> {
   const { perUserCents, ceilingCents } = capConfig();
-  if (perUserCents <= 0 || ceilingCents <= 0) return { ok: false, message: CAP_REFUSAL };
+  // SQL takes whole cents: round the reservation up once and use that same number for reserve and settle.
+  const est = Number.isFinite(estimate) ? Math.max(0, Math.ceil(estimate)) : 0;
+  if (est <= 0 || perUserCents <= 0 || ceilingCents <= 0) return { ok: false, message: CAP_REFUSAL };
   if (!(await deps.reserve(est, perUserCents, ceilingCents))) return { ok: false, message: CAP_REFUSAL };
 
   let out: { result: T; actualCents: number };
@@ -64,7 +66,10 @@ export async function withAiBudget<T>(
     throw err;
   }
   try {
-    await deps.settle(est, out.actualCents);
+    // Whole cents, rounded up. Non-finite falls back to the reservation (never toward free); negative is 0.
+    const a = out.actualCents;
+    const actual = Number.isFinite(a) ? Math.max(0, Math.ceil(a)) : est;
+    await deps.settle(est, actual);
   } catch {
     // The answer was already paid for; keep it. The reservation stays held, which errs toward the cap.
     console.error("ai cap: could not settle reservation");
