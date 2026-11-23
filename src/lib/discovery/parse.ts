@@ -144,6 +144,71 @@ export function parseWellfound(html: string, emailDate: string): Parsed {
   return { listings, suspicious: state.suspicious };
 }
 
+const BOARD_SOURCE = "UX Jobs board";
+const decodeEntities = (t: string) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'");
+
+/** A place in the same hashtag form the newsletter uses, so one location check serves every source. */
+function boardLocation(city: string, country: string, remote: boolean, workplace: string): string {
+  if (/new\s*york/i.test(city)) return "#NewYorkCity, NY";
+  if (remote || /remote/i.test(workplace)) return country === "US" || country === "" ? "#remote #US" : `#remote ${country}`;
+  return `#${city.replace(/\s+/g, "")}${country ? `, ${country}` : ""}`;
+}
+
+/**
+ * Role cards on a UX Jobs board page (a location or topic page). Each card
+ * carries data-* facts and the employer's own apply link. Text is a stranger's
+ * writing: it is entity-decoded, run through the same filters and posting guard
+ * as every other source, and never followed as instructions.
+ */
+export function parseBoardCards(html: string): Parsed {
+  const listings: Listing[] = [];
+  const state = { suspicious: 0 };
+  for (const m of html.matchAll(/<article class="card"([^>]*)>([\s\S]*?)<\/article>/g)) {
+    const attr = (k: string) => decodeEntities(m[1].match(new RegExp(`data-${k}="([^"]*)"`))?.[1] ?? "");
+    const url = decodeEntities(m[2].match(/class="card-link" href="(https:\/\/[^"]+)"/)?.[1] ?? "");
+    const heading = decodeEntities((m[2].match(/<h2 class="card-title">([\s\S]*?)<\/h2>/)?.[1] ?? "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    const cut = heading.lastIndexOf(" - ");
+    const published = Number(attr("published"));
+    if (!url || cut < 1 || !Number.isFinite(published) || published <= 0) continue;
+    accept(listings, state, {
+      title: heading.slice(0, cut).trim(),
+      company: heading.slice(cut + 3).trim(),
+      location: boardLocation(attr("city"), attr("country"), attr("remote") === "1", attr("workplace")),
+      url,
+      source: BOARD_SOURCE,
+      emailDate: new Date(published).toISOString(),
+      type: attr("type"),
+    });
+  }
+  return { listings, suspicious: state.suspicious };
+}
+
+/** The board's documented partner feed (JSON): one entry per role, with the role's own board page as its link. */
+export function parseBoardFeed(json: unknown): Parsed {
+  const listings: Listing[] = [];
+  const state = { suspicious: 0 };
+  const items = (json && typeof json === "object" ? (json as { jobs?: unknown; items?: unknown; roles?: unknown }) : {});
+  const rows = [items.jobs, items.items, items.roles, Array.isArray(json) ? json : null].find(Array.isArray) as unknown[] | undefined;
+  for (const r of rows ?? []) {
+    if (!r || typeof r !== "object") continue;
+    const o = r as Record<string, unknown>;
+    const str = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
+    const url = str("url");
+    const when = Date.parse(str("posted_at"));
+    if (!/^https:\/\//.test(url) || !str("title") || Number.isNaN(when)) continue;
+    accept(listings, state, {
+      title: str("title"),
+      company: str("company"),
+      location: boardLocation(str("location"), str("country"), o.remote === true || str("remote") === "true", str("workplace")),
+      url,
+      source: BOARD_SOURCE,
+      emailDate: new Date(when).toISOString(),
+      pay: str("salary") || undefined,
+    });
+  }
+  return { listings, suspicious: state.suspicious };
+}
+
 /** One entry per posting, newest email first. */
 export function dedupeListings(listings: Listing[]): Listing[] {
   const seen = new Set<string>();

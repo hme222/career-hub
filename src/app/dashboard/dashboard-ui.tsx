@@ -235,6 +235,9 @@ function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (
         {ranked.all.filter((j) => j.employment === "full-time").length} full-time jobs{ranked.all.some((j) => j.employment === "interim") ? ` (and ${ranked.all.filter((j) => j.employment === "interim").length} contract or part-time)` : ""} in New York or remote US, each rated from its full posting.
         {ranked.skipped ? ` ${ranked.skipped} hidden: already in your pipeline or you applied there.` : ""}
       </p>
+      {ranked.all.some((j) => j.source === "UX Jobs board") ? (
+        <p className="mt-1 text-xs text-[var(--muted)]">Includes roles from the <a href="https://jobs.uxjobs.io/" target="_blank" rel="noreferrer" className="underline">UX Jobs board</a>. Sourced by UX Jobs.</p>
+      ) : null}
       {(() => {
         const signIn = (ranked.unread ?? []).filter((u) => needsSignIn(u.url));
         const unread = (ranked.unread ?? []).filter((u) => !needsSignIn(u.url));
