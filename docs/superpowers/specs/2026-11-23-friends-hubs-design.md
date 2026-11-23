@@ -1,0 +1,110 @@
+# Friends' hubs: private accounts for people Hillary knows
+
+Date: 2026-11-23. Status: draft for Hillary's approval.
+
+## Intent and why
+
+Hillary wants people she knows to each have their own private career hub, like hers: a profile, a job pipeline, fit checks and an "Ask your hub" chat. She said: "just friends and people I know for now", and "each person gets their hub", private to them.
+
+Today the app is single-owner and local only. It binds to 127.0.0.1, keeps one profile in `.data/profile.json`, a pipeline in `.data/jobs.sqlite`, chats in `.data/chats.json`, and signs only the owner in (Google sign-in checked against `OWNER_EMAIL`). To let friends use it, it has to be hosted, with real accounts and a real database.
+
+## Goals
+
+- A friend she invites can sign in, fill their own profile, track jobs, run fit checks and ask the chat questions.
+- No friend can read, guess or infer another friend's data, or Hillary's.
+- Hillary decides who gets in and can remove a person and all their data.
+- AI use by friends runs on Hillary's Anthropic key, with a per-person cap she controls.
+
+## Non-goals (for now)
+
+- Open sign-up, strangers, public pages, shared results links, a privacy policy and terms (the ROADMAP's "public" surface is a later step; this is invite-only).
+- Moving Hillary's own hub off her Mac. Her data stays local.
+- Billing, teams, mobile apps.
+
+## Anti-goals (would make this a failure even if it works)
+
+- Any path where one user's data shows up for another user, including through the chat, search, logs or errors.
+- Hillary's application documents, `.data/` files, Gmail/LinkedIn data or keys ending up on the server.
+- A friend's usage running up an uncapped AI bill.
+- Storing government IDs, financial identifiers or self-identification answers (already forbidden by `src/lib/profile/schema.ts`; stays forbidden).
+
+## Constraints
+
+- Next.js 16.4 (read `node_modules/next/dist/docs/` before writing code, per AGENTS.md), React 19, zod 4, vitest.
+- Existing per-person stores are file/SQLite based: profile (`src/lib/profile/store.ts`), pipeline (`src/lib/jobs/pipeline.ts`), chats (`src/lib/chats/store.ts`), programs (`src/lib/programs/store.ts`).
+- `src/lib/jobs/index.ts` already says pages import data only through the access layer so Supabase can slot in. Follow that pattern.
+- The AI key is read from `ANTHROPIC_API_KEY` on the server and never leaves it (`src/lib/ai/ask-claude.ts`).
+- Per CLAUDE.md: `npm test` and `npm run lint` pass before any change is called done; never print or commit secrets; nothing is sent externally (invites, emails) without Hillary's explicit approval.
+
+## Approaches considered
+
+1. **Hosted app, invite-only accounts on Vercel + Supabase (chosen by Hillary).** Supabase Auth plus Postgres with row-level security, so the database refuses cross-user reads even if app code has a bug. Managed backups and patching. Roadmap already names Supabase for sign-in. Trade-off: stores must be rewritten against a database, and Hillary becomes responsible for friends' data on a hosted service.
+2. **Self-host on Hillary's Mac or a server with per-user folders.** Smallest code change, but friends' data would sit next to her own, her Mac would need to be internet-reachable, and backups and patching are hers. Rejected.
+3. **Each friend runs their own copy locally.** No hosting, maximum privacy, but needs Node and their own key; not a site for non-developers. Rejected.
+
+Hillary picked approach 1 and said friends use her Anthropic key with a cap.
+
+## Design (approach 1)
+
+### Accounts and access
+- Supabase Auth with email sign-in links. Sign-up is closed except for emails on an `invites` allowlist that only Hillary can edit (my call: a small admin page behind her own login, or a script she runs; builder chooses).
+- Every data row carries `user_id` and has row-level security so a signed-in user only reaches their own rows. The server never uses the service-role key for ordinary page requests.
+- Hillary's existing Google owner session keeps working for the local hub unchanged.
+- Hillary can delete a user and all their rows. Users can export and delete their own data from their hub (my call: needed so "private" is a promise she can keep).
+
+### What each friend gets in v1 (my call, Hillary to confirm)
+- Profile (identity, education, experience, skills).
+- Job pipeline: they add a posting by pasting a link or text; stages, follow-up and stale dates as today.
+- Fit check and listing check on a posting.
+- "Ask your hub" chat, over only their own data, with saved chats.
+
+### What friends do not get in v1 (my call)
+- Gmail/LinkedIn import and email discovery, portfolio/Vercel analytics, application packets and `application-docs`, the MCP server and `fill-application` skill, admissions programs. These are tied to Hillary's own accounts and files.
+- The "private" tier profile fields (street address, work authorization, salary expectation and so on). Those are for filling forms on a verified page, which is not part of v1. The hosted profile stores the "standard" tier only.
+
+### Data layer
+- Replace the file/SQLite stores with an interface per store (profile, pipeline, chats) that takes a `userId`. The current file implementations stay for Hillary's local hub; a Supabase implementation serves hosted users. Pages and actions call the interface only.
+- Tables: `profiles`, `pipeline_items` (keep the deterministic job key, unique per user), `chats`, `invites`, `ai_usage`.
+- Logs and audit entries name fields and ids, never values (matches the existing security practice).
+
+### AI use and the cap
+- All AI calls from friends go through one server function that checks the cap before calling Anthropic and records usage after.
+- Usage is counted per user per calendar month using the token cost estimate `ask-claude.ts` already computes. Default cap is a configurable dollar amount per person (my call: start small, for example a few dollars per person per month; Hillary sets the number). A global monthly ceiling acts as a kill switch.
+- When a friend hits the cap, AI features turn off with a plain message; the non-AI parts keep working.
+- Prompt-injection posture stays as today: pasted postings are treated as data, and each question's data block contains only that user's rows.
+
+### Hosting and secrets
+- Deploy to Vercel. Supabase URL, anon key, service-role key and `ANTHROPIC_API_KEY` live in the host's environment settings, never in the repo.
+
+## Left to the builder
+
+- Exact table columns, migrations and RLS policy text.
+- Whether the invite admin is a page or a script.
+- Which Claude model friends' chats use (the owner hub uses claude-opus-5-5; a cheaper model may fit the cap better).
+- UI for sign-in, empty states and cap messages, matching the existing look.
+- Test strategy, including tests that prove one user cannot read another's rows.
+
+## Open items for Hillary
+
+- Confirm the v1 feature list and exclusions above.
+- Set the per-person monthly cap and the overall ceiling.
+- Where do friends' jobs come from? My call is paste a link or text; there is no email discovery for them.
+
+## Calls made after the builder check (mine, not Hillary's; she can overrule)
+
+- **One repo, two modes.** The hosted build runs with `HUB_MODE=hosted`. In that mode the owner Google session, Gmail/LinkedIn/Vercel code, packets, `application-docs`, programs and the MCP server are not routed or imported, and the Supabase stores are selected. The local hub keeps the file stores. The hosted deployment never receives `.data/` or `application-docs/`.
+- **The chat is rebuilt for friends.** `src/lib/ai/snapshot.ts` today builds the data block from Gmail mail, LinkedIn applications, portfolio stats and discovery scores, all owner-only. Friends get a new, smaller data block built only from their own profile and pipeline rows. Nothing in it reads a shared file or cache.
+- **Usage writes.** `ai_usage` is written by a security-definer database function, not by the user's own session and not with the service-role key on ordinary requests, so a user cannot edit their own usage.
+- **Cap semantics.** The cap is checked and reserved before the call (a worst-case estimate), then adjusted to actual tokens afterward. Month boundaries use UTC. A small overshoot from concurrent requests is acceptable; the global ceiling is the hard stop.
+- **No migration.** Hillary's local data is not imported into hosted accounts.
+- **Sign-in and invites.** Email sign-in links only. Adding someone to `invites` does not send anything; Hillary tells each friend herself, which keeps the "nothing sent without approval" rule intact.
+- **Deleting a user** hard-deletes their rows and their auth record and writes an audit entry with ids only. Provider backups age out on the provider's schedule; the doc must not promise instant erasure from backups.
+- **Hosting.** Free tiers of Vercel and Supabase are assumed. An idle free Supabase project pauses; acceptable for friends, noted as a known limit.
+- **Standard-tier profile.** The builder must check that fit check and chat do not depend on any private-tier field and drop or degrade the feature if one does.
+- **Pasted links.** `src/lib/discovery/page-reader.ts` already fetches URLs and resolves DNS before fetching. On the hosted server it must be re-verified against SSRF (no private or metadata addresses, redirects re-checked) before friends can use it. Pasted text works without it.
+
+## Hillary's answers (2026-11-23)
+
+- **v1 features confirmed:** profile, job pipeline, fit check, chat. Excluded: Gmail/LinkedIn import, packets, MCP tools, private-tier fields.
+- **Pasted links:** text only in v1. Friends paste posting text; the server does not fetch URLs. Link fetching is deferred until the SSRF re-check is done.
+- **Cap amounts: MISSING.** Hillary has not given the per-friend monthly amount or the overall monthly ceiling. Both are config values, so building can start, but they must be set before any friend is invited. Do not invent defaults in code beyond a disabled-AI fallback (cap of 0 until set).
