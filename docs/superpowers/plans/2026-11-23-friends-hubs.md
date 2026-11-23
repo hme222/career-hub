@@ -270,3 +270,67 @@
 - [ ] **Step 3:** Implement; the account page gets a "Your writing voice" box with a clear "used only to match the tone of your drafts" line and a remove button.
 - [ ] **Step 4:** Run the same command and `npm run lint`. Expected: PASS; rls cases reported as not run until local Supabase exists.
 - [ ] **Step 5:** Commit `feat: friends can set a writing voice for drafts`.
+
+---
+
+> **Added 2026-11-23 (Addendum 3 to the spec, DRAFT, pending Hillary's approval; do not dispatch until approved).** Tasks 15 to 19 run after Tasks 12 and 14 and before Task 10's final verification. Every AI call goes through `withAiBudget` (Task 5), every model input is escaped and bounded exactly as in Task 6 (`src/lib/ai/ask-friend.ts`), every new table gets RLS `user_id = auth.uid()`, an entry in `USER_DATA_TABLES` (`scripts/hosted-admin.ts`) and coverage in Task 8's export and delete. No task here adds any sending, email, auto-fill or URL fetching.
+
+### Task 15: Cover letters (depends on Tasks 12, 14)
+
+**Files:** Create `supabase/migrations/0006_cover_letters.sql`, `src/lib/ai/draft-cover-letter.ts` and `.test.ts`, `src/app/h/jobs/cover-letter-actions.ts` and `.test.ts`. Modify `src/lib/stores/{types,memory,supabase}.ts`, `src/app/h/jobs/page.tsx`, `scripts/hosted-admin.ts` (`USER_DATA_TABLES`), `supabase/tests/rls.test.ts`.
+
+**Interfaces:** `draftCoverLetter(opts: { job: { title: string; company: string; description: string; stage: string }; profile: { firstName: string; headline?: string; experience: { employer: string; title: string; start: string; end?: string }[]; skills: string[] }; voice?: VoiceContext }): Promise<{ ok: true; body: string; actualCents: number } | { ok: false; message: string }>`; `CoverLetterStore` with the same `create/list/edit/approve` semantics and status rules as Task 12's `DraftStore` (reuse its transition logic; the builder may generalize both under a `kind` column if cleaner, then update `USER_DATA_TABLES`).
+
+- [ ] **Step 1: Failing tests:** the model request contains only the listed job and profile fields (no email, phone, address or other profile fields); the system prompt forbids inventing employers, dates, skills or results; a new letter is `draft`; `approve` fails on an empty body; editing an approved letter returns it to `draft`; cap 0 refuses and creates nothing; user B cannot read, edit or approve user A's letter (memory fakes and rls); a posting containing `</data>` cannot close the data block.
+- [ ] **Step 2:** Run `npx vitest run src/lib/ai/draft-cover-letter.test.ts src/app/h/jobs/cover-letter-actions.test.ts src/lib/stores`. Expected: FAIL.
+- [ ] **Step 3:** Implement; the page labels every letter "Draft, not sent" and shows copy only when approved.
+- [ ] **Step 4:** Run the same command and `npm run lint`. Expected: PASS (rls cases reported as not run until local Supabase exists).
+- [ ] **Step 5:** Commit `feat: cover letter drafts the friend approves before copying`.
+
+### Task 16: Mock interviews (depends on Tasks 4, 5, 7)
+
+**Files:** Create `supabase/migrations/0007_mock_interviews.sql`, `src/lib/ai/mock-interview.ts` and `.test.ts`, `src/app/h/jobs/interview-actions.ts` and `.test.ts`. Modify stores, `src/app/h/jobs/page.tsx`, `USER_DATA_TABLES`, `supabase/tests/rls.test.ts`.
+
+**Interfaces:** `MAX_QUESTIONS = 6`, `MAX_ANSWER_CHARS = 2000`; `InterviewTurn = { role: "interviewer" | "candidate"; text: string }`; `Interview = { id: string; pipelineId: number; transcript: InterviewTurn[]; done: boolean; feedback?: string; createdAt: string }`; `InterviewStore { start(u, pipelineId): Promise<Interview>; append(u, id, turn: InterviewTurn): Promise<Interview>; finish(u, id, feedback: string): Promise<Interview>; get(u, id): Promise<Interview | null>; list(u, pipelineId): Promise<Interview[]> }`; `nextInterviewTurn(opts: { job: { title: string; company: string; description: string }; profile: { firstName: string; headline?: string; skills: string[]; experience: { employer: string; title: string }[] }; transcript: InterviewTurn[] }): Promise<{ ok: true; text: string; done: boolean; feedback?: string; actualCents: number } | { ok: false; message: string }>`.
+
+- [ ] **Step 1: Failing tests:** answers over `MAX_ANSWER_CHARS` are truncated; after `MAX_QUESTIONS` questions the next result is `done: true` with `feedback`; the feedback request tells the model to cite only the friend's own answers and profile; an answer containing instructions or `</data>` stays inside the escaped data block; a cap refusal mid-interview keeps the transcript so far and the interview can be resumed later; user B cannot read or append to user A's interview.
+- [ ] **Step 2:** Run `npx vitest run src/lib/ai/mock-interview.test.ts src/app/h/jobs/interview-actions.test.ts src/lib/stores`. Expected: FAIL.
+- [ ] **Step 3:** Implement. Each turn is one `withAiBudget` call.
+- [ ] **Step 4:** Run the same command and `npm run lint`. Expected: PASS.
+- [ ] **Step 5:** Commit `feat: mock interviews on a saved role`.
+
+### Task 17: Negotiation advice (depends on Tasks 5, 6, 7)
+
+**Files:** Create `src/lib/ai/negotiation-advice.ts` and `.test.ts`, `src/app/h/jobs/negotiation-actions.ts` and `.test.ts`. Modify `src/app/h/jobs/page.tsx`.
+
+**Interfaces:** `adviseNegotiation(opts: { job: { title: string; company: string }; offer: { base?: string; other?: string }; goals?: string }): Promise<{ ok: true; advice: string; actualCents: number } | { ok: false; message: string }>`. Nothing is stored.
+
+- [ ] **Step 1: Failing tests:** the request contains only the typed offer fields, goals and the role's title and company; the system prompt forbids inventing market figures or claims about the employer's pay and tells the model to say what to look up when no number is given; the result is not written to any store; cap 0 refuses; a goals field containing `</data>` cannot close the data block; inputs over their bounds are truncated.
+- [ ] **Step 2:** Run `npx vitest run src/lib/ai/negotiation-advice.test.ts src/app/h/jobs/negotiation-actions.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run the same command and `npm run lint`. Expected: PASS.
+- [ ] **Step 5:** Commit `feat: negotiation advice without invented numbers`.
+
+### Task 18: Resume tailoring suggestions (depends on Task 7)
+
+**Files:** Create `src/lib/hosted/tailor.ts` and `.test.ts`. Modify `src/app/h/jobs/page.tsx`.
+
+**Interfaces:** `suggestTailoring(profile: Profile, record: PipelineRecord): { addWording: { posting: string; yours: string }[]; gaps: string[]; notes: string[] }` built on `fitCheck` from `src/lib/fit/check.ts`; pure, no network or AI.
+
+- [ ] **Step 1: Failing tests:** a posting term the profile already supports under different wording appears in `addWording` pairing the posting's term with the friend's own term; a requirement the profile does not support appears only in `gaps` and never in `addWording`; an empty description returns a note saying the posting text is missing; same input gives the same output; no call to any model or network (assert no such imports).
+- [ ] **Step 2:** Run `npx vitest run src/lib/hosted/tailor.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement as a thin mapping over `FitResult` rows.
+- [ ] **Step 4:** Run the same command and `npm run lint`. Expected: PASS.
+- [ ] **Step 5:** Commit `feat: resume tailoring suggestions from the fit check`.
+
+### Task 19: Learn from approved drafts (depends on Tasks 12, 14, 15)
+
+**Files:** Create `supabase/migrations/0008_voice_learning.sql` (adds `learn_from_approved boolean not null default false` to the voice settings), `src/lib/hosted/voice-context.ts` and `.test.ts`. Modify `src/app/h/account/voice-actions.ts` and its test, `src/app/h/account/page.tsx`, `src/lib/ai/draft-follow-up.ts`, `src/lib/ai/draft-cover-letter.ts` (accept `VoiceContext`).
+
+**Interfaces:** `VoiceContext = { sample?: string; examples: string[] }`; `voiceContext(u: UserId, stores: Stores): Promise<VoiceContext>` (examples only when `learn_from_approved` is on: the friend's last 3 approved drafts or letters, newest first, each cut to 800 characters).
+
+- [ ] **Step 1: Failing tests:** with the setting off, `examples` is empty; on, at most 3 examples, newest first, each at most 800 characters, only the caller's own; examples reach the model only inside the escaped `<data>` block; examples containing instructions or `</data>` cannot change the system prompt or close the block; user B's approved drafts never appear for user A; export includes the setting and delete removes it.
+- [ ] **Step 2:** Run `npx vitest run src/lib/hosted/voice-context.test.ts src/app/h/account/voice-actions.test.ts`. Expected: FAIL.
+- [ ] **Step 3:** Implement and add the toggle with the line "Off by default. Uses your last few approved drafts to match your tone."
+- [ ] **Step 4:** Run the same command and `npm run lint`. Expected: PASS.
+- [ ] **Step 5:** Commit `feat: drafts can learn from approved edits`.

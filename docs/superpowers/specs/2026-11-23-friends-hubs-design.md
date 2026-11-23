@@ -151,3 +151,26 @@ Hillary asked for two AI-personalization features in friends' hubs. Hillary also
 - UX Jobs `robots.txt` allows a generic crawler on job and company pages and disallows `/api/` and `/go/`; it blocks named AI-training crawlers and allows named user-triggered AI fetchers. It is advisory and is not a statement of terms.
 - Startup Jobs says connecting means agreeing to its API terms, which could not be read. Growth Talent's docs state no redisplay or caching rules.
 - **Consequence:** showing outside roles to friends, or adding any job-board MCP, stays out of scope until Hillary (or the owners) confirm the terms. Contacts found: Startup Jobs lists `marc@startup.jobs` and `support@startup.jobs`; none found for UX Jobs. Nothing has been sent to anyone.
+
+## Addendum 3 2026-11-23: JobCopilot-style features, everything except auto-apply (DRAFT, needs Hillary's approval)
+
+Hillary looked at the JobCopilot page on girlboss.com and asked to add its features except auto-apply. Source of the feature list: https://girlboss.com/pages/jobcopilot (the page shows no pricing, terms or privacy claims for the product, and no maker is named).
+
+### Non-goal, stated plainly
+- **No auto-apply, no auto-fill of applications, no sending of any kind.** This follows Hillary's standing rule that nothing is submitted or sent without her explicit approval, and the approved design where the app sends nothing. Every document the app writes is a draft the friend copies and uses themselves.
+
+### Added features (each runs on Hillary's key and counts against the friend's cap through `withAiBudget`; each is private to the friend, included in their export and removed by delete)
+1. **Cover letters.** From a role in the friend's pipeline, Claude drafts a cover letter from the role record, the friend's own standard-tier profile (name, headline, experience titles, employers and dates, skills) and their voice. It never invents employers, dates, skills or results. It starts as "Draft, not sent"; the friend edits and approves it before a copy button appears (same rules as follow-up drafts).
+2. **Mock interviews.** The friend practises against a role: Claude plays the interviewer, one question at a time, up to 6 questions, with each answer capped at 2000 characters. At the end it gives feedback grounded only in what the friend said and their profile. The transcript is saved on that role. This extends the interview-rehearsal skill Hillary already uses for herself.
+3. **Offer and salary negotiation advice.** The friend types the offer details and what they want; Claude suggests a negotiation approach and wording. It invents no market figures and makes no claims about what the employer pays; where the friend has not given a number it says what to look up. The advice is shown once and not stored (my call, to hold less personal data).
+4. **Resume tailoring suggestions.** Rule-based, no AI call, built on the existing fit check: for a role it shows which of the posting's terms the profile already supports but words differently, and which are gaps. A gap is never presented as something the friend has. Bullet-level review is deferred because the hosted profile has no resume bullets yet; adding them would mean storing more personal text, which is Hillary's call.
+5. **The copilot learns from your edits.** The friend can switch on "Learn from my approved drafts" (off by default, my call, because it uses their stored text in later prompts and raises cost). When on, drafts also see up to the last 3 drafts the friend approved, each cut to 800 characters, as style examples alongside their writing sample. Nothing is learned across friends.
+
+### Shared rules
+- All model inputs from the friend (notes, answers, offer details, samples, approved drafts) are data, never instructions, are placed only inside the escaped `<data>` block, and are length-bounded.
+- Every AI feature refuses with the same plain message when AI is off or the friend's cap is used, and the rest of the hub keeps working.
+- JobCopilot is a separate third-party product. Nothing here connects to it, copies its content, or claims to be it.
+
+### Missing
+- Cap amounts are still unset (AI stays off). More AI features mean each friend uses the cap faster; Hillary may want a higher per-friend amount or per-feature limits once she picks numbers.
+- The course skill is still unplaced.
