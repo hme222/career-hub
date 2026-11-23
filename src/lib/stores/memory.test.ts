@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { FOLLOW_UP_DAYS } from "../jobs/pipeline";
+import { memoryStores } from "./memory";
+
+const job = { title: "UX Designer", company: "Acme", employerDomain: "acme.com", postingUrl: "https://acme.com/j/1", source: "manual" as const, stage: "saved" as const };
+
+describe("memory pipeline", () => {
+  it("never lists one user's records for another", async () => {
+    const { pipeline } = memoryStores();
+    await pipeline.add("a", job);
+    expect(await pipeline.list("b")).toEqual([]);
+    expect(await pipeline.list("a")).toHaveLength(1);
+  });
+  it("returns the same record for the same posting per user, separate records across users", async () => {
+    const { pipeline } = memoryStores();
+    const first = await pipeline.add("a", job);
+    const again = await pipeline.add("a", { ...job, company: "ACME ", title: "ux designer" });
+    expect(again.id).toBe(first.id);
+    expect(await pipeline.list("a")).toHaveLength(1);
+    const other = await pipeline.add("b", job);
+    expect(await pipeline.list("b")).toHaveLength(1);
+    expect(other.jobKey).toBe(first.jobKey);
+  });
+  it("finds by key only within the user", async () => {
+    const { pipeline } = memoryStores();
+    await pipeline.add("a", job);
+    const q = { company: "Acme", title: "UX Designer", url: job.postingUrl };
+    expect(await pipeline.findByKey("a", q)).toBeDefined();
+    expect(await pipeline.findByKey("b", q)).toBeUndefined();
+  });
+  it("sets a follow-up date when a job becomes applied and reports it as due", async () => {
+    const { pipeline } = memoryStores();
+    const r = await pipeline.add("a", job);
+    const u = await pipeline.update("a", r.id, { stage: "applied", appliedOn: "2026-01-01" });
+    expect(u.nextFollowUp).toBe("2026-01-11");
+    expect(FOLLOW_UP_DAYS).toBe(10);
+    expect(await pipeline.dueFollowUps("a", "2026-01-10")).toEqual([]);
+    expect(await pipeline.dueFollowUps("a", "2026-01-11")).toHaveLength(1);
+    expect(await pipeline.dueFollowUps("b", "2026-01-11")).toEqual([]);
+  });
+  it("filters by stage, rejects bad input, and refuses another user's id", async () => {
+    const { pipeline } = memoryStores();
+    const r = await pipeline.add("a", job);
+    expect(await pipeline.list("a", { stage: "applied" })).toEqual([]);
+    await expect(pipeline.update("a", r.id, { stage: "nope" as never })).rejects.toThrow(/stage/i);
+    await expect(pipeline.update("b", r.id, { notes: "x" })).rejects.toThrow(/not found/i);
+  });
+  it("reports open applications as stale after quiet days", async () => {
+    const t = new Date("2026-01-01T00:00:00Z");
+    const { pipeline } = memoryStores({ now: () => t });
+    const r = await pipeline.add("a", job);
+    await pipeline.update("a", r.id, { stage: "applied", appliedOn: "2026-01-01" });
+    expect(await pipeline.stale("a", "2026-02-01")).toEqual([]);
+    expect(await pipeline.stale("a", "2026-03-02")).toHaveLength(1);
+    expect(await pipeline.stale("b", "2026-03-02")).toEqual([]);
+  });
+});
+
+describe("memory profile", () => {
+  it("keeps profiles per user", async () => {
+    const { profile } = memoryStores();
+    expect(await profile.get("a")).toBeNull();
+    const p = { name: "A" } as never;
+    await profile.save("a", p);
+    expect(await profile.get("a")).toEqual(p);
+    expect(await profile.get("b")).toBeNull();
+  });
+});
+
+describe("memory chats", () => {
+  const turn = { question: "q", lines: ["l"], source: "local" as const };
+  it("appends, lists, gets and removes per user", async () => {
+    const { chats } = memoryStores();
+    const id = await chats.append("a", null, turn);
+    expect(await chats.append("a", id, turn)).toBe(id);
+    expect((await chats.list("a"))[0]).toMatchObject({ id, count: 2, claude: false });
+    expect(await chats.list("b")).toEqual([]);
+    expect(await chats.get("b", id)).toBeNull();
+    expect((await chats.get("a", id))?.turns).toHaveLength(2);
+    await chats.remove("b", id);
+    expect(await chats.get("a", id)).not.toBeNull();
+    await chats.remove("a", id);
+    expect(await chats.get("a", id)).toBeNull();
+  });
+});

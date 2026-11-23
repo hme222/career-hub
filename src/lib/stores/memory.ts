@@ -1,0 +1,121 @@
+import { randomUUID } from "node:crypto";
+import { MAX_CHATS, MAX_TURNS, type Chat, type SavedTurn } from "../chats/store";
+import { jobKey } from "../jobs/job-key";
+import { FOLLOW_UP_DAYS, STALE_DAYS, type PipelineInput } from "../jobs/pipeline";
+import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
+import type { Profile } from "../profile/schema";
+import type { ChatStore, PipelineStore, ProfileStore, Stores, UserId } from "./types";
+
+/** In-memory stores for tests: same per-user rules as the hosted database, nothing written to disk. */
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const STALE_STAGES: PipelineRecord["stage"][] = ["applied", "replied", "interview"];
+
+function validate(p: Partial<PipelineInput>): void {
+  if (p.stage !== undefined && !PIPELINE_STAGES.includes(p.stage)) {
+    throw new Error(`Unknown stage: expected one of ${PIPELINE_STAGES.join(", ")}.`);
+  }
+  for (const k of ["appliedOn", "nextFollowUp"] as const) {
+    const v = p[k];
+    if (v !== undefined && !ISO_DATE.test(v)) throw new Error(`${k} must be an ISO date (YYYY-MM-DD).`);
+  }
+}
+
+function addDays(iso: string, days: number): string {
+  return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+export function memoryStores(opts: { now?: () => Date } = {}): Stores {
+  const now = opts.now ?? (() => new Date());
+
+  const profiles = new Map<UserId, Profile>();
+  const profile: ProfileStore = {
+    async get(u) {
+      return profiles.get(u) ?? null;
+    },
+    async save(u, p) {
+      profiles.set(u, p);
+    },
+  };
+
+  const jobs = new Map<UserId, PipelineRecord[]>();
+  let nextId = 1;
+  const rowsOf = (u: UserId) => jobs.get(u) ?? [];
+  const pipeline: PipelineStore = {
+    async add(u, input) {
+      validate(input);
+      const key = jobKey({ company: input.company, title: input.title, url: input.postingUrl });
+      const existing = rowsOf(u).find((r) => r.jobKey === key);
+      if (existing) return existing;
+      const stamp = now().toISOString();
+      const rec: PipelineRecord = { ...input, id: nextId++, jobKey: key, createdAt: stamp, updatedAt: stamp };
+      jobs.set(u, [...rowsOf(u), rec]);
+      return rec;
+    },
+    async update(u, id, patch) {
+      validate(patch);
+      const current = rowsOf(u).find((r) => r.id === id);
+      if (!current) throw new Error(`Job ${id} not found.`);
+      const effective: Partial<PipelineInput> = { ...patch };
+      if (patch.stage === "applied" && current.nextFollowUp === undefined && patch.nextFollowUp === undefined) {
+        const applied = patch.appliedOn ?? current.appliedOn ?? now().toISOString().slice(0, 10);
+        if (patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = applied;
+        effective.nextFollowUp = addDays(applied, FOLLOW_UP_DAYS);
+      }
+      const next: PipelineRecord = { ...current, ...effective, updatedAt: now().toISOString() };
+      jobs.set(u, rowsOf(u).map((r) => (r.id === id ? next : r)));
+      return next;
+    },
+    async list(u, f) {
+      return rowsOf(u).filter((r) => !f?.stage || r.stage === f.stage);
+    },
+    async findByKey(u, q) {
+      const key = jobKey(q);
+      return rowsOf(u).find((r) => r.jobKey === key);
+    },
+    async dueFollowUps(u, today) {
+      return rowsOf(u)
+        .filter((r) => r.nextFollowUp !== undefined && r.nextFollowUp <= today && r.stage !== "closed")
+        .toSorted((a, b) => a.nextFollowUp!.localeCompare(b.nextFollowUp!) || a.id - b.id);
+    },
+    async stale(u, today, days = STALE_DAYS) {
+      const cutoff = addDays(today, -days);
+      return rowsOf(u)
+        .filter((r) => STALE_STAGES.includes(r.stage) && r.updatedAt.slice(0, 10) <= cutoff)
+        .toSorted((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.id - b.id);
+    },
+  };
+
+  const chatRows = new Map<UserId, Chat[]>();
+  const chatsOf = (u: UserId) => chatRows.get(u) ?? [];
+  const title = (q: string) => (q.length > 70 ? `${q.slice(0, 67).trimEnd()}…` : q);
+  const chats: ChatStore = {
+    async append(u, chatId, turn) {
+      const at = now().toISOString();
+      const t: SavedTurn = { ...turn, lines: turn.lines.map((l) => l.slice(0, 6000)), question: turn.question.slice(0, 300), at };
+      const rows = chatsOf(u);
+      let chat = chatId ? rows.find((c) => c.id === chatId) : undefined;
+      if (!chat) {
+        chat = { id: randomUUID(), title: title(turn.question), startedAt: at, updatedAt: at, turns: [] };
+        rows.push(chat);
+      }
+      chat.turns = [...chat.turns, t].slice(-MAX_TURNS);
+      chat.updatedAt = at;
+      chatRows.set(u, rows.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, MAX_CHATS));
+      return chat.id;
+    },
+    async list(u) {
+      return chatsOf(u)
+        .toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((c) => ({ id: c.id, title: c.title, startedAt: c.startedAt, updatedAt: c.updatedAt, count: c.turns.length, claude: c.turns.some((t) => t.source === "claude") }));
+    },
+    async get(u, id) {
+      return chatsOf(u).find((c) => c.id === id) ?? null;
+    },
+    async remove(u, id) {
+      chatRows.set(u, chatsOf(u).filter((c) => c.id !== id));
+    },
+  };
+
+  return { profile, pipeline, chats };
+}

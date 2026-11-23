@@ -18,6 +18,7 @@ export const STALE_DAYS = 60;
 const STALE_STAGES = ["applied", "replied", "interview"];
 
 type Input = Omit<PipelineRecord, "id" | "createdAt" | "updatedAt" | "jobKey">;
+export type PipelineInput = Input;
 type Patch = Partial<Input>;
 
 const COLUMNS: Record<keyof Input, string> = {
