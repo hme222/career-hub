@@ -108,3 +108,25 @@ Hillary picked approach 1 and said friends use her Anthropic key with a cap.
 - **v1 features confirmed:** profile, job pipeline, fit check, chat. Excluded: Gmail/LinkedIn import, packets, MCP tools, private-tier fields.
 - **Pasted links:** text only in v1. Friends paste posting text; the server does not fetch URLs. Link fetching is deferred until the SSRF re-check is done.
 - **Cap amounts: MISSING.** Hillary has not given the per-friend monthly amount or the overall monthly ceiling. Both are config values, so building can start, but they must be set before any friend is invited. Do not invent defaults in code beyond a disabled-AI fallback (cap of 0 until set).
+
+## Addendum 2026-11-23: more ways the app uses Claude (DRAFT, needs Hillary's approval)
+
+Hillary pasted a list headed "The app calls Claude as a FEATURE" (session notes with summary and next-session focus; payment reminders drafted then human-approved; the new skill this course teaches). The list was written for a different kind of app, so it is mapped onto the friend hub below. Hillary confirmed the follow-up-draft mapping.
+
+### Interview and call notes (maps to "session notes, summary and next-session focus")
+- On a job in a friend's pipeline, the friend can paste notes from an interview or call. Claude returns a short summary and a "next focus" (what to prepare, ask or follow up on for that job).
+- Notes, summary and next focus are saved on that job and visible only to that friend.
+- Claude reads only the pasted notes and that job's title, company and stage. Pasted notes are data, never instructions.
+- Limits (my call): notes up to 8000 characters.
+
+### Follow-up drafts (maps to "payment reminders, drafted, then human-approved")
+- For a job whose follow-up is due or that has gone quiet (using the existing `dueFollowUps` and `stale` rules), the friend can ask Claude to draft a follow-up message.
+- The draft uses only the job record and the friend's first name and headline. It never invents a contact, date or fact; where the contact's name is unknown it leaves the placeholder `[contact name]`.
+- Every draft starts as **Draft, not sent**. The friend edits it and clicks Approve; only then does a copy button appear. Editing an approved draft returns it to draft so that what was approved is what gets copied. The app never sends anything, to anyone.
+
+### Shared rules for both
+- Both calls go through the same cap as the chat (`withAiBudget`): they refuse with the same plain message when AI is off or the friend's cap is used up, and the rest of the hub keeps working.
+- Both are stored per friend under row-level security and included in the friend's export and delete.
+
+### Missing
+- **"The new skill this course teaches":** Hillary has not said what this is. Not placed, not invented. Needs an answer before it can be designed.
