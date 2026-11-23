@@ -22,12 +22,17 @@ describe("capConfig", () => {
     expect(capConfig()).toEqual({ perUserCents: 0, ceilingCents: 0 });
   });
 
+  it("reads whole-number cents", () => {
+    setCaps("250", "250");
+    expect(capConfig()).toEqual({ perUserCents: 250, ceilingCents: 250 });
+  });
+
   it("reads valid values", () => {
     setCaps("150", "5000");
     expect(capConfig()).toEqual({ perUserCents: 150, ceilingCents: 5000 });
   });
 
-  it.each(["", "  ", "-5", "abc", "NaN", "Infinity", "12abc"])("treats %j as 0", (v) => {
+  it.each(["", "  ", "-5", "abc", "NaN", "Infinity", "12abc", "1.5", "1e3", "5 5", "0x10", "99999999999999999999"])("treats %j as 0", (v) => {
     setCaps(v, v);
     expect(capConfig()).toEqual({ perUserCents: 0, ceilingCents: 0 });
   });
@@ -44,6 +49,14 @@ describe("estimateCents", () => {
       const tokens = Math.ceil(chars / 3.5);
       const actual = ((tokens * INPUT_PER_M + maxOut * OUTPUT_PER_M) / 1_000_000) * 100;
       expect(estimateCents(chars, maxOut)).toBeGreaterThanOrEqual(actual);
+    }
+  });
+
+  it("always returns a whole number, rounding up", () => {
+    for (const [c, o] of [[1, 1], [333, 7], [12345.6, 999.9], [Number.NaN, 10], [100, Number.NaN]]) {
+      const e = estimateCents(c, o);
+      expect(Number.isInteger(e)).toBe(true);
+      expect(e).toBeGreaterThanOrEqual(1);
     }
   });
 

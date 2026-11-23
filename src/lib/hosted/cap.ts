@@ -11,9 +11,9 @@ export type CapConfig = { perUserCents: number; ceilingCents: number };
 
 function centsFromEnv(name: string): number {
   const raw = process.env[name]?.trim();
-  if (!raw || !/^\d+(\.\d+)?$/.test(raw)) return 0;
+  if (!raw || !/^\d+$/.test(raw)) return 0;
   const n = Number(raw);
-  return Number.isFinite(n) && n > 0 ? n : 0;
+  return Number.isSafeInteger(n) ? n : 0;
 }
 
 export function capConfig(): CapConfig {
@@ -28,8 +28,8 @@ export function capConfig(): CapConfig {
  * character, which is never fewer tokens than the real count, and output at the max.
  */
 export function estimateCents(inputChars: number, maxOutputTokens: number): number {
-  const inTokens = Math.max(0, inputChars);
-  const outTokens = Math.max(0, maxOutputTokens);
+  const inTokens = Number.isFinite(inputChars) ? Math.max(0, inputChars) : 0;
+  const outTokens = Number.isFinite(maxOutputTokens) ? Math.max(0, maxOutputTokens) : 0;
   const dollars = (inTokens * INPUT_PER_M + outTokens * OUTPUT_PER_M) / 1_000_000;
   return Math.max(1, Math.ceil(dollars * 100));
 }
