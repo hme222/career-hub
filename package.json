@@ -12,6 +12,7 @@
     "export-facts": "tsx scripts/export-facts.ts",
     "mcp": "tsx mcp/server.ts",
     "purge": "tsx scripts/purge-cli.ts",
+    "hosted-admin": "tsx scripts/hosted-admin.ts",
     "import-linkedin": "tsx scripts/import-linkedin.ts",
     "import-linkedin-saved": "tsx scripts/import-linkedin-saved.ts",
     "export-site-stats": "tsx scripts/export-site-stats.ts",
