@@ -59,4 +59,4 @@ forms while you keep every decision and every "send". Design: `docs/superpowers/
 - **Local only:** the dev server binds to `127.0.0.1`; data lives in `.data/` (git-ignored, mode 0600).
 - **Delete everything:** `npm run purge` (asks you to type PURGE).
 - **Tests:** `npm test`.
-- **Hosted mode:** `HUB_MODE=hosted` switches on per-user hosted storage; unset (the default) keeps the local owner hub on `.data/`.
+- **Hosted mode:** `HUB_MODE=hosted` switches on per-user hosted storage; unset (the default) keeps the local owner hub on `.data/`. Hosted mode also reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (names only; set the values in the host's environment, never in git).

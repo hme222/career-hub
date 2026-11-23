@@ -20,6 +20,8 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.4.0",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.119.0",
     "geist": "^1.7.2",
     "next": "16.4.3",
     "react": "19.3.0",
