@@ -21,6 +21,14 @@ Rules:
 - You can only read and explain. You cannot send, apply, edit, or message anyone. If asked for an action, say what they would do themselves.
 - Be short and plain: a few sentences or a short list. No hype, no emoji, no em dashes. Say what matters first. Do not end with a question.`;
 
+const MAX_QUESTION = 1000;
+const MAX_TURN_TEXT = 1500;
+
+/** Pasted text must not be able to close the data block: escape every "<" (still valid JSON). */
+const escapeData = (json: string): string => json.replace(/</g, "\\u003c");
+/** Free text outside the block: neutralise anything shaped like a data tag. */
+const noDataTags = (s: string): string => s.replace(/<\s*\/?\s*data/gi, "(data");
+
 export type FriendClient = Pick<Anthropic, "beta">;
 
 export type FriendResult = AiResult & { actualCents?: number };
@@ -30,12 +38,12 @@ export async function askFriend(
   client: FriendClient = new Anthropic({ maxRetries: 1, timeout: 60_000 }),
 ): Promise<FriendResult> {
   const earlier = opts.history.slice(-4).flatMap((t): Anthropic.Beta.BetaMessageParam[] => [
-    { role: "user", content: t.q },
-    { role: "assistant", content: t.a },
+    { role: "user", content: noDataTags(t.q.slice(0, MAX_TURN_TEXT)) },
+    { role: "assistant", content: noDataTags(t.a.slice(0, MAX_TURN_TEXT)) },
   ]);
   const messages: Anthropic.Beta.BetaMessageParam[] = [
     ...earlier,
-    { role: "user", content: `<data>\n${opts.snapshotJson}\n</data>\n\nQuestion: ${opts.question}` },
+    { role: "user", content: `<data>\n${escapeData(opts.snapshotJson)}\n</data>\n\nQuestion: ${noDataTags(opts.question.slice(0, MAX_QUESTION))}` },
   ];
   try {
     const response = await client.beta.messages.create({

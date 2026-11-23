@@ -51,7 +51,16 @@ describe("buildFriendSnapshot", () => {
     const many = Array.from({ length: 100 }, (_, n) => ({ ...job, id: n, description: "x".repeat(2000) })) as PipelineRecord[];
     const s = buildFriendSnapshot({ today: "2026-11-23", pipeline: many, missingProfileFields: [] });
     const rows = s.pipeline as { description: string }[];
-    expect(rows).toHaveLength(80);
-    expect(rows[0].description.length).toBeLessThanOrEqual(400);
+    expect(rows).toHaveLength(40);
+    expect(rows[0].description.length).toBeLessThanOrEqual(200);
+  });
+
+  it("keeps the 40 most recently updated rows", () => {
+    const rows = Array.from({ length: 50 }, (_, n) => ({ ...job, id: n, title: `T${n}`, updatedAt: `2026-01-${String(n + 1).padStart(2, "0")}` })) as PipelineRecord[];
+    const s = buildFriendSnapshot({ today: "2026-11-23", pipeline: rows, missingProfileFields: [] });
+    const titles = (s.pipeline as { title: string }[]).map((r) => r.title);
+    expect(titles[0]).toBe("T49");
+    expect(titles).not.toContain("T9");
+    expect(titles).toContain("T10");
   });
 });
