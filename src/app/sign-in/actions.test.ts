@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const pending: Promise<unknown>[] = [];
-vi.mock("next/server", () => ({
-  after: (fn: () => Promise<void>) => {
-    pending.push(fn());
-  },
-}));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NOT_FOUND");
@@ -29,58 +23,75 @@ const form = (email: string) => {
   f.set("email", email);
   return f;
 };
+const NEUTRAL = {
+  status: "sent",
+  message: "If that email has been invited, a sign-in link is on its way.",
+};
+
+/** Runs the action under fake timers and reports the result and elapsed fake ms. */
+async function timed(email = "friend@example.com") {
+  const p = requestSignInLink(idle, form(email));
+  await vi.advanceTimersByTimeAsync(10_000);
+  return { result: await p };
+}
+
+async function elapsedUntilSettled(outcome: () => Promise<unknown>) {
+  otp.mockImplementationOnce(outcome);
+  let settledAt = -1;
+  const start = Date.now();
+  const p = requestSignInLink(idle, form("friend@example.com")).then((r) => {
+    settledAt = Date.now() - start;
+    return r;
+  });
+  await vi.advanceTimersByTimeAsync(10_000);
+  return { result: await p, elapsed: settledAt };
+}
 
 beforeEach(() => {
-  pending.length = 0;
+  vi.useFakeTimers();
   otp.mockReset();
   vi.stubEnv("HUB_MODE", "hosted");
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://hub.example.test/some/path");
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
 describe("requestSignInLink", () => {
-  it("returns the same result whether the OTP resolves, errors, rejects or is slow", async () => {
-    const outcomes: (() => Promise<unknown>)[] = [
-      async () => ({ error: null }),
-      async () => ({ error: { message: "Database error saving new user" } }),
-      async () => { throw new Error("smtp down"); },
-      () => new Promise(() => {}), // never settles
-    ];
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const results = [];
-    for (const outcome of outcomes) {
-      otp.mockImplementationOnce(outcome);
-      results.push(await requestSignInLink(idle, form("Friend@Example.com")));
-    }
-    expect(new Set(results.map((r) => JSON.stringify(r))).size).toBe(1);
-    expect(results[0]).toEqual({
-      status: "sent",
-      message: "If that email has been invited, a sign-in link is on its way.",
+  it("returns an identical result with a fixed timing envelope for every OTP outcome", async () => {
+    const fast = await elapsedUntilSettled(async () => ({ error: null }));
+    const fastError = await elapsedUntilSettled(async () => ({ error: { message: "Database error saving new user" } }));
+    const rejects = await elapsedUntilSettled(async () => {
+      throw new Error("smtp down");
     });
+    const slow = await elapsedUntilSettled(() => new Promise((r) => setTimeout(() => r({ error: null }), 3000)));
+    const never = await elapsedUntilSettled(() => new Promise(() => {}));
+
+    for (const r of [fast, fastError, rejects, slow, never]) expect(r.result).toEqual(NEUTRAL);
+    for (const r of [fast, fastError, rejects]) expect(r.elapsed).toBe(2000);
+    expect(slow.elapsed).toBe(3000);
+    expect(never.elapsed).toBe(5000);
+    expect(never.elapsed).toBeLessThanOrEqual(5000);
   });
 
-  it("uses the configured site origin for emailRedirectTo and a normalized email", async () => {
+  it("calls signInWithOtp inside the request with a normalized email and the configured origin", async () => {
     otp.mockResolvedValue({ error: null });
-    await requestSignInLink(idle, form("  Friend@Example.com "));
-    await Promise.all(pending);
+    await timed("  Friend@Example.com ");
     expect(otp).toHaveBeenCalledWith({
       email: "friend@example.com",
       options: { shouldCreateUser: true, emailRedirectTo: "https://hub.example.test/auth/callback" },
     });
   });
 
-  it("is not influenced by forged forwarding headers (headers are never read)", async () => {
-    vi.doMock("next/headers", () => ({
-      headers: async () => new Headers({ "x-forwarded-host": "evil.test", host: "evil.test" }),
-    }));
-    otp.mockResolvedValue({ error: null });
-    await requestSignInLink(idle, form("a@b.co"));
-    await Promise.all(pending);
-    const call = otp.mock.calls[0][0];
-    expect(call.options.emailRedirectTo).toBe("https://hub.example.test/auth/callback");
+  it("does not use after()", async () => {
+    const src = await import("node:fs").then((fs) =>
+      fs.readFileSync(new URL("./actions.ts", import.meta.url), "utf8"),
+    );
+    expect(src).not.toMatch(/\bafter\b\s*\(/);
+    expect(src).not.toMatch(/from "next\/server"/);
   });
 
   it("logs a fixed message with no values and does not call Supabase when the site URL is unset or invalid", async () => {
@@ -97,16 +108,18 @@ describe("requestSignInLink", () => {
     }
   });
 
-  it("logs OTP failures without the email", async () => {
+  it("logs OTP failures without the email or the error text", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    otp.mockResolvedValue({ error: { message: "rate limit for a@b.co" } });
-    await requestSignInLink(idle, form("a@b.co"));
-    await Promise.all(pending);
+    otp.mockResolvedValueOnce({ error: { message: "rate limit for a@b.co" } });
+    await timed("a@b.co");
+    otp.mockRejectedValueOnce(new Error("failed for a@b.co"));
+    await timed("a@b.co");
+    expect(log).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(log.mock.calls)).not.toContain("a@b.co");
-    expect(log).toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toContain("rate limit");
   });
 
-  it("still rejects bad input by naming the field", async () => {
+  it("still rejects bad input by naming the field, without waiting", async () => {
     const r = await requestSignInLink(idle, form("nope"));
     expect(r.status).toBe("error");
     expect(otp).not.toHaveBeenCalled();

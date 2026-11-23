@@ -1,10 +1,21 @@
 "use server";
 
-import { after } from "next/server";
 import { notFound } from "next/navigation";
 import { isHosted } from "@/lib/hosted/mode";
 import { siteUrl } from "@/lib/hosted/site";
 import { normalizeEmail, supabaseServer } from "@/lib/hosted/auth";
+
+// The response time is the same for every email: at least MIN_RESPONSE_MS (so a fast
+// rejection of an uninvited address looks like a slow email dispatch), at most
+// MAX_RESPONSE_MS (so a hung request cannot hold the form open).
+// (Not exported: a "use server" file may only export async functions.)
+const MIN_RESPONSE_MS = 2000;
+const MAX_RESPONSE_MS = 5000;
+
+const sleep = (ms: number, timers: ReturnType<typeof setTimeout>[]) =>
+  new Promise<void>((resolve) => {
+    timers.push(setTimeout(resolve, ms));
+  });
 
 export type SignInState = { status: "idle" | "error" | "sent"; message: string };
 
@@ -24,9 +35,10 @@ export async function requestSignInLink(_prev: SignInState, formData: FormData):
   }
   const emailRedirectTo = new URL("/auth/callback", base).toString();
 
-  // Runs after the response is sent, so latency never reveals whether the email is invited.
-  // The database trigger enforces the invite list. Logs carry no email and no error text.
-  after(async () => {
+  // Runs inside the request, so the PKCE code-verifier cookie (written by auth-js before
+  // the network call) goes out on this response. The database trigger enforces the invite
+  // list. Logs carry no email and no error text. This promise never rejects.
+  const otp = (async () => {
     try {
       const supabase = await supabaseServer();
       const { error } = await supabase.auth.signInWithOtp({
@@ -37,6 +49,16 @@ export async function requestSignInLink(_prev: SignInState, formData: FormData):
     } catch {
       console.error("[sign-in] sign-in link request failed");
     }
-  });
+  })();
+
+  const timers: ReturnType<typeof setTimeout>[] = [];
+  try {
+    await Promise.all([
+      sleep(MIN_RESPONSE_MS, timers),
+      Promise.race([otp, sleep(MAX_RESPONSE_MS, timers)]),
+    ]);
+  } finally {
+    timers.forEach(clearTimeout);
+  }
   return { status: "sent", message: NEUTRAL };
 }
