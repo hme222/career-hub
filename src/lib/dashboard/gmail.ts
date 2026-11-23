@@ -336,6 +336,7 @@ export async function getLinkedInMailStats(): Promise<LinkedInMailStat[]> {
     `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
       q: "from:linkedin.com newer_than:120d (impressions OR viewed OR \"search appearances\" OR \"profile views\")",
       maxResults: "30",
+      includeSpamTrash: "true", // a stats email you deleted still has the numbers; promotions and spam senders are not matched by this query
     })}`,
     { headers, cache: "no-store" },
   );
