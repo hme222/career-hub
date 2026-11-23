@@ -1,31 +1,46 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 import { isHosted } from "@/lib/hosted/mode";
 
 /**
- * Request-layer gate. Only an optimistic check: it looks for a Supabase session
- * cookie, nothing more. Real session validation and the invite (revocation)
- * check live in requireUser().
+ * Request-layer gate. For /h/* it follows the standard @supabase/ssr pattern:
+ * a client bound to the request and response cookies calls getUser(), so
+ * rotated tokens are written onto the response (Server Components cannot
+ * persist them). The invite/revocation check stays in requireUser().
  */
 
 const HOSTED_ONLY = ["/h", "/sign-in", "/auth"];
 // Files in public/ and src/app (favicon). Owner routes never contain a dot.
 const STATIC_FILE = /^\/[^/]+\.(?:ico|svg|png|jpg|jpeg|webp|gif|txt|woff2?)$/;
 
+type CookieToSet = { name: string; value: string; options?: Record<string, unknown> };
+
+export interface ProxyAuthClient {
+  auth: { getUser(): Promise<{ data: { user: { id: string } | null }; error: unknown }> };
+}
+export interface CookieAdapter {
+  getAll(): { name: string; value: string }[];
+  setAll(cookies: CookieToSet[]): void;
+}
+export type ProxyClientFactory = (cookies: CookieAdapter) => ProxyAuthClient;
+
+const defaultFactory: ProxyClientFactory = (cookies) => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey) throw new Error("Supabase env is not set");
+  return createServerClient(url, anonKey, { cookies });
+};
+
 function under(path: string, base: string): boolean {
   return path === base || path.startsWith(`${base}/`);
 }
 
-// @supabase/ssr stores the session as sb-<project-ref>-auth-token, split into
-// .0, .1 ... chunks when large.
-function hasSessionCookie(request: NextRequest): boolean {
-  return request.cookies
-    .getAll()
-    .some((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name) && c.value !== "");
-}
-
 const notFound = () => new NextResponse("Not found", { status: 404 });
 
-export function proxy(request: NextRequest): NextResponse {
+export async function handleProxy(
+  request: NextRequest,
+  makeClient: ProxyClientFactory,
+): Promise<NextResponse> {
   const path = request.nextUrl.pathname;
   const hostedOnly = HOSTED_ONLY.some((base) => under(path, base));
 
@@ -33,11 +48,35 @@ export function proxy(request: NextRequest): NextResponse {
 
   if (under(path, "/_next") || STATIC_FILE.test(path)) return NextResponse.next();
   if (!hostedOnly) return notFound();
+  if (!under(path, "/h")) return NextResponse.next();
 
-  if (under(path, "/h") && !hasSessionCookie(request)) {
-    return NextResponse.redirect(new URL("/sign-in", request.url));
+  const toSignIn = () => NextResponse.redirect(new URL("/sign-in", request.url));
+  // Cheap pre-check: no Supabase session cookie (sb-<ref>-auth-token[.N]) means no user.
+  const hasCookie = request.cookies
+    .getAll()
+    .some((c) => /^sb-.+-auth-token(\.\d+)?$/.test(c.name) && c.value !== "");
+  if (!hasCookie) return toSignIn();
+
+  let response = NextResponse.next({ request });
+  try {
+    const client = makeClient({
+      getAll: () => request.cookies.getAll(),
+      setAll: (list) => {
+        for (const { name, value } of list) request.cookies.set(name, value);
+        response = NextResponse.next({ request });
+        for (const { name, value, options } of list) response.cookies.set(name, value, options);
+      },
+    });
+    const { data, error } = await client.auth.getUser();
+    if (error || !data.user) return toSignIn();
+  } catch {
+    return toSignIn(); // fail closed
   }
-  return NextResponse.next();
+  return response;
+}
+
+export function proxy(request: NextRequest): Promise<NextResponse> {
+  return handleProxy(request, defaultFactory);
 }
 
 export const config = {

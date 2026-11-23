@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { proxy } from "./proxy";
+import { handleProxy, type ProxyClientFactory } from "./proxy";
 
 function req(path: string, cookie?: string): NextRequest {
   return new NextRequest(`https://hub.example.test${path}`, {
@@ -9,6 +9,31 @@ function req(path: string, cookie?: string): NextRequest {
 }
 
 const SESSION = "sb-abcdefgh-auth-token=base64-xyz";
+
+type GetUser = () => Promise<{ data: { user: { id: string } | null }; error: unknown }>;
+const validUser: GetUser = async () => ({ data: { user: { id: "u1" } }, error: null });
+
+/** Fake factory; getUser may rotate cookies through the adapter like @supabase/ssr does. */
+function factory(
+  getUser: GetUser,
+  rotate?: { name: string; value: string }[],
+): ProxyClientFactory & { calls: number } {
+  const f = ((cookies) => {
+    f.calls++;
+    return {
+      auth: {
+        getUser: async () => {
+          if (rotate) cookies.setAll(rotate);
+          return getUser();
+        },
+      },
+    };
+  }) as ProxyClientFactory & { calls: number };
+  f.calls = 0;
+  return f;
+}
+
+const run = (path: string, cookie?: string, f = factory(validUser)) => handleProxy(req(path, cookie), f);
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -27,57 +52,92 @@ describe("proxy, hosted mode", () => {
     "/check",
     "/hx",
     "/authx",
+    // bypass variants
+    "//dashboard",
+    "/dashboard/",
+    "/h%2Fx",
+    "/H/profile",
+    "/_nextx",
+    "/sign-inx",
   ];
   for (const path of owner) {
-    it(`404s ${path}`, () => {
+    it(`404s ${path}`, async () => {
       vi.stubEnv("HUB_MODE", "hosted");
-      expect(proxy(req(path, SESSION)).status).toBe(404);
+      expect((await run(path, SESSION)).status).toBe(404);
     });
   }
 
-  it("lets /h/profile through with a session cookie", () => {
+  it("allows /h/ and /h//x with a valid session", async () => {
     vi.stubEnv("HUB_MODE", "hosted");
-    const res = proxy(req("/h/profile", SESSION));
+    for (const path of ["/h/", "/h//x"]) {
+      expect((await run(path, SESSION)).status, path).toBe(200);
+    }
+  });
+
+  it("lets /h/profile through for a valid user and writes refreshed cookies onto the response", async () => {
+    vi.stubEnv("HUB_MODE", "hosted");
+    const f = factory(validUser, [{ name: "sb-abcdefgh-auth-token", value: "refreshed" }]);
+    const res = await run("/h/profile", SESSION, f);
     expect(res.status).toBe(200);
     expect(res.headers.get("location")).toBeNull();
+    expect(res.cookies.get("sb-abcdefgh-auth-token")?.value).toBe("refreshed");
   });
 
-  it("accepts a chunked session cookie", () => {
+  it("redirects to /sign-in when there is no cookie, without calling Supabase", async () => {
     vi.stubEnv("HUB_MODE", "hosted");
-    expect(proxy(req("/h", "sb-abcdefgh-auth-token.0=aaa; sb-abcdefgh-auth-token.1=bbb")).status).toBe(200);
+    const f = factory(validUser);
+    const res = await run("/h/profile", undefined, f);
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/sign-in");
+    expect(f.calls).toBe(0);
   });
 
-  it("redirects /h/profile to /sign-in without a session cookie", () => {
+  it("redirects to /sign-in when Supabase reports no user", async () => {
     vi.stubEnv("HUB_MODE", "hosted");
-    const res = proxy(req("/h/profile"));
+    const res = await run("/h/profile", SESSION, factory(async () => ({ data: { user: null }, error: null })));
     expect(res.status).toBe(307);
     expect(new URL(res.headers.get("location")!).pathname).toBe("/sign-in");
   });
 
-  it("does not treat unrelated cookies as a session", () => {
+  it("redirects to /sign-in when getUser reports an error", async () => {
     vi.stubEnv("HUB_MODE", "hosted");
-    const res = proxy(req("/h/profile", "hub_session=abc; other=1"));
+    const res = await run("/h/profile", SESSION, factory(async () => ({ data: { user: { id: "u1" } }, error: new Error("x") })));
     expect(res.status).toBe(307);
   });
 
-  it("allows sign-in, auth callback, _next and static assets", () => {
+  it("fails closed when getUser throws", async () => {
+    vi.stubEnv("HUB_MODE", "hosted");
+    const res = await run("/h/profile", SESSION, factory(async () => { throw new Error("network"); }));
+    expect(res.status).toBe(307);
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/sign-in");
+  });
+
+  it("fails closed when the client cannot be built", async () => {
+    vi.stubEnv("HUB_MODE", "hosted");
+    const res = await handleProxy(req("/h/profile", SESSION), () => { throw new Error("no env"); });
+    expect(res.status).toBe(307);
+  });
+
+  it("allows sign-in, auth callback, _next and static assets", async () => {
     vi.stubEnv("HUB_MODE", "hosted");
     for (const path of ["/sign-in", "/auth/callback", "/_next/static/chunk.js", "/favicon.ico", "/globe.svg"]) {
-      expect(proxy(req(path)).status, path).toBe(200);
+      expect((await run(path)).status, path).toBe(200);
     }
   });
 });
 
 describe("proxy, local mode", () => {
-  for (const path of ["/h/profile", "/h", "/sign-in", "/auth/callback"]) {
-    it(`404s ${path}`, () => {
-      expect(proxy(req(path, SESSION)).status).toBe(404);
+  for (const path of ["/h/profile", "/h", "/h/", "/sign-in", "/auth/callback"]) {
+    it(`404s ${path}`, async () => {
+      vi.stubEnv("HUB_MODE", "");
+      expect((await run(path, SESSION)).status).toBe(404);
     });
   }
 
-  it("leaves owner routes alone", () => {
+  it("leaves owner routes alone", async () => {
+    vi.stubEnv("HUB_MODE", "");
     for (const path of ["/", "/dashboard", "/packets", "/api/auth/google", "/jobs/x"]) {
-      expect(proxy(req(path)).status, path).toBe(200);
+      expect((await run(path)).status, path).toBe(200);
     }
   });
 });

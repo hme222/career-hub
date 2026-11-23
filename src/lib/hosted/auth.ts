@@ -42,8 +42,9 @@ export async function supabaseServer() {
         try {
           for (const { name, value, options } of list) jar.set(name, value, options);
         } catch {
-          // Called from a Server Component, which cannot set cookies. Safe to ignore:
-          // the callback route and server actions are where sessions are written.
+          // Called from a Server Component, which cannot set cookies. Tolerated here:
+          // persisting refreshed tokens is the proxy's job (src/proxy.ts), which
+          // refreshes the session on every /h request before this code runs.
         }
       },
     },
