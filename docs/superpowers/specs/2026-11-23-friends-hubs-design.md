@@ -130,3 +130,24 @@ Hillary pasted a list headed "The app calls Claude as a FEATURE" (session notes 
 
 ### Missing
 - **"The new skill this course teaches":** Hillary has not said what this is. Not placed, not invented. Needs an answer before it can be designed.
+
+## Addendum 2 2026-11-23: ranked roles and voice for drafts (DRAFT, needs Hillary's approval)
+
+Hillary asked for two AI-personalization features in friends' hubs. Hillary also asked to check the role sources' terms first; that check was inconclusive (see "Terms check" below), which shapes the first feature.
+
+### Ranked roles ("Best fit" order, with reasons)
+- On a friend's job list, an extra sort "Best fit" orders their roles by how well each fits their own profile, and each row shows plain reasons (what matches, what is missing).
+- **The pool is the friend's own pipeline** (roles they pasted and saved that are not yet applied or closed). It is not the shared `/jobs` board. My call, because the shared board comes from an outside feed whose terms could not be confirmed, and because the approved design has friends add roles by pasting text only.
+- Scoring is rule-based and deterministic, built on the existing fit check in `src/lib/fit/check.ts` (requirement ratings strong/partial/missing/unclear), so it costs nothing against the AI cap and is explainable, as the ROADMAP intended. Ties break by most recently updated. No Claude call in v1; a Claude-written explanation can come later.
+- Uses only that friend's standard-tier profile and their own pasted posting text.
+
+### Voice for drafts
+- A friend may paste a short writing sample (up to 3000 characters) in their account. It is stored privately like other personal data, included in their export, and removed by delete.
+- Follow-up drafts (and any later drafts) are written in that voice. The sample is used only as a style reference and is data, never instructions. With no sample, drafts use a plain neutral tone.
+- Nothing about approval changes: every draft still starts as "Draft, not sent" and the friend approves before copying. The app never sends anything.
+
+### Terms check (done 2026-11-23, inconclusive)
+- None of the Terms, Privacy or API pages could be read for UX Jobs (no terms link found on the readable part of the page), Startup Jobs (terms pages returned 403) or Growth Talent (no terms link found). Only the UX Jobs `robots.txt` and the Startup Jobs and Growth Talent MCP pages were read.
+- UX Jobs `robots.txt` allows a generic crawler on job and company pages and disallows `/api/` and `/go/`; it blocks named AI-training crawlers and allows named user-triggered AI fetchers. It is advisory and is not a statement of terms.
+- Startup Jobs says connecting means agreeing to its API terms, which could not be read. Growth Talent's docs state no redisplay or caching rules.
+- **Consequence:** showing outside roles to friends, or adding any job-board MCP, stays out of scope until Hillary (or the owners) confirm the terms. Contacts found: Startup Jobs lists `marc@startup.jobs` and `support@startup.jobs`; none found for UX Jobs. Nothing has been sent to anyone.
