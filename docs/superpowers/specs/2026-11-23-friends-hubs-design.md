@@ -109,7 +109,7 @@ Hillary picked approach 1 and said friends use her Anthropic key with a cap.
 - **Pasted links:** text only in v1. Friends paste posting text; the server does not fetch URLs. Link fetching is deferred until the SSRF re-check is done.
 - **Cap amounts: MISSING.** Hillary has not given the per-friend monthly amount or the overall monthly ceiling. Both are config values, so building can start, but they must be set before any friend is invited. Do not invent defaults in code beyond a disabled-AI fallback (cap of 0 until set).
 
-## Addendum 2026-11-23: more ways the app uses Claude (DRAFT, needs Hillary's approval)
+## Addendum 2026-11-23: more ways the app uses Claude (APPROVED by Hillary 2026-11-23; course skill still missing)
 
 Hillary pasted a list headed "The app calls Claude as a FEATURE" (session notes with summary and next-session focus; payment reminders drafted then human-approved; the new skill this course teaches). The list was written for a different kind of app, so it is mapped onto the friend hub below. Hillary confirmed the follow-up-draft mapping.
 

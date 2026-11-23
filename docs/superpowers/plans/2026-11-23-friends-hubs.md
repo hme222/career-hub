@@ -200,7 +200,7 @@
 
 ---
 
-> **Added 2026-11-23 (addendum to the spec, pending Hillary's approval before dispatch).** Tasks 11 and 12 run after Task 9 and before Task 10's final verification. They depend on Tasks 1, 4, 5, 6 and 7. Task 8's export and delete must also cover the two new tables (add that to Task 8 when it runs, if it runs first, or to these tasks otherwise).
+> **Added 2026-11-23 (addendum to the spec, approved by Hillary 2026-11-23).** Tasks 11 and 12 run after Task 9 and before Task 10's final verification. They depend on Tasks 1, 4, 5, 6 and 7. Task 8's export and delete must also cover the two new tables (add that to Task 8 when it runs, if it runs first, or to these tasks otherwise).
 
 ### Task 11: Interview and call notes
 
