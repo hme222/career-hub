@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { capConfig, capDeps, estimateCents, withAiBudget } from "./cap";
+import { INPUT_PER_M, OUTPUT_PER_M } from "../ai/ask-claude";
+
+const KEYS = ["AI_CAP_PER_USER_CENTS", "AI_CEILING_CENTS"] as const;
+
+beforeEach(() => {
+  for (const k of KEYS) delete process.env[k];
+});
+afterEach(() => {
+  for (const k of KEYS) delete process.env[k];
+  vi.restoreAllMocks();
+});
+
+function setCaps(perUser: string, ceiling: string) {
+  process.env.AI_CAP_PER_USER_CENTS = perUser;
+  process.env.AI_CEILING_CENTS = ceiling;
+}
+
+describe("capConfig", () => {
+  it("defaults to 0 when unset", () => {
+    expect(capConfig()).toEqual({ perUserCents: 0, ceilingCents: 0 });
+  });
+
+  it("reads valid values", () => {
+    setCaps("150", "5000");
+    expect(capConfig()).toEqual({ perUserCents: 150, ceilingCents: 5000 });
+  });
+
+  it.each(["", "  ", "-5", "abc", "NaN", "Infinity", "12abc"])("treats %j as 0", (v) => {
+    setCaps(v, v);
+    expect(capConfig()).toEqual({ perUserCents: 0, ceilingCents: 0 });
+  });
+});
+
+describe("estimateCents", () => {
+  it("grows with input size", () => {
+    expect(estimateCents(4_000_000, 1000)).toBeGreaterThan(estimateCents(1000, 1000));
+  });
+
+  it("is never below the actual cost at max output when each token is at least one character", () => {
+    for (const chars of [0, 10, 5000, 120_000]) {
+      const maxOut = 4000;
+      const tokens = Math.ceil(chars / 3.5);
+      const actual = ((tokens * INPUT_PER_M + maxOut * OUTPUT_PER_M) / 1_000_000) * 100;
+      expect(estimateCents(chars, maxOut)).toBeGreaterThanOrEqual(actual);
+    }
+  });
+
+  it("is a whole number of cents and at least 1 for any real call", () => {
+    const e = estimateCents(10, 10);
+    expect(Number.isInteger(e)).toBe(true);
+    expect(e).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("withAiBudget", () => {
+  function deps(reserveResult: boolean) {
+    return {
+      reserve: vi.fn(async () => reserveResult),
+      settle: vi.fn(async () => {}),
+    };
+  }
+
+  it("refuses without calling reserve or run when the per-user cap is 0", async () => {
+    setCaps("0", "5000");
+    const d = deps(true);
+    const run = vi.fn();
+    const r = await withAiBudget(d, 5, run);
+    expect(r.ok).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    expect(d.reserve).not.toHaveBeenCalled();
+    expect(d.settle).not.toHaveBeenCalled();
+  });
+
+  it("refuses when the ceiling is 0 (unset env)", async () => {
+    const d = deps(true);
+    const run = vi.fn();
+    const r = await withAiBudget(d, 5, run);
+    expect(r.ok).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("returns a plain message with no amounts when reserve says no", async () => {
+    setCaps("150", "5000");
+    const d = deps(false);
+    const run = vi.fn();
+    const r = await withAiBudget(d, 7, run);
+    expect(d.reserve).toHaveBeenCalledWith(7, 150, 5000);
+    expect(run).not.toHaveBeenCalled();
+    expect(d.settle).not.toHaveBeenCalled();
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.message.length).toBeGreaterThan(0);
+      expect(r.message).not.toMatch(/\$|\d|cents|other (users|people)|everyone|ceiling/i);
+    }
+  });
+
+  it("runs after reserving, then settles with the actual cents", async () => {
+    setCaps("150", "5000");
+    const d = deps(true);
+    const r = await withAiBudget(d, 7, async () => ({ result: "answer", actualCents: 3 }));
+    expect(r).toEqual({ ok: true, value: "answer" });
+    expect(d.settle).toHaveBeenCalledTimes(1);
+    expect(d.settle).toHaveBeenCalledWith(7, 3);
+  });
+
+  it("settles with 0 and rethrows the original error when run throws", async () => {
+    setCaps("150", "5000");
+    const d = deps(true);
+    const boom = new Error("boom");
+    await expect(
+      withAiBudget(d, 7, async () => {
+        throw boom;
+      }),
+    ).rejects.toBe(boom);
+    expect(d.settle).toHaveBeenCalledWith(7, 0);
+  });
+
+  it("still rethrows the run error if releasing the reservation also fails", async () => {
+    setCaps("150", "5000");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = { reserve: vi.fn(async () => true), settle: vi.fn(async () => { throw new Error("db down"); }) };
+    const boom = new Error("boom");
+    await expect(
+      withAiBudget(d, 7, async () => {
+        throw boom;
+      }),
+    ).rejects.toBe(boom);
+  });
+
+  it("returns the value, and logs without values, when settle fails after a good run", async () => {
+    setCaps("150", "5000");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = { reserve: vi.fn(async () => true), settle: vi.fn(async () => { throw new Error("db down"); }) };
+    const r = await withAiBudget(d, 7, async () => ({ result: "answer", actualCents: 3 }));
+    expect(r).toEqual({ ok: true, value: "answer" });
+    expect(spy).toHaveBeenCalledTimes(1);
+    const logged = JSON.stringify(spy.mock.calls);
+    expect(logged).not.toContain("answer");
+    expect(logged).not.toMatch(/\b150\b|\b5000\b/);
+  });
+});
+
+describe("capDeps", () => {
+  it("calls reserve_ai_usage with the documented argument names and returns the boolean", async () => {
+    const rpc = vi.fn(async () => ({ data: true, error: null }));
+    expect(await capDeps({ rpc }).reserve(7, 150, 5000)).toBe(true);
+    expect(rpc).toHaveBeenCalledWith("reserve_ai_usage", { est_cents: 7, per_user_cap: 150, ceiling: 5000 });
+  });
+
+  it("treats a non-true answer as a refusal", async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }));
+    expect(await capDeps({ rpc }).reserve(7, 150, 5000)).toBe(false);
+  });
+
+  it("calls settle_ai_usage with reserved and actual", async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }));
+    await capDeps({ rpc }).settle(7, 3);
+    expect(rpc).toHaveBeenCalledWith("settle_ai_usage", { reserved: 7, actual: 3 });
+  });
+
+  it("throws an error that names the function but not the arguments when rpc fails", async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { message: "secret detail 9999" } }));
+    const err = await capDeps({ rpc }).reserve(7, 150, 5000).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toContain("reserve_ai_usage");
+    expect((err as Error).message).not.toMatch(/9999|\b150\b|\b5000\b/);
+  });
+});

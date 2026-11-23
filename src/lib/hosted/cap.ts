@@ -1,0 +1,92 @@
+import { INPUT_PER_M, OUTPUT_PER_M } from "../ai/ask-claude";
+
+/**
+ * AI spending cap for hosted friends' hubs. The estimate is reserved before the call,
+ * the reservation is settled to actual cost afterwards, and the global monthly ceiling
+ * is the hard stop. Both limits come from env and default to 0, which means AI is off.
+ * Messages and logs here name fields, never values.
+ */
+
+export type CapConfig = { perUserCents: number; ceilingCents: number };
+
+function centsFromEnv(name: string): number {
+  const raw = process.env[name]?.trim();
+  if (!raw || !/^\d+(\.\d+)?$/.test(raw)) return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+export function capConfig(): CapConfig {
+  return {
+    perUserCents: centsFromEnv("AI_CAP_PER_USER_CENTS"),
+    ceilingCents: centsFromEnv("AI_CEILING_CENTS"),
+  };
+}
+
+/**
+ * Worst-case cost in whole cents, rounded up. Input is counted as one token per
+ * character, which is never fewer tokens than the real count, and output at the max.
+ */
+export function estimateCents(inputChars: number, maxOutputTokens: number): number {
+  const inTokens = Math.max(0, inputChars);
+  const outTokens = Math.max(0, maxOutputTokens);
+  const dollars = (inTokens * INPUT_PER_M + outTokens * OUTPUT_PER_M) / 1_000_000;
+  return Math.max(1, Math.ceil(dollars * 100));
+}
+
+export type CapDeps = {
+  reserve(est: number, cap: number, ceiling: number): Promise<boolean>;
+  settle(reserved: number, actual: number): Promise<void>;
+};
+
+export type BudgetResult<T> = { ok: true; value: T } | { ok: false; message: string };
+
+export const CAP_REFUSAL = "AI answers are not available for your hub right now. Everything else in the hub still works.";
+
+export async function withAiBudget<T>(
+  deps: CapDeps,
+  est: number,
+  run: () => Promise<{ result: T; actualCents: number }>,
+): Promise<BudgetResult<T>> {
+  const { perUserCents, ceilingCents } = capConfig();
+  if (perUserCents <= 0 || ceilingCents <= 0) return { ok: false, message: CAP_REFUSAL };
+  if (!(await deps.reserve(est, perUserCents, ceilingCents))) return { ok: false, message: CAP_REFUSAL };
+
+  let out: { result: T; actualCents: number };
+  try {
+    out = await run();
+  } catch (err) {
+    try {
+      await deps.settle(est, 0);
+    } catch {
+      console.error("ai cap: could not release reservation after a failed call");
+    }
+    throw err;
+  }
+  try {
+    await deps.settle(est, out.actualCents);
+  } catch {
+    // The answer was already paid for; keep it. The reservation stays held, which errs toward the cap.
+    console.error("ai cap: could not settle reservation");
+  }
+  return { ok: true, value: out.result };
+}
+
+/** The slice of a Supabase client the cap needs; the real client is injected later. */
+export type RpcClient = {
+  rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { message: string } | null }>;
+};
+
+export function capDeps(client: RpcClient): CapDeps {
+  return {
+    async reserve(est, cap, ceiling) {
+      const { data, error } = await client.rpc("reserve_ai_usage", { est_cents: est, per_user_cap: cap, ceiling });
+      if (error) throw new Error("reserve_ai_usage failed");
+      return data === true;
+    },
+    async settle(reserved, actual) {
+      const { error } = await client.rpc("settle_ai_usage", { reserved, actual });
+      if (error) throw new Error("settle_ai_usage failed");
+    },
+  };
+}

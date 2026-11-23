@@ -8,8 +8,8 @@ import Anthropic from "@anthropic-ai/sdk";
 
 export const MODEL = "claude-opus-5-5";
 // Claude Opus 5.5 list prices, per million tokens, for the rough cost shown under each answer.
-const INPUT_PER_M = 4;
-const OUTPUT_PER_M = 20;
+export const INPUT_PER_M = 4;
+export const OUTPUT_PER_M = 20;
 
 export type Turn = { q: string; a: string };
 
