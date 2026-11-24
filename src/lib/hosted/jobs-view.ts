@@ -46,6 +46,13 @@ export function parseFilters(sp: Params): JobFilters {
   };
 }
 
+export type JobSort = "default" | "best-fit";
+
+/** Reads ?sort=. Only "best-fit" changes the view; anything else is the default list. */
+export function parseSort(sp: Params): JobSort {
+  return first(sp.sort) === "best-fit" ? "best-fit" : "default";
+}
+
 export function filterJobs(rows: PipelineRecord[], f: JobFilters): PipelineRecord[] {
   return rows.filter(
     (r) => (f.stage === "all" || (f.stage === "closed") === (r.stage === "closed")) && (f.source === "all" || r.source === f.source),

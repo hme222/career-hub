@@ -6,21 +6,92 @@ import {
   filterJobs,
   jobFlags,
   parseFilters,
+  parseSort,
   sortJobs,
   SOURCE_LABELS,
   SOURCES,
   STAGE_FILTER_LABELS,
   STAGE_FILTERS,
 } from "@/lib/hosted/jobs-view";
+import { emptyProfile } from "@/lib/hosted/profile";
+import { rankRoles, type RankedRole } from "@/lib/hosted/rank";
 import { hostedContext, todayIso } from "../deps";
 import { FlagBadges, formatDate, Loading, StageBadge } from "../ui";
+
+/** The "Best fit" view: saved and fit-checked roles in rank order. Rule-based, from the saved roles and the profile only. */
+function BestFit({ ranked, total }: { ranked: RankedRole[]; total: number }) {
+  return (
+    <>
+      <div className="glass mt-8 flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5">
+        <p className="text-sm text-[var(--muted)]">
+          Best fit is computed from your saved roles and your profile, not from outside sources. It only ranks roles you have saved or fit checked.
+        </p>
+        <Link href="/h/jobs" className="text-sm underline underline-offset-4">Back to active jobs</Link>
+      </div>
+
+      <p role="status" className="mt-6 text-sm text-[var(--muted)]">
+        Showing {ranked.length} role{ranked.length === 1 ? "" : "s"} by best fit.
+      </p>
+
+      {ranked.length ? (
+        <ol className="mt-3 space-y-3">
+          {ranked.map(({ record: j, score, reasons, gaps }, i) => (
+            <li key={j.id} className="glass rounded-3xl p-5">
+              <p className="font-medium">
+                <span className="text-[var(--muted)]">{i + 1}. </span>
+                <Link href={`/h/jobs/${j.id}`} className="underline-offset-4 hover:underline">{j.title}</Link>
+                <span className="text-[var(--muted)]"> at {j.company}</span>
+              </p>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+                <StageBadge stage={j.stage} />
+                <span>Fit score {score}</span>
+              </p>
+              <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <p className="font-medium">Why it fits</p>
+                  {reasons.length ? (
+                    <ul className="mt-1 list-disc pl-5">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+                  ) : (
+                    <p className="mt-1 text-[var(--muted)]">No matches found yet.</p>
+                  )}
+                </div>
+                <div>
+                  <p className="font-medium">Gaps</p>
+                  {gaps.length ? (
+                    <ul className="mt-1 list-disc pl-5">{gaps.map((g) => <li key={g}>{g}</li>)}</ul>
+                  ) : (
+                    <p className="mt-1 text-[var(--muted)]">No gaps found.</p>
+                  )}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="glass mt-3 rounded-3xl p-8 text-center">
+          <p className="font-display text-xl font-medium">No roles to rank</p>
+          <p className="mt-2 text-[var(--muted)]">
+            {total === 0 ? "Add a job to start your list." : "Roles you have applied to or closed are not ranked."}
+          </p>
+          <Link href="/h/jobs" className="btn btn-ghost mt-5">Back to active jobs</Link>
+        </div>
+      )}
+    </>
+  );
+}
 
 /** The list reads its view from the address: /h/jobs?stage=closed&source=manual. A GET form writes it, so copying the address or pressing Back works. */
 async function JobsView({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection(); // request-time page: the session decides what it shows
-  const filters = parseFilters(await searchParams);
+  const sp = await searchParams;
+  const filters = parseFilters(sp);
+  const sort = parseSort(sp);
   const { user, stores } = await hostedContext();
   const all = await stores.pipeline.list(user.id);
+  if (sort === "best-fit") {
+    const profile = { ...((await stores.profile.get(user.id)) ?? emptyProfile(user.email)), owner: {} };
+    return <BestFit ranked={rankRoles(profile, all)} total={all.length} />;
+  }
   const today = todayIso();
   const shown = sortJobs(filterJobs(all, filters), today);
   const sourcesPresent = SOURCES.filter((s) => filters.source === s || all.some((j) => j.source === s));
@@ -46,6 +117,7 @@ async function JobsView({ searchParams }: { searchParams: Promise<Record<string,
           </select>
         </div>
         <button type="submit" className="btn btn-ghost">Apply filters</button>
+        <Link href="/h/jobs?sort=best-fit" className="text-sm underline underline-offset-4">Sort by best fit</Link>
         {filters.stage !== "active" || filters.source !== "all" ? (
           <Link href="/h/jobs" className="text-sm underline underline-offset-4">Back to active jobs</Link>
         ) : null}

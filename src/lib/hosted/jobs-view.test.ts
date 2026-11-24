@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { closedReasonNote, closedReasonOf, filterJobs, jobFlags, parseFilters, sortJobs } from "./jobs-view";
+import { closedReasonNote, closedReasonOf, filterJobs, jobFlags, parseFilters, parseSort, sortJobs } from "./jobs-view";
 
 const TODAY = "2026-11-24";
 const rec = (o: Partial<PipelineRecord> & { id: number }): PipelineRecord => ({
@@ -72,5 +72,15 @@ describe("closed reason note", () => {
     expect(closedReasonOf(closedReasonNote("withdrawn"))).toBe("withdrawn");
     expect(closedReasonOf("call back Tuesday")).toBeUndefined();
     expect(closedReasonOf(undefined)).toBeUndefined();
+  });
+});
+
+describe("parseSort", () => {
+  it("is the default view unless ?sort=best-fit, and ignores anything else", () => {
+    expect(parseSort({})).toBe("default");
+    expect(parseSort({ sort: "best-fit" })).toBe("best-fit");
+    expect(parseSort({ sort: ["best-fit", "x"] })).toBe("best-fit");
+    expect(parseSort({ sort: "bogus" })).toBe("default");
+    expect(parseFilters({ sort: "best-fit" })).toEqual({ stage: "active", source: "all" });
   });
 });
