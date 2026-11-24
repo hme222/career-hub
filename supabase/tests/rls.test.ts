@@ -192,25 +192,36 @@ describe("locked tables", () => {
 });
 
 describe("anon has no access", () => {
-  it("anon cannot select, insert, update or delete on any table", async () => {
+  it("anon is denied select, insert, update and delete on every table (42501)", async () => {
     const c = anon();
     const ghost = randomUUID();
-    for (const t of ["profiles", "pipeline_items", "chats", "invites", "audit_log", "ai_usage"]) {
-      const sel = await c.from(t).select("*");
-      expect(sel.error !== null || (sel.data ?? []).length === 0, `${t} select`).toBe(true);
-      const ins = await c.from(t).insert({ user_id: ghost, email: emailOf("anon"), action: "x" });
-      expect(ins.error, `${t} insert`).not.toBeNull();
-      const upd = await c.from(t).update({ user_id: ghost }).neq("user_id", ghost).select();
-      expect(upd.error !== null || (upd.data ?? []).length === 0, `${t} update`).toBe(true);
-      const del = await c.from(t).delete().neq("user_id", ghost).select();
-      expect(del.error !== null || (del.data ?? []).length === 0, `${t} delete`).toBe(true);
+    // Valid payloads and filters on columns that exist, so a schema-shape error (PGRST204) cannot
+    // stand in for a permission check. With all privileges revoked from anon, PostgREST answers
+    // Postgres error 42501 (permission denied for table ...) for each verb.
+    const cases: { table: string; row: Record<string, unknown>; patch: Record<string, unknown>; col: string; val: unknown }[] = [
+      { table: "profiles", row: { user_id: ghost, data: {} }, patch: { data: { x: 1 } }, col: "user_id", val: ghost },
+      { table: "pipeline_items", row: job(ghost, "anon-1"), patch: { title: "x" }, col: "job_key", val: "anon-1" },
+      { table: "chats", row: { user_id: ghost, title: "x", turns: [] }, patch: { title: "y" }, col: "user_id", val: ghost },
+      { table: "invites", row: { email: emailOf("anon") }, patch: { email: emailOf("anon2") }, col: "email", val: emailOf("anon") },
+      { table: "audit_log", row: { action: "anon-test", subject_id: "x" }, patch: { action: "y" }, col: "action", val: "anon-test" },
+      { table: "ai_usage", row: { user_id: ghost, month, cents: 0 }, patch: { cents: 1 }, col: "user_id", val: ghost },
+    ];
+    for (const k of cases) {
+      const sel = await c.from(k.table).select("*");
+      expect(sel.error?.code, `${k.table} select`).toBe("42501");
+      const ins = await c.from(k.table).insert(k.row);
+      expect(ins.error?.code, `${k.table} insert`).toBe("42501");
+      const upd = await c.from(k.table).update(k.patch).eq(k.col, k.val as string).select();
+      expect(upd.error?.code, `${k.table} update`).toBe("42501");
+      const del = await c.from(k.table).delete().eq(k.col, k.val as string).select();
+      expect(del.error?.code, `${k.table} delete`).toBe("42501");
     }
     // The rows created for this run must all still be there.
     expect((await admin.from("invites").select("email").in("email", invitedEmails)).data).toHaveLength(invitedEmails.length);
   });
 
   it("anon cannot call is_invited", async () => {
-    expect((await anon().rpc("is_invited")).error).not.toBeNull();
+    expect((await anon().rpc("is_invited")).error?.code).toBe("42501");
   });
 });
 
@@ -252,14 +263,18 @@ describe("invite gate", () => {
 });
 
 describe("usage functions are server-only", () => {
-  it("authenticated users and anon cannot execute them", async () => {
+  it("authenticated users and anon cannot execute them (42501) and usage is untouched", async () => {
+    await resetUsage(A.id);
+    expect((await admin.from("ai_usage").insert({ user_id: A.id, month, cents: 42 })).error).toBeNull();
     for (const c of [A.client, anon()]) {
       const r = await c.rpc("reserve_ai_usage", { p_user_id: A.id, est_cents: 0, per_user_cap: 1, ceiling: 2147483647 });
-      expect(r.error).not.toBeNull();
+      expect(r.error?.code).toBe("42501");
       expect(r.data ?? null).toBeNull();
       const s = await c.rpc("settle_ai_usage", { p_user_id: A.id, reserved: 2147483647, actual: 0 });
-      expect(s.error).not.toBeNull();
+      expect(s.error?.code).toBe("42501");
     }
+    expect(await usageCents(A.id)).toBe(42);
+    await resetUsage(A.id);
   });
 });
 
