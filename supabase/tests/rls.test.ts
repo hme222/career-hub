@@ -158,7 +158,7 @@ describe("locked tables", () => {
   it("authenticated users cannot touch invites or audit_log", async () => {
     for (const t of ["invites", "audit_log"]) {
       const sel = await A.client.from(t).select("*");
-      expect(sel.error !== null || (sel.data ?? []).length === 0).toBe(true);
+      expect(sel.error?.code, `${t} select`).toBe("42501");
     }
     expect((await A.client.from("invites").insert({ email: emailOf("evil") })).error).not.toBeNull();
     expect((await A.client.from("audit_log").insert({ action: "x", subject_id: "y" })).error).not.toBeNull();

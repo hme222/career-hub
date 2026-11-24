@@ -231,7 +231,15 @@ revoke all on public.invites, public.audit_log, public.profiles, public.pipeline
 grant select, insert, update, delete on public.profiles, public.pipeline_items, public.chats to authenticated;
 grant usage, select on sequence public.pipeline_items_id_seq to authenticated;
 grant select on public.ai_usage to authenticated;
--- invites and audit_log: no grants and no policies. Only the service role (owner script) uses them.
+-- invites and audit_log: no grants to anon/authenticated and no policies. Only the service role uses them.
+
+-- service_role: this project does not give it default privileges on new public tables, so grant
+-- them explicitly. (service_role bypasses RLS but still needs table privileges.) The auth schema
+-- needs nothing here: the admin API runs inside GoTrue, and the invite trigger is security definer.
+grant usage on schema public to service_role;
+grant all on public.profiles, public.pipeline_items, public.chats, public.invites,
+  public.ai_usage, public.audit_log to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 -- Friend tables: own rows only, for every operation, checked on read and on write.
 drop policy if exists profiles_select on public.profiles;
