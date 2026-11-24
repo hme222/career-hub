@@ -452,6 +452,15 @@ describe("supabase stores (user-scoped client)", () => {
     expect((await sd.pipeline.stale(D.id, addDays(touched, STALE_DAYS))).some((x) => x.id === s.id)).toBe(false);
   });
 
+  it("an empty or unknown-keys-only patch returns the current row; get finds nothing for unusable ids", async () => {
+    const r = await sc.pipeline.add(C.id, posting("empty-patch"));
+    expect(await sc.pipeline.update(C.id, r.id, {})).toEqual(r);
+    expect(await sc.pipeline.update(C.id, r.id, { bogus: "x" } as never)).toEqual(r);
+    // another user's row is still reported as not found, not returned
+    await expect(sd.pipeline.update(D.id, r.id, {})).rejects.toThrow(/not found/);
+    for (const id of [0, -1, 1.5, Number.NaN]) expect(await sc.pipeline.get(C.id, id)).toBeUndefined();
+  });
+
   it("validation errors name the field, never the value", async () => {
     const r = await sc.pipeline.add(C.id, posting("valid"));
     const err = await sc.pipeline.update(C.id, r.id, { appliedOn: "SECRET-not-a-date" }).catch((e: Error) => e);

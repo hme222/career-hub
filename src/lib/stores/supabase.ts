@@ -5,6 +5,7 @@ import { jobKey } from "../jobs/job-key";
 import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import { ProfileSchema } from "../profile/schema";
+import { fetchAll } from "./paging";
 import type { ChatStore, PipelineStore, ProfileStore, Stores, UserId } from "./types";
 
 /**
@@ -138,7 +139,8 @@ export function supabaseStores(client: SupabaseClient): Stores {
     },
     async get(u, id) {
       requireUser(u);
-      requireId(id);
+      // An id that cannot name a row finds nothing (same as the in-memory store).
+      if (!Number.isSafeInteger(id) || id <= 0) return undefined;
       const { data, error } = await client.from("pipeline_items").select("*").eq("user_id", u).eq("id", id).maybeSingle();
       if (error) throw fail("Job read", error);
       return data ? toRecord(data as Row) : undefined;
@@ -159,6 +161,8 @@ export function supabaseStores(client: SupabaseClient): Stores {
       for (const k of (Object.keys(effective) as (keyof PipelineInput)[]).filter((k) => Object.hasOwn(COLUMNS, k))) {
         set[COLUMNS[k]] = effective[k] ?? null;
       }
+      // Nothing to change (empty patch or only unknown keys): hand back the current row untouched.
+      if (Object.keys(set).length === 0) return current;
       // updated_at is stamped by the database trigger.
       const { data, error } = await client.from("pipeline_items").update(set).eq("user_id", u).eq("id", id).select("*");
       if (error) throw fail("Job update", error);
@@ -167,11 +171,15 @@ export function supabaseStores(client: SupabaseClient): Stores {
     },
     async list(u, f) {
       requireUser(u);
-      let q = client.from("pipeline_items").select("*").eq("user_id", u);
-      if (f?.stage) q = q.eq("stage", f.stage);
-      const { data, error } = await q.order("id");
-      if (error) throw fail("Job list", error);
-      return (data ?? []).map((r) => toRecord(r as Row));
+      const rows = await fetchAll<Row>(
+        (from, to) => {
+          let q = client.from("pipeline_items").select("*").eq("user_id", u);
+          if (f?.stage) q = q.eq("stage", f.stage);
+          return q.order("id").range(from, to);
+        },
+        (e) => fail("Job list", e),
+      );
+      return rows.map(toRecord);
     },
     async findByKey(u, q) {
       requireUser(u);
@@ -180,31 +188,39 @@ export function supabaseStores(client: SupabaseClient): Stores {
     async dueFollowUps(u, today) {
       requireUser(u);
       if (!ISO_DATE.test(today)) throw new Error("today must be an ISO date (YYYY-MM-DD).");
-      const { data, error } = await client
-        .from("pipeline_items")
-        .select("*")
-        .eq("user_id", u)
-        .not("next_follow_up", "is", null)
-        .lte("next_follow_up", today)
-        .neq("stage", "closed")
-        .order("next_follow_up")
-        .order("id");
-      if (error) throw fail("Follow-up lookup", error);
-      return (data ?? []).map((r) => toRecord(r as Row));
+      const rows = await fetchAll<Row>(
+        (from, to) =>
+          client
+            .from("pipeline_items")
+            .select("*")
+            .eq("user_id", u)
+            .not("next_follow_up", "is", null)
+            .lte("next_follow_up", today)
+            .neq("stage", "closed")
+            .order("next_follow_up")
+            .order("id")
+            .range(from, to),
+        (e) => fail("Follow-up lookup", e),
+      );
+      return rows.map(toRecord);
     },
     async stale(u, today, days = STALE_DAYS) {
       requireUser(u);
       if (!ISO_DATE.test(today)) throw new Error("today must be an ISO date (YYYY-MM-DD).");
-      const { data, error } = await client
-        .from("pipeline_items")
-        .select("*")
-        .eq("user_id", u)
-        .in("stage", [...STALE_STAGES])
-        .order("updated_at")
-        .order("id");
-      if (error) throw fail("Stale lookup", error);
+      const rows = await fetchAll<Row>(
+        (from, to) =>
+          client
+            .from("pipeline_items")
+            .select("*")
+            .eq("user_id", u)
+            .in("stage", [...STALE_STAGES])
+            .order("updated_at")
+            .order("id")
+            .range(from, to),
+        (e) => fail("Stale lookup", e),
+      );
       // Same rule as the local pipeline: the shared isStale decides, on the date part of updatedAt.
-      return (data ?? []).map((r) => toRecord(r as Row)).filter((r) => isStale(r, today, days));
+      return rows.map(toRecord).filter((r) => isStale(r, today, days));
     },
   };
 
@@ -254,7 +270,7 @@ export function supabaseStores(client: SupabaseClient): Stores {
     },
     async list(u) {
       requireUser(u);
-      const { data, error } = await client.from("chats").select("*").eq("user_id", u).order("updated_at", { ascending: false }).limit(MAX_CHATS);
+      const { data, error } = await client.from("chats").select("*").eq("user_id", u).order("updated_at", { ascending: false }).order("id").limit(MAX_CHATS);
       if (error) throw fail("Chat list", error);
       return (data ?? []).map((r) => {
         const c = toChat(r as Row & { turns: unknown });

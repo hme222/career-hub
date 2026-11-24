@@ -9,7 +9,11 @@ import type { ChatStore, PipelineStore, ProfileStore, Stores, UserId } from "./t
 
 /** In-memory stores for tests: same per-user rules as the hosted database, nothing written to disk. */
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const INPUT_KEYS = new Set<string>([
+  "title", "company", "employerDomain", "postingUrl", "description", "source", "stage",
+  "contactName", "contactRelationship", "referralStatus", "appliedOn", "nextFollowUp", "notes",
+]);
+const ISO_DATE =/^\d{4}-\d{2}-\d{2}$/;
 
 function validate(p: Partial<PipelineInput>): void {
   if (p.stage !== undefined && !PIPELINE_STAGES.includes(p.stage)) {
@@ -52,12 +56,13 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
       validate(patch);
       const current = rowsOf(u).find((r) => r.id === id);
       if (!current) throw new Error(`Job ${id} not found.`);
-      const effective: Partial<PipelineInput> = { ...patch };
+      const effective: Partial<PipelineInput> = Object.fromEntries(Object.entries(patch).filter(([k]) => INPUT_KEYS.has(k)));
       if (patch.stage === "applied" && current.nextFollowUp === undefined && patch.nextFollowUp === undefined) {
         const applied = patch.appliedOn ?? current.appliedOn ?? now().toISOString().slice(0, 10);
         if (patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = applied;
         effective.nextFollowUp = addDays(applied, FOLLOW_UP_DAYS);
       }
+      if (Object.keys(effective).length === 0) return current;
       const next: PipelineRecord = { ...current, ...effective, updatedAt: now().toISOString() };
       jobs.set(u, rowsOf(u).map((r) => (r.id === id ? next : r)));
       return next;

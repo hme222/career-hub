@@ -13,6 +13,7 @@ export interface ProfileStore {
 }
 
 export interface PipelineStore {
+  /** Returns the existing record when the same posting (company, title, url) is already saved for this user; the new input is dropped, not merged. */
   add(u: UserId, i: PipelineInput): Promise<PipelineRecord>;
   update(u: UserId, id: number, patch: Partial<PipelineInput>): Promise<PipelineRecord>;
   /** One record by id; undefined when it does not exist or belongs to someone else. */

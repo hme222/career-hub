@@ -1,35 +1,40 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Guard for the storage boundary. Only src/lib/stores/ may talk to the friend tables, and only
+ * Guard for the storage boundary. Only src/lib/stores/ may talk to the database tables, and only
  * the cap module and the admin script may touch the service-role key or the usage functions.
- * A new file that needs an exception must be added to an allow-list below, with a reason.
+ * It scans every source file git knows about (tracked, or new and not ignored), in every
+ * directory including mcp/ and the root config files. A new file that needs an exception must be
+ * added to an allow-list below, with a reason.
  */
 
 const ROOT = path.resolve(__dirname, "../../..");
 const SELF = "src/lib/stores/boundary.test.ts";
+const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/;
+const SKIPPED = /^(node_modules|\.next|\.git|\.superpowers|docs|application-docs|supabase\/tests)\//;
 
-function walk(dir: string, out: string[] = []): string[] {
-  for (const e of readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
-    const rel = `${dir}/${e.name}`;
-    if (e.isDirectory()) {
-      if (e.name !== "node_modules" && e.name !== ".next") walk(rel, out);
-    } else if (/\.(ts|tsx|mts|js|jsx|mjs)$/.test(e.name)) out.push(rel);
-  }
-  return out;
+function listFiles(): string[] {
+  const out = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  return out.split("\0").filter((f) => f && CODE.test(f) && !SKIPPED.test(f) && !f.includes("node_modules/") && f !== SELF);
 }
 
-const files = [...walk("src"), ...walk("scripts")].filter((f) => f !== SELF);
+const files = listFiles();
 const read = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
 const inStores = (f: string) => f.startsWith("src/lib/stores/");
 
-/** Files outside src/lib/stores/ that may import the Supabase client libraries, and why. */
+/** Files outside src/lib/stores/ that may import any @supabase/* package, and why. */
 const SUPABASE_IMPORT_ALLOWED: Record<string, string> = {
   "src/lib/hosted/auth.ts": "builds the cookie-based user session client (supabaseServer) for sign-in and route handlers",
   "src/proxy.ts": "refreshes the session cookie and gates /h/* using @supabase/ssr",
   "scripts/hosted-admin.ts": "owner-run admin CLI that manages invites with the service-role client",
+};
+
+/** Files outside src/lib/stores/ that may use .from() on database tables, and why. */
+const TABLE_ALLOWED: Record<string, string> = {
+  "scripts/hosted-admin.ts": "owner-run admin CLI reads and writes invites and audit_log with the service-role client",
 };
 
 /** Files outside src/lib/stores/ that may reference the service-role key name or the usage functions, and why. */
@@ -40,23 +45,28 @@ const SERVICE_ROLE_ALLOWED: Record<string, string> = {
   "scripts/hosted-admin.test.ts": "tests for the admin CLI, which names the key variable",
 };
 
-const SUPABASE_IMPORT = /["']@supabase\/(supabase-js|ssr)["']/;
-const FRIEND_TABLE = /\.from\(\s*["'`](pipeline_items|profiles|chats|job_notes|follow_up_drafts)["'`]/;
+/** job_notes and follow_up_drafts do not exist yet; later tasks add them, and they belong in the stores too. */
+const SUPABASE_IMPORT = /["'`]@supabase\/[^"'`]+["'`]/;
+const TABLES = "pipeline_items|profiles|chats|job_notes|follow_up_drafts|ai_usage|invites|audit_log";
+const FRIEND_TABLE = new RegExp(`\\.from\\(\\s*["'\`](${TABLES})["'\`]`);
 const SERVICE_ROLE = /SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE|\b(reserve_ai_usage|settle_ai_usage)\b/;
 
 describe("storage boundary", () => {
-  it("scans a believable number of files", () => {
+  it("scans every kind of source file, including mcp/ and root config", () => {
     expect(files.length).toBeGreaterThan(50);
-    expect(files).toContain("src/lib/stores/supabase.ts");
+    for (const f of ["src/lib/stores/supabase.ts", "mcp/server.ts", "mcp/tools.ts", "next.config.ts", "eslint.config.mjs", "scripts/hosted-admin.ts"]) {
+      expect(files, `${f} should be scanned`).toContain(f);
+    }
+    expect(files.some((f) => f.startsWith("supabase/tests/"))).toBe(false);
   });
 
-  it("only allow-listed files outside src/lib/stores/ import @supabase/supabase-js or @supabase/ssr", () => {
+  it("only allow-listed files outside src/lib/stores/ import any @supabase/* package", () => {
     const offenders = files.filter((f) => !inStores(f) && !(f in SUPABASE_IMPORT_ALLOWED) && SUPABASE_IMPORT.test(read(f)));
-    expect(offenders, `import the Supabase client only inside src/lib/stores/ (or add a reasoned exception): ${offenders.join(", ")}`).toEqual([]);
+    expect(offenders, `import Supabase only inside src/lib/stores/ (or add a reasoned exception): ${offenders.join(", ")}`).toEqual([]);
   });
 
-  it("no file outside src/lib/stores/ reads or writes the friend tables with .from()", () => {
-    const offenders = files.filter((f) => !inStores(f) && FRIEND_TABLE.test(read(f)));
+  it("no file outside src/lib/stores/ reads or writes database tables with .from() unless allow-listed", () => {
+    const offenders = files.filter((f) => !inStores(f) && !(f in TABLE_ALLOWED) && FRIEND_TABLE.test(read(f)));
     expect(offenders, `use the stores from src/lib/stores/ instead: ${offenders.join(", ")}`).toEqual([]);
   });
 
@@ -66,23 +76,62 @@ describe("storage boundary", () => {
   });
 
   it("every allow-list entry still exists and still needs its exception", () => {
-    for (const f of Object.keys(SUPABASE_IMPORT_ALLOWED)) {
-      expect(files, `${f} is allow-listed but missing`).toContain(f);
-      expect(SUPABASE_IMPORT.test(read(f)), `${f} no longer imports Supabase: remove it from SUPABASE_IMPORT_ALLOWED`).toBe(true);
+    const lists: [string, Record<string, string>, RegExp][] = [
+      ["SUPABASE_IMPORT_ALLOWED", SUPABASE_IMPORT_ALLOWED, SUPABASE_IMPORT],
+      ["TABLE_ALLOWED", TABLE_ALLOWED, FRIEND_TABLE],
+      ["SERVICE_ROLE_ALLOWED", SERVICE_ROLE_ALLOWED, SERVICE_ROLE],
+    ];
+    for (const [name, list, re] of lists) {
+      for (const [f, reason] of Object.entries(list)) {
+        expect(reason.length, `${f} needs a reason`).toBeGreaterThan(10);
+        expect(files, `${f} is in ${name} but missing`).toContain(f);
+        expect(re.test(read(f)), `${f} no longer needs its ${name} exception: remove it`).toBe(true);
+      }
     }
-    for (const f of Object.keys(SERVICE_ROLE_ALLOWED)) {
-      expect(files, `${f} is allow-listed but missing`).toContain(f);
-      expect(SERVICE_ROLE.test(read(f)), `${f} no longer needs service-role access: remove it from SERVICE_ROLE_ALLOWED`).toBe(true);
+  });
+});
+
+describe("boundary matchers", () => {
+  it("SUPABASE_IMPORT catches any @supabase package, deep imports and dynamic imports", () => {
+    for (const s of [
+      'import { createClient } from "@supabase/supabase-js";',
+      "import { createServerClient } from '@supabase/ssr'",
+      'import x from "@supabase/auth-helpers-nextjs"',
+      'import { y } from "@supabase/supabase-js/dist/module/lib/types"',
+      "const { createClient } = await import('@supabase/supabase-js')",
+      'const m = require("@supabase/ssr")',
+      "import(`@supabase/postgrest-js`)",
+    ]) expect(SUPABASE_IMPORT.test(s), s).toBe(true);
+    for (const s of ['import { z } from "zod";', "// supabase is great", 'const x = "supabase-js"', 'import a from "@types/node"']) {
+      expect(SUPABASE_IMPORT.test(s), s).toBe(false);
     }
   });
 
-  it("the matchers catch what they should", () => {
-    expect(SUPABASE_IMPORT.test('import { createClient } from "@supabase/supabase-js";')).toBe(true);
-    expect(SUPABASE_IMPORT.test("const { createClient } = await import('@supabase/ssr')")).toBe(true);
-    expect(FRIEND_TABLE.test('supabase.from("pipeline_items").select()')).toBe(true);
-    expect(FRIEND_TABLE.test("db.from(`chats`)")).toBe(true);
-    expect(FRIEND_TABLE.test('Array.from({ length: 3 })')).toBe(false);
-    expect(SERVICE_ROLE.test('client.rpc("reserve_ai_usage", {})')).toBe(true);
-    expect(SERVICE_ROLE.test("process.env.SUPABASE_SERVICE_ROLE_KEY")).toBe(true);
+  it("FRIEND_TABLE catches every table, any quote style and a line break, and ignores unrelated .from()", () => {
+    for (const t of TABLES.split("|")) {
+      expect(FRIEND_TABLE.test(`supabase.from("${t}").select()`), t).toBe(true);
+      expect(FRIEND_TABLE.test(`db.from('${t}')`), t).toBe(true);
+      expect(FRIEND_TABLE.test(`db.from(\`${t}\`)`), t).toBe(true);
+    }
+    expect(FRIEND_TABLE.test('client\n  .from(\n    "ai_usage"\n  )')).toBe(true);
+    for (const s of ["Array.from({ length: 3 })", 'db.from("other_table")', "x.from(profilesList)", 'db.from("profiles_extra")']) {
+      expect(FRIEND_TABLE.test(s), s).toBe(false);
+    }
+  });
+
+  it("SERVICE_ROLE catches the key name, role mentions and both usage functions", () => {
+    for (const s of ["process.env.SUPABASE_SERVICE_ROLE_KEY", 'client.rpc("reserve_ai_usage", {})', "rpc('settle_ai_usage')", "const SERVICE_ROLE = 1"]) {
+      expect(SERVICE_ROLE.test(s), s).toBe(true);
+    }
+    for (const s of ["process.env.NEXT_PUBLIC_SUPABASE_URL", "reserve_ai_usage_extra", "const role = 'authenticated'"]) {
+      expect(SERVICE_ROLE.test(s), s).toBe(false);
+    }
+  });
+
+  it("the file filter accepts every script extension and rejects docs and non-code", () => {
+    for (const f of ["a.ts", "a.tsx", "a.js", "a.jsx", "a.mjs", "a.cjs", "a.mts", "a.cts"]) expect(CODE.test(f), f).toBe(true);
+    for (const f of ["a.md", "a.json", "a.sql", "a.css"]) expect(CODE.test(f), f).toBe(false);
+    for (const f of ["docs/x.ts", "supabase/tests/rls.test.ts", ".superpowers/x.ts", "node_modules/x.js"]) expect(SKIPPED.test(f), f).toBe(true);
+    for (const f of ["mcp/server.ts", "src/proxy.ts", "next.config.ts", "supabase/migrations/x.ts"]) expect(SKIPPED.test(f), f).toBe(false);
   });
 });

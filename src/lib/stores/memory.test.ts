@@ -55,6 +55,14 @@ describe("memory pipeline", () => {
     expect(await pipeline.get("b", a1.id)).toBeUndefined();
     expect(await pipeline.get("a", 9999)).toBeUndefined();
   });
+  it("returns the current row for an empty or unknown-keys-only patch, and get finds nothing for unusable ids", async () => {
+    const { pipeline } = memoryStores();
+    const r = await pipeline.add("a", job);
+    expect(await pipeline.update("a", r.id, {})).toEqual(r);
+    expect(await pipeline.update("a", r.id, { bogus: "x" } as never)).toEqual(r);
+    expect(await pipeline.get("a", r.id)).toEqual(r);
+    for (const id of [0, -1, 1.5, Number.NaN]) expect(await pipeline.get("a", id)).toBeUndefined();
+  });
   it("reports open applications as stale after quiet days", async () => {
     const t = new Date("2026-01-01T00:00:00Z");
     const { pipeline } = memoryStores({ now: () => t });
