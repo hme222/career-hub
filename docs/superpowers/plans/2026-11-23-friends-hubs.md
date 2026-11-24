@@ -158,6 +158,20 @@
 - [ ] **Step 5:** Start with `HUB_MODE=hosted npm run dev` against local Supabase and, with two test users, confirm each sees only their own data; `/dashboard` returns 404. Report what you saw.
 - [ ] **Step 6:** Commit `feat: hosted profile, jobs, check and chat pages`.
 
+#### Acceptance checks for the jobs pages (added 2026-11-24 at Hillary's request; apply to Tasks 4, 7, 11 and 12)
+
+These are a pattern Hillary supplied for list, filter, form and detail pages, mapped onto this project's pipeline. Each is a test or a visible check, not extra scope.
+
+1. **Data access (Task 4).** `PipelineStore` has list with optional filters, get by id returning nothing when not found, and update. Pure helpers that never touch the database live in `src/lib/jobs/constants.ts` with `FOLLOW_UP_DAYS`, `STALE_DAYS`, `STALE_STAGES` (moved there so hosted code does not import `node:sqlite`): `daysUntilFollowUp(item, today)` and `isStale(item, today)`. Tests: list with no filter returns every row of that user; get of a missing id, or another user's id, returns nothing; helpers are plain functions with unit tests and no store import.
+2. **List page (Task 7), `/h/jobs`.** Reads `stage` and `source` from the URL. Table columns: role (linked to `/h/jobs/[id]`), company, stage, follow-up due. Default view is active stages. A "follow-up due" or "stale" badge shows text as well as colour. Confirm in the page code and on screen.
+3. **Filters in the URL (Task 7).** Stage filter (active, closed, all) and source filter write to the URL (`?stage=closed`) and the page reads its list from them. Check by copying a filtered address into a new tab (opens already filtered) and pressing back (previous filter returns). Next 16: `searchParams` is async; read `node_modules/next/dist/docs/` first.
+4. **Seed (Task 7 or 10).** A seed script for one TEST user in the dev project only, never real data, adding four roles: active and fresh, active with follow-up due, stale, closed. Expected: the default view lists three; the closed one appears under the closed filter; the fresh one shows no badge.
+5. **One form (Task 7).** One shared client component for add and edit. Required: title, company, description. Fields appear or hide only where one truly depends on another (a "closed reason" field shows only for rejected or withdrawn, and hides immediately on change). The edit page opens fully pre-filled. Server Actions still read an allow-list of keys.
+6. **Detail page (Task 7), `/h/jobs/[id]`.** Loads by id; redirects to the list if not found (another user's id is "not found" because of row-level security). Shows the full record, the fit check, an Edit button, and the Notes section (Task 11) and Follow-up drafts section (Task 12) in place of placeholders. Check: clicking a role from the list opens it, Edit opens the pre-filled form, back returns.
+7. **No stray database access (Task 4 test, kept running).** A vitest that fails if any file outside `src/lib/stores/` imports the Supabase client or queries the `pipeline_items`, `profiles`, `chats`, `job_notes` or `follow_up_drafts` tables; and fails if any file other than the cap module imports the service-role client (see ruling below).
+
+**Ruling carried from Task 2 (2026-11-24):** `reserve_ai_usage(p_user_id, est_cents, per_user_cap, ceiling)` and `settle_ai_usage(p_user_id, reserved, actual)` are executable by `service_role` only. Task 5's `capDeps(client, userId)` takes the service-role client; it is used for those two calls and nothing else. Task 7 actions get `userId` from `requireUser()`, never from input, and caps from server config.
+
 ### Task 8: Account export and delete (friend side)
 
 **Files:**
