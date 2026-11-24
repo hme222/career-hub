@@ -8,11 +8,6 @@ import { createInterface } from "node:readline/promises";
 /** Tables holding a user_id column. Later tasks extend this one list. ai_usage is cleared separately. */
 export const USER_DATA_TABLES = ["profiles", "pipeline_items", "chats", "job_notes", "follow_up_drafts"];
 
-/** Tables a later task creates. Until then a delete on them may report "table not found"; that means nothing to delete. */
-export const NOT_YET_CREATED_TABLES = ["job_notes", "follow_up_drafts"];
-/** PostgREST "table not in schema cache" and Postgres undefined_table. Only these codes are tolerated, and only for NOT_YET_CREATED_TABLES. */
-const MISSING_TABLE_CODES = ["PGRST205", "42P01"];
-
 type DbError = { message: string; code?: string } | null;
 type SelectResult = { data: Record<string, unknown>[] | null; error: DbError };
 
@@ -163,20 +158,9 @@ async function deleteUser(emailArg: string | undefined, d: Deps): Promise<number
   }
   // Invite first so the person cannot sign in again; the audit row only after the auth user is gone.
   const done: string[] = [];
-  const doStep = async <T extends { error: DbError }>(name: string, p: PromiseLike<T>, tolerateMissingTable = false) => {
+  const doStep = async <T extends { error: DbError }>(name: string, p: PromiseLike<T>) => {
     try {
-      if (tolerateMissingTable) {
-        let res: T;
-        try {
-          res = await p;
-        } catch {
-          throw new StepError(name);
-        }
-        // Only a "table does not exist" error is "nothing to delete"; every other error still stops here.
-        if (res.error && !MISSING_TABLE_CODES.includes(res.error.code ?? "")) throw new StepError(name);
-      } else {
-        await step(name, p);
-      }
+      await step(name, p);
     } catch (e) {
       if (e instanceof StepError) {
         d.err(`Failed at step: ${name}. Stopped.`);
@@ -195,7 +179,7 @@ async function deleteUser(emailArg: string | undefined, d: Deps): Promise<number
   };
   if (!(await doStep("remove invite", d.client.from("invites").delete().eq("email", email)))) return 1;
   for (const table of [...USER_DATA_TABLES, "ai_usage"]) {
-    if (!(await doStep(`delete rows from ${table}`, d.client.from(table).delete().eq("user_id", user.id), NOT_YET_CREATED_TABLES.includes(table)))) return 1;
+    if (!(await doStep(`delete rows from ${table}`, d.client.from(table).delete().eq("user_id", user.id)))) return 1;
   }
   if (!(await doStep("delete auth user", d.client.auth.admin.deleteUser(user.id)))) return 1;
   if (!(await doStep("write audit log", d.client.from("audit_log").insert({ action: "delete-user", subject_id: user.id })))) return 1;

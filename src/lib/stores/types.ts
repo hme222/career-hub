@@ -44,6 +44,8 @@ export interface NoteStore {
   add(u: UserId, pipelineId: number, n: { raw: string; summary: string; nextFocus: string }): Promise<JobNote>;
   /** The user's notes on one job, newest first; empty for a job that is not theirs. */
   list(u: UserId, pipelineId: number): Promise<JobNote[]>;
+  /** Every note the user has across all their jobs, oldest first (for the account export). */
+  listAll(u: UserId): Promise<JobNote[]>;
 }
 
 /** Longest follow-up draft body accepted (characters); the database enforces the same number. */

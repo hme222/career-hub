@@ -330,6 +330,14 @@ export function supabaseStores(client: SupabaseClient): Stores {
       );
       return rows.map(toNote);
     },
+    async listAll(u) {
+      requireUser(u);
+      const rows = await fetchAll<Row>(
+        (from, to) => client.from("job_notes").select("*").eq("user_id", u).order("created_at").order("id").range(from, to),
+        (e) => fail("Note list", e),
+      );
+      return rows.map(toNote);
+    },
   };
 
   const toDraft = (r: Row): FollowUpDraft => ({

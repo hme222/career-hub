@@ -136,6 +136,10 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
       // Newest first; insertion order breaks ties between notes saved in the same millisecond.
       return (noteRows.get(u) ?? []).filter((x) => x.pipelineId === pipelineId).toReversed().toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
     },
+    async listAll(u) {
+      // Oldest first; toSorted is stable, so insertion order breaks ties.
+      return (noteRows.get(u) ?? []).toSorted((a, b) => a.createdAt.localeCompare(b.createdAt));
+    },
   };
 
   const draftRows = new Map<UserId, FollowUpDraft[]>();

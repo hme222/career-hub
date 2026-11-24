@@ -134,7 +134,7 @@ describe("exportMyData", () => {
 
     const text = await exportMyData();
     const data = JSON.parse(text) as Record<string, unknown>;
-    expect(Object.keys(data).sort()).toEqual(["chats", "exportedAt", "jobs", "profile"]);
+    expect(Object.keys(data).sort()).toEqual(["chats", "drafts", "exportedAt", "jobs", "notes", "profile"]);
     expect(text).toContain("Sam");
     expect(text).toContain("Acme");
     expect(text).toContain("what next?");
@@ -149,6 +149,30 @@ describe("exportMyData", () => {
     expect(data.profile).toBeNull();
     expect(data.jobs).toEqual([]);
     expect(data.chats).toEqual([]);
+    expect(data.notes).toEqual([]);
+    expect(data.drafts).toEqual([]);
+  });
+
+  it("includes the user's own notes and drafts and none of another user's, with no user_id keys", async () => {
+    const mine = await h.stores.pipeline.add("user-1", posting);
+    await h.stores.notes.add("user-1", mine.id, { raw: "my-raw-note", summary: "my-summary", nextFocus: "my-focus" });
+    const draft = await h.stores.drafts.create("user-1", mine.id, "my-draft-body");
+    await h.stores.drafts.approve("user-1", draft.id);
+    const theirs = await h.stores.pipeline.add("user-2", { ...posting, company: "OtherCo", postingUrl: "https://other.test/1" });
+    await h.stores.notes.add("user-2", theirs.id, { raw: "other-raw-note", summary: "other-summary", nextFocus: "other-focus" });
+    await h.stores.drafts.create("user-2", theirs.id, "other-draft-body");
+
+    const text = await exportMyData();
+    const data = JSON.parse(text) as { notes: Record<string, unknown>[]; drafts: Record<string, unknown>[] };
+    expect(data.notes).toHaveLength(1);
+    expect(data.notes[0]).toMatchObject({ raw: "my-raw-note", summary: "my-summary", nextFocus: "my-focus", pipelineId: mine.id });
+    expect(typeof data.notes[0].createdAt).toBe("string");
+    expect(data.drafts).toHaveLength(1);
+    expect(data.drafts[0]).toMatchObject({ body: "my-draft-body", status: "approved", pipelineId: mine.id });
+    expect(typeof data.drafts[0].createdAt).toBe("string");
+    expect(typeof data.drafts[0].approvedAt).toBe("string");
+    for (const leak of ["other-raw-note", "other-summary", "other-focus", "other-draft-body", "user-2"]) expect(text).not.toContain(leak);
+    for (const banned of ["user-1", "user_id", "userId"]) expect(text).not.toContain(banned);
   });
 });
 

@@ -635,6 +635,10 @@ describe("job_notes (0003_job_notes.sql)", () => {
     expect(note).toMatchObject({ pipelineId: eJobId, raw: "store raw", summary: "store sum", nextFocus: "store focus" });
     expect((await se.notes.list(E.id, eJobId))[0].id).toBe(note.id);
     expect(await se.notes.list(E.id, fJobId)).toEqual([]);
+    const all = await se.notes.listAll(E.id);
+    expect(all.map((x) => x.id)).toContain(note.id);
+    expect(all.some((x) => x.raw === "F raw")).toBe(false);
+    expect(await se.notes.listAll(F.id)).toEqual([]);
     await expect(se.notes.add(E.id, fJobId, { raw: "x", summary: "s", nextFocus: "n" })).rejects.toThrow(/not found/i);
   });
 

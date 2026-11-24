@@ -116,6 +116,19 @@ describe("memory notes", () => {
     expect(await notes.list("a", j2.id)).toHaveLength(1);
     expect(await notes.list("b", j1.id)).toEqual([]);
   });
+  it("listAll returns every note of the user across jobs, oldest first, and none of another user's", async () => {
+    const { pipeline, notes } = memoryStores();
+    const j1 = await pipeline.add("a", job);
+    const j2 = await pipeline.add("a", { ...job, title: "Other", postingUrl: "https://acme.com/j/2" });
+    const jb = await pipeline.add("b", job);
+    const x = await notes.add("a", j1.id, n);
+    const y = await notes.add("a", j2.id, { ...n, raw: "second job" });
+    const z = await notes.add("a", j1.id, { ...n, raw: "third" });
+    await notes.add("b", jb.id, { ...n, raw: "b only" });
+    expect((await notes.listAll("a")).map((q) => q.id)).toEqual([x.id, y.id, z.id]);
+    expect((await notes.listAll("b")).map((q) => q.raw)).toEqual(["b only"]);
+    expect(await notes.listAll("nobody")).toEqual([]);
+  });
   it("refuses a job that is not the user's, and over-long fields naming the field only", async () => {
     const { pipeline, notes } = memoryStores();
     const j = await pipeline.add("a", job);

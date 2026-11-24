@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { run, readEnv, NOT_YET_CREATED_TABLES, USER_DATA_TABLES, type AdminClient, type Deps } from "./hosted-admin";
+import * as admin from "./hosted-admin";
+import { run, readEnv, USER_DATA_TABLES, type AdminClient, type Deps } from "./hosted-admin";
 
 const KEY = "sentinel-service-role-key-123";
 const URL_SENTINEL = "https://sentinel-project-ref.example.test";
@@ -177,29 +178,32 @@ describe("delete-user", () => {
     expect(all()).not.toContain(URL_SENTINEL);
   });
 
-  it("tolerates a table that does not exist yet (PGRST205 or 42P01) and still completes in order", async () => {
+  it("has no missing-table tolerance left", () => {
+    expect("NOT_YET_CREATED_TABLES" in admin).toBe(false);
+    expect(USER_DATA_TABLES).toEqual(["profiles", "pipeline_items", "chats", "job_notes", "follow_up_drafts"]);
+  });
+
+  it("a missing table (PGRST205 or 42P01) on any user-data table or ai_usage now fails the command loudly", async () => {
     for (const code of ["PGRST205", "42P01"]) {
-      for (const table of NOT_YET_CREATED_TABLES) {
+      for (const table of [...USER_DATA_TABLES, "ai_usage"]) {
         const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn: `delete:${table}`, failCode: code });
         f.tables.invites.push({ email: "gone@x.co" });
-        f.tables.profiles = [{ user_id: "u1" }];
-        f.tables.ai_usage = [{ user_id: "u1" }];
         outLines = [];
         errLines = [];
-        expect(await run(["delete-user", "gone@x.co"], deps(f.client, "gone@x.co")), `${table} ${code}`).toBe(0);
-        expect(f.tables.profiles).toEqual([]);
-        expect(f.tables.ai_usage).toEqual([]);
-        expect(f.users).toHaveLength(0);
-        expect(f.tables.audit_log).toEqual([{ action: "delete-user", subject_id: "u1" }]);
-        expect(f.calls.indexOf("delete:invites")).toBeLessThan(f.calls.indexOf("delete:profiles"));
-        expect(f.calls.indexOf("delete:ai_usage")).toBeLessThan(f.calls.indexOf("auth.deleteUser"));
-        expect(f.calls.indexOf("auth.deleteUser")).toBeLessThan(f.calls.indexOf("insert:audit_log"));
+        expect(await run(["delete-user", "gone@x.co"], deps(f.client, "gone@x.co")), `${table} ${code}`).not.toBe(0);
+        const msg = errLines.join("\n");
+        expect(msg).toContain(`Failed at step: delete rows from ${table}`);
+        expect(msg).toContain("Completed before the failure:");
+        expect(msg).toContain("Safe to re-run");
+        expect(f.calls).not.toContain("auth.deleteUser");
+        expect(f.tables.audit_log).toHaveLength(0);
+        expect(f.users).toHaveLength(1);
       }
     }
   });
 
-  it("any other error on a not-yet-created table, or a missing-table code on an existing table, still stops with completed steps", async () => {
-    const cases: [string, string | undefined][] = [["delete:job_notes", undefined], ["delete:job_notes", "42501"], ["delete:chats", "PGRST205"], ["delete:ai_usage", "42P01"]];
+  it("any error on any user-data table stops with the completed steps listed", async () => {
+    const cases: [string, string | undefined][] = [["delete:job_notes", undefined], ["delete:job_notes", "42501"], ["delete:follow_up_drafts", "PGRST205"], ["delete:chats", "PGRST205"], ["delete:ai_usage", "42P01"]];
     for (const [failOn, failCode] of cases) {
       const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn, failCode });
       outLines = [];
@@ -214,7 +218,7 @@ describe("delete-user", () => {
     }
   });
 
-  it("still requires the typed confirmation even when tables are missing", async () => {
+  it("still requires the typed confirmation before any delete", async () => {
     const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn: "delete:job_notes", failCode: "PGRST205" });
     expect(await run(["delete-user", "gone@x.co"], deps(f.client, "wrong"))).not.toBe(0);
     expect(f.calls).toEqual([]);
