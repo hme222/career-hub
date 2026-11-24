@@ -3,5 +3,5 @@ import path from "node:path";
 
 export default defineConfig({
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
-  test: { environment: "node", include: ["src/**/*.test.ts", "mcp/**/*.test.ts", "scripts/**/*.test.ts"] },
+  test: { environment: "node", include: ["src/**/*.test.ts", "mcp/**/*.test.ts", "scripts/**/*.test.ts"], exclude: ["supabase/tests/**", "node_modules/**"] },
 });
