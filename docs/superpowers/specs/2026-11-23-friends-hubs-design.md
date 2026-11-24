@@ -131,7 +131,7 @@ Hillary pasted a list headed "The app calls Claude as a FEATURE" (session notes 
 ### Missing
 - **"The new skill this course teaches":** Hillary has not said what this is. Not placed, not invented. Needs an answer before it can be designed.
 
-## Addendum 2 2026-11-23: ranked roles and voice for drafts (DRAFT, needs Hillary's approval)
+## Addendum 2 2026-11-23: ranked roles and voice for drafts (APPROVED by Hillary 2026-11-24)
 
 Hillary asked for two AI-personalization features in friends' hubs. Hillary also asked to check the role sources' terms first; that check was inconclusive (see "Terms check" below), which shapes the first feature.
 
@@ -152,7 +152,7 @@ Hillary asked for two AI-personalization features in friends' hubs. Hillary also
 - Startup Jobs says connecting means agreeing to its API terms, which could not be read. Growth Talent's docs state no redisplay or caching rules.
 - **Consequence:** showing outside roles to friends, or adding any job-board MCP, stays out of scope until Hillary (or the owners) confirm the terms. Contacts found: Startup Jobs lists `marc@startup.jobs` and `support@startup.jobs`; none found for UX Jobs. Nothing has been sent to anyone.
 
-## Addendum 3 2026-11-23: JobCopilot-style features, everything except auto-apply (DRAFT, needs Hillary's approval)
+## Addendum 3 2026-11-23: JobCopilot-style features, everything except auto-apply (APPROVED by Hillary 2026-11-24)
 
 Hillary looked at the JobCopilot page on girlboss.com and asked to add its features except auto-apply. Source of the feature list: https://girlboss.com/pages/jobcopilot (the page shows no pricing, terms or privacy claims for the product, and no maker is named).
 

@@ -236,7 +236,7 @@
 
 ---
 
-> **Added 2026-11-23 (Addendum 2 to the spec, DRAFT, pending Hillary's approval; do not dispatch until approved).** Task 13 depends on Tasks 1, 4 and 7. Task 14 depends on Tasks 4, 7 and 12.
+> **Added 2026-11-23 (Addendum 2 to the spec, APPROVED by Hillary 2026-11-24; still blocked on the database tools (Docker or a cloud Supabase project)).** Task 13 depends on Tasks 1, 4 and 7. Task 14 depends on Tasks 4, 7 and 12.
 
 ### Task 13: Ranked roles ("Best fit")
 
@@ -273,7 +273,7 @@
 
 ---
 
-> **Added 2026-11-23 (Addendum 3 to the spec, DRAFT, pending Hillary's approval; do not dispatch until approved).** Tasks 15 to 19 run after Tasks 12 and 14 and before Task 10's final verification. Every AI call goes through `withAiBudget` (Task 5), every model input is escaped and bounded exactly as in Task 6 (`src/lib/ai/ask-friend.ts`), every new table gets RLS `user_id = auth.uid()`, an entry in `USER_DATA_TABLES` (`scripts/hosted-admin.ts`) and coverage in Task 8's export and delete. No task here adds any sending, email, auto-fill or URL fetching.
+> **Added 2026-11-23 (Addendum 3 to the spec, APPROVED by Hillary 2026-11-24; still blocked on the database tools (Docker or a cloud Supabase project)).** Tasks 15 to 19 run after Tasks 12 and 14 and before Task 10's final verification. Every AI call goes through `withAiBudget` (Task 5), every model input is escaped and bounded exactly as in Task 6 (`src/lib/ai/ask-friend.ts`), every new table gets RLS `user_id = auth.uid()`, an entry in `USER_DATA_TABLES` (`scripts/hosted-admin.ts`) and coverage in Task 8's export and delete. No task here adds any sending, email, auto-fill or URL fetching.
 
 ### Task 15: Cover letters (depends on Tasks 12, 14)
 
