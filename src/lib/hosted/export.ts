@@ -2,7 +2,7 @@ import type { Stores, UserId } from "@/lib/stores/types";
 
 /**
  * What "Download my data" contains. Each section is one entry: add a table here and it is in the
- * export (profile, jobs, chats, interview notes and follow-up drafts so far). Sections read only through the user's own stores, so another
+ * export (profile, jobs, chats, interview notes, follow-up drafts and the writing voice sample so far). Sections read only through the user's own stores, so another
  * user's rows are never reachable. The user's own content is included as saved (their profile email too);
  * ids (user_id) and usage figures (ai_usage) are excluded.
  */
@@ -17,6 +17,7 @@ export const EXPORT_SECTIONS: ExportSection[] = [
   },
   { key: "notes", load: (s, u) => s.notes.listAll(u) },
   { key: "drafts", load: (s, u) => s.drafts.listAll(u) },
+  { key: "voice", load: (s, u) => s.voice.getForExport(u) },
 ];
 
 /** Keys that identify an account rather than describe the user's own content. Dropped wherever they appear. */

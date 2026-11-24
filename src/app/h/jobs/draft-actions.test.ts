@@ -110,6 +110,34 @@ describe("draft request with a budget", () => {
     expect(await h.stores.drafts.list("user-2", id)).toEqual([]);
   });
 
+  it("passes the user's own voice sample to the model, never another user's", async () => {
+    const id = await dueJob();
+    await h.stores.voice.save("user-1", "Hey, short and warm.");
+    await h.stores.voice.save("user-2", "other-user-voice");
+    h.draft.mockResolvedValue({ ok: true, body: "Hi Sam", actualCents: 1 });
+    await requestDraft(null, form({ id: String(id), voiceSample: "from-the-form" }));
+    const arg = h.draft.mock.calls[0][0];
+    expect(arg.voiceSample).toBe("Hey, short and warm.");
+    expect(JSON.stringify(arg)).not.toContain("other-user-voice");
+    expect(JSON.stringify(arg)).not.toContain("from-the-form");
+  });
+
+  it("with no sample the call carries no voiceSample, and a long sample raises the reserved estimate", async () => {
+    const id = await dueJob();
+    h.draft.mockResolvedValue({ ok: true, body: "Hi Sam", actualCents: 1 });
+    await requestDraft(null, form({ id: String(id) }));
+    expect(h.draft.mock.calls[0][0].voiceSample).toBeUndefined();
+    const without = h.rpc.mock.calls[0][1].est_cents as number;
+
+    h.rpc.mockClear();
+    h.draft.mockClear();
+    const id2 = await dueJob();
+    await h.stores.voice.save("user-1", "<".repeat(3000));
+    await requestDraft(null, form({ id: String(id2) }));
+    expect(h.draft.mock.calls[0][0].voiceSample).toBe("<".repeat(3000));
+    expect(h.rpc.mock.calls[0][1].est_cents as number).toBeGreaterThan(without);
+  });
+
   it("works for a stale job that has no follow-up date", async () => {
     // The memory store stamps updatedAt from its clock, so a clock 90 days back makes the job stale today.
     h.stores = memoryStores({ now: () => new Date(Date.now() - 90 * 86_400_000) });

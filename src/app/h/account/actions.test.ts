@@ -134,7 +134,7 @@ describe("exportMyData", () => {
 
     const text = await exportMyData();
     const data = JSON.parse(text) as Record<string, unknown>;
-    expect(Object.keys(data).sort()).toEqual(["chats", "drafts", "exportedAt", "jobs", "notes", "profile"]);
+    expect(Object.keys(data).sort()).toEqual(["chats", "drafts", "exportedAt", "jobs", "notes", "profile", "voice"]);
     expect(text).toContain("Sam");
     expect(text).toContain("Acme");
     expect(text).toContain("what next?");
@@ -173,6 +173,21 @@ describe("exportMyData", () => {
     expect(typeof data.drafts[0].approvedAt).toBe("string");
     for (const leak of ["other-raw-note", "other-summary", "other-focus", "other-draft-body", "user-2"]) expect(text).not.toContain(leak);
     for (const banned of ["user-1", "user_id", "userId"]) expect(text).not.toContain(banned);
+  });
+});
+
+describe("exportMyData voice section", () => {
+  it("is null with no sample, holds the user's own sample and time, and never another user's", async () => {
+    expect((JSON.parse(await exportMyData()) as { voice: unknown }).voice).toBeNull();
+    await h.stores.voice.save("user-1", "my-voice-sample");
+    await h.stores.voice.save("user-2", "other-voice-sample");
+    const text = await exportMyData();
+    const data = JSON.parse(text) as { voice: Record<string, unknown> };
+    expect(data.voice).toMatchObject({ sample: "my-voice-sample" });
+    expect(typeof data.voice.updatedAt).toBe("string");
+    expect(Object.keys(data.voice).sort()).toEqual(["sample", "updatedAt"]);
+    expect(text).not.toContain("other-voice-sample");
+    for (const banned of ["user-1", "user-2", "user_id", "userId"]) expect(text).not.toContain(banned);
   });
 });
 

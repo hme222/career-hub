@@ -7,7 +7,7 @@ import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import { ProfileSchema } from "../profile/schema";
 import { fetchAll } from "./paging";
-import { MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, type ChatStore, type DraftStatus, type DraftStore, type FollowUpDraft, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
+import { MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, MAX_VOICE_CHARS, type VoiceStore, type ChatStore, type DraftStatus, type DraftStore, type FollowUpDraft, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /**
  * Hosted stores on Supabase. They take the USER-SCOPED client (the signed-in friend's own
@@ -418,5 +418,40 @@ export function supabaseStores(client: SupabaseClient): Stores {
     },
   };
 
-  return { profile, pipeline, chats, notes, drafts };
+  const voice: VoiceStore = {
+    async get(u) {
+      requireUser(u);
+      const { data, error } = await client.from("voice_samples").select("sample").eq("user_id", u).maybeSingle();
+      if (error) throw fail("Voice read", error);
+      return data ? ((data as Row).sample as string) : null;
+    },
+    async getForExport(u) {
+      requireUser(u);
+      const { data, error } = await client.from("voice_samples").select("sample,updated_at").eq("user_id", u).maybeSingle();
+      if (error) throw fail("Voice read", error);
+      return data ? { sample: (data as Row).sample as string, updatedAt: iso((data as Row).updated_at) } : null;
+    },
+    async save(u, sample) {
+      requireUser(u);
+      if (sample.length > MAX_VOICE_CHARS) throw new Error("Value for sample is too long.");
+      if (!sample.trim()) throw new Error("Value for sample is empty.");
+      // Update first, then insert: an upsert would need update on user_id, which the grant withholds. updated_at is set by the table's trigger.
+      const upd = await client.from("voice_samples").update({ sample }).eq("user_id", u).select("user_id");
+      if (upd.error) throw fail("Voice save", upd.error);
+      if (upd.data?.length) return;
+      const ins = await client.from("voice_samples").insert({ user_id: u, sample });
+      if (!ins.error) return;
+      if (ins.error.code !== "23505") throw fail("Voice save", ins.error);
+      // Another tab inserted between our update and insert: update again.
+      const again = await client.from("voice_samples").update({ sample }).eq("user_id", u);
+      if (again.error) throw fail("Voice save", again.error);
+    },
+    async remove(u) {
+      requireUser(u);
+      const { error } = await client.from("voice_samples").delete().eq("user_id", u);
+      if (error) throw fail("Voice remove", error);
+    },
+  };
+
+  return { profile, pipeline, chats, notes, drafts, voice };
 }

@@ -6,7 +6,7 @@ import { addDays, FOLLOW_UP_DAYS, isStale, STALE_DAYS } from "../jobs/constants"
 import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import type { Profile } from "../profile/schema";
-import { MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, type ChatStore, type DraftStore, type FollowUpDraft, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
+import { MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, MAX_VOICE_CHARS, type VoiceExport, type VoiceStore, type ChatStore, type DraftStore, type FollowUpDraft, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /** In-memory stores for tests: same per-user rules as the hosted database, nothing written to disk. */
 
@@ -178,5 +178,24 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
     },
   };
 
-  return { profile, pipeline, chats, notes, drafts };
+  const voiceRows = new Map<UserId, VoiceExport>();
+  const voice: VoiceStore = {
+    async get(u) {
+      return voiceRows.get(u)?.sample ?? null;
+    },
+    async getForExport(u) {
+      const v = voiceRows.get(u);
+      return v ? { ...v } : null;
+    },
+    async save(u, sample) {
+      if (sample.length > MAX_VOICE_CHARS) throw new Error("Value for sample is too long.");
+      if (!sample.trim()) throw new Error("Value for sample is empty.");
+      voiceRows.set(u, { sample, updatedAt: now().toISOString() });
+    },
+    async remove(u) {
+      voiceRows.delete(u);
+    },
+  };
+
+  return { profile, pipeline, chats, notes, drafts, voice };
 }

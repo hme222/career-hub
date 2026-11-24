@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FOLLOW_UP_DAYS } from "../jobs/pipeline";
 import { memoryStores } from "./memory";
+import { MAX_VOICE_CHARS } from "./types";
 
 const job = { title: "UX Designer", company: "Acme", employerDomain: "acme.com", postingUrl: "https://acme.com/j/1", source: "manual" as const, stage: "saved" as const };
 
@@ -191,5 +192,36 @@ describe("memory drafts", () => {
     expect((err as Error).message).toMatch(/body/);
     expect((err as Error).message).not.toContain("secret");
     await expect(drafts.edit("a", d.id, "x".repeat(4001))).rejects.toThrow(/body/);
+  });
+});
+
+describe("memory voice", () => {
+  it("saves, replaces and removes a sample per user; B cannot read A's", async () => {
+    const { voice } = memoryStores();
+    expect(await voice.get("a")).toBeNull();
+    await voice.save("a", "first");
+    await voice.save("a", "second");
+    expect(await voice.get("a")).toBe("second");
+    expect(await voice.get("b")).toBeNull();
+    expect(await voice.getForExport("b")).toBeNull();
+    await voice.remove("b");
+    expect(await voice.get("a")).toBe("second");
+    await voice.remove("a");
+    expect(await voice.get("a")).toBeNull();
+  });
+
+  it("refuses over MAX_VOICE_CHARS and empty, naming the field and never the text", async () => {
+    const { voice } = memoryStores();
+    const err = await voice.save("a", "secret".repeat(MAX_VOICE_CHARS)).catch((e: Error) => e);
+    expect((err as Error).message).toMatch(/sample/);
+    expect((err as Error).message).not.toContain("secret");
+    await expect(voice.save("a", "x".repeat(MAX_VOICE_CHARS))).resolves.toBeUndefined();
+    await expect(voice.save("a", "  ")).rejects.toThrow(/sample/);
+  });
+
+  it("exports the sample with its saved time", async () => {
+    const { voice } = memoryStores({ now: () => new Date("2026-11-24T10:00:00Z") });
+    await voice.save("a", "mine");
+    expect(await voice.getForExport("a")).toEqual({ sample: "mine", updatedAt: "2026-11-24T10:00:00.000Z" });
   });
 });

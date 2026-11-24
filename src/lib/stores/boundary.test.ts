@@ -53,7 +53,7 @@ const SERVICE_ROLE_ALLOWED: Record<string, string> = {
 
 /** Friend tables (job_notes and follow_up_drafts included) are only reached through the stores. */
 const SUPABASE_IMPORT = /["'`]@supabase\/[^"'`]+["'`]/;
-const TABLES = "pipeline_items|profiles|chats|job_notes|follow_up_drafts|ai_usage|invites|audit_log";
+const TABLES = "pipeline_items|profiles|chats|job_notes|follow_up_drafts|voice_samples|ai_usage|invites|audit_log";
 const FRIEND_TABLE = new RegExp(`\\.from\\(\\s*["'\`](${TABLES})["'\`]`);
 const SERVICE_ROLE = /SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE|\b(reserve_ai_usage|settle_ai_usage)\b/;
 

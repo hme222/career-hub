@@ -54,15 +54,18 @@ export async function requestDraft(_prev: DraftFormState, formData: FormData): P
   const identity = ((await stores.profile.get(user.id)) ?? emptyProfile(user.email)).identity;
   const senderFirstName = identity.firstName ?? "";
   const senderHeadline = identity.headline || undefined;
+  // The user's own saved writing sample, if any: read for the session user only, never from the form.
+  const voiceSample = (await stores.voice.get(user.id)) ?? undefined;
   const input = {
     job: { title: job.title, company: job.company, stage: job.stage, appliedOn: job.appliedOn, contactName: job.contactName },
     senderFirstName,
     senderHeadline,
     daysSince: daysSince(job, today),
+    ...(voiceSample ? { voiceSample } : {}),
   };
 
   // "<" is counted as the six characters it becomes when escaped inside the data block.
-  const text = [job.title, job.company, job.stage, job.appliedOn, job.contactName, senderFirstName, senderHeadline].join("");
+  const text = [job.title, job.company, job.stage, job.appliedOn, job.contactName, senderFirstName, senderHeadline, voiceSample].join("");
   const inputChars = DRAFT_SYSTEM.length + text.length + 400 + 5 * (text.match(/</g)?.length ?? 0);
   const estimate = estimateCents(inputChars, MAX_DRAFT_OUTPUT_TOKENS);
 

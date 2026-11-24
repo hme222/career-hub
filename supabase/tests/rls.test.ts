@@ -762,3 +762,68 @@ describe("follow_up_drafts (0004_follow_up_drafts.sql)", () => {
     expect((await G.client.from("follow_up_drafts").select("id").eq("pipeline_id", gJobId)).data).toEqual([]);
   });
 });
+
+// Needs 0005_voice_samples.sql applied. Until it is, these fail with PGRST205 (no such table).
+describe("voice_samples (0005_voice_samples.sql)", () => {
+  let G: Actor;
+  let H: Actor;
+
+  beforeAll(async () => {
+    G = await makeActor("voice-g");
+    H = await makeActor("voice-h");
+    const ins = await H.client.from("voice_samples").insert({ user_id: H.id, sample: "H voice" });
+    expect(ins.error).toBeNull();
+  });
+
+  it("a user can read, update and delete their own sample, through the store too", async () => {
+    const sg = supabaseStores(G.client);
+    expect(await sg.voice.get(G.id)).toBeNull();
+    await sg.voice.save(G.id, "G voice");
+    expect(await sg.voice.get(G.id)).toBe("G voice");
+    const first = await sg.voice.getForExport(G.id);
+    await sg.voice.save(G.id, "G voice edited");
+    const second = await sg.voice.getForExport(G.id);
+    expect(second!.sample).toBe("G voice edited");
+    expect(second!.updatedAt >= first!.updatedAt).toBe(true);
+    await sg.voice.remove(G.id);
+    expect(await sg.voice.get(G.id)).toBeNull();
+  });
+
+  it("G cannot read H's sample", async () => {
+    const byUser = await G.client.from("voice_samples").select("sample").eq("user_id", H.id);
+    expect(byUser.error).toBeNull();
+    expect(byUser.data).toEqual([]);
+    expect(await supabaseStores(G.client).voice.get(H.id)).toBeNull();
+  });
+
+  it("G cannot upsert or update H's sample, and H's sample is unchanged", async () => {
+    const up = await G.client.from("voice_samples").upsert({ user_id: H.id, sample: "hijacked" });
+    expect(up.error).not.toBeNull();
+    const upd = await G.client.from("voice_samples").update({ sample: "hijacked" }).eq("user_id", H.id).select("user_id");
+    expect(upd.error).toBeNull();
+    expect(upd.data).toEqual([]);
+    const asSelf = await G.client.from("voice_samples").insert({ user_id: H.id, sample: "hijacked" });
+    expect(asSelf.error).not.toBeNull();
+    expect((await H.client.from("voice_samples").select("sample").eq("user_id", H.id)).data).toEqual([{ sample: "H voice" }]);
+  });
+
+  it("G cannot delete H's sample", async () => {
+    const del = await G.client.from("voice_samples").delete().eq("user_id", H.id).select("user_id");
+    expect(del.error).toBeNull();
+    expect(del.data).toEqual([]);
+    expect((await H.client.from("voice_samples").select("sample").eq("user_id", H.id)).data).toEqual([{ sample: "H voice" }]);
+  });
+
+  it("the database refuses an over-long sample", async () => {
+    const long = await H.client.from("voice_samples").update({ sample: "x".repeat(3001) }).eq("user_id", H.id);
+    expect(long.error?.code).toBe("23514");
+  });
+
+  it("service_role can select and delete a sample", async () => {
+    const sel = await admin.from("voice_samples").select("user_id").eq("user_id", H.id);
+    expect(sel.error).toBeNull();
+    expect(sel.data!.length).toBe(1);
+    expect((await admin.from("voice_samples").delete().eq("user_id", H.id)).error).toBeNull();
+    expect((await admin.from("voice_samples").select("user_id").eq("user_id", H.id)).data).toEqual([]);
+  });
+});

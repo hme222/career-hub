@@ -77,4 +77,20 @@ export interface DraftStore {
   approve(u: UserId, id: string): Promise<FollowUpDraft>;
 }
 
-export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore; drafts: DraftStore };
+/** Longest writing-voice sample accepted (characters); the database enforces the same number. */
+export const MAX_VOICE_CHARS = 3000;
+
+export type VoiceExport = { sample: string; updatedAt: string };
+
+export interface VoiceStore {
+  /** The user's own writing sample, or null when there is none. */
+  get(u: UserId): Promise<string | null>;
+  /** The sample and when it was last saved (for the account export), or null. */
+  getForExport(u: UserId): Promise<VoiceExport | null>;
+  /** Replaces the user's sample. Throws naming the field (never the text) when it is empty or over MAX_VOICE_CHARS. */
+  save(u: UserId, sample: string): Promise<void>;
+  /** Removes the user's sample; nothing to remove is not an error. */
+  remove(u: UserId): Promise<void>;
+}
+
+export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore; drafts: DraftStore; voice: VoiceStore };
