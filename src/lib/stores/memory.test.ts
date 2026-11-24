@@ -126,3 +126,57 @@ describe("memory notes", () => {
     expect((err as Error).message).not.toContain("secret");
   });
 });
+
+describe("memory drafts", () => {
+  async function setup() {
+    const s = memoryStores();
+    const j = await s.pipeline.add("a", job);
+    return { ...s, j };
+  }
+  it("create gives status draft, per user and per job, newest first", async () => {
+    const { drafts, pipeline, j } = await setup();
+    const j2 = await pipeline.add("a", { ...job, title: "Other", postingUrl: "https://acme.com/j/2" });
+    const first = await drafts.create("a", j.id, "one");
+    const second = await drafts.create("a", j.id, "two");
+    await drafts.create("a", j2.id, "elsewhere");
+    expect(first).toMatchObject({ pipelineId: j.id, body: "one", status: "draft" });
+    expect(first.approvedAt).toBeUndefined();
+    expect((await drafts.list("a", j.id)).map((d) => d.id)).toEqual([second.id, first.id]);
+    expect(await drafts.list("b", j.id)).toEqual([]);
+    expect(await drafts.listAll("a")).toHaveLength(3);
+    expect(await drafts.listAll("b")).toEqual([]);
+  });
+  it("draft to approved only with a non-empty body; approving twice keeps the first stamp", async () => {
+    const { drafts, j } = await setup();
+    const d = await drafts.create("a", j.id, "text");
+    const ok = await drafts.approve("a", d.id);
+    expect(ok.status).toBe("approved");
+    expect(ok.approvedAt).toBeTruthy();
+    expect((await drafts.approve("a", d.id)).approvedAt).toBe(ok.approvedAt);
+    const e = await drafts.create("a", j.id, "x");
+    await drafts.edit("a", e.id, " \n ");
+    await expect(drafts.approve("a", e.id)).rejects.toThrow(/body/);
+    expect((await drafts.list("a", j.id)).find((x) => x.id === e.id)?.status).toBe("draft");
+  });
+  it("editing an approved draft sends it back to draft and clears approvedAt", async () => {
+    const { drafts, j } = await setup();
+    const d = await drafts.create("a", j.id, "text");
+    await drafts.approve("a", d.id);
+    const back = await drafts.edit("a", d.id, "new text");
+    expect(back).toMatchObject({ body: "new text", status: "draft" });
+    expect(back.approvedAt).toBeUndefined();
+  });
+  it("refuses another user's job and draft, and over-long bodies naming the field only", async () => {
+    const { drafts, j } = await setup();
+    await expect(drafts.create("b", j.id, "x")).rejects.toThrow(/not found/i);
+    await expect(drafts.create("a", 9999, "x")).rejects.toThrow(/not found/i);
+    const d = await drafts.create("a", j.id, "mine");
+    await expect(drafts.edit("b", d.id, "hijack")).rejects.toThrow(/not found/i);
+    await expect(drafts.approve("b", d.id)).rejects.toThrow(/not found/i);
+    expect((await drafts.list("a", j.id))[0]).toMatchObject({ body: "mine", status: "draft" });
+    const err = await drafts.create("a", j.id, "secret".repeat(1000)).catch((e: Error) => e);
+    expect((err as Error).message).toMatch(/body/);
+    expect((err as Error).message).not.toContain("secret");
+    await expect(drafts.edit("a", d.id, "x".repeat(4001))).rejects.toThrow(/body/);
+  });
+});

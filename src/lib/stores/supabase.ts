@@ -7,7 +7,7 @@ import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import { ProfileSchema } from "../profile/schema";
 import { fetchAll } from "./paging";
-import { MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, type ChatStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
+import { MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, type ChatStore, type DraftStatus, type DraftStore, type FollowUpDraft, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /**
  * Hosted stores on Supabase. They take the USER-SCOPED client (the signed-in friend's own
@@ -332,5 +332,83 @@ export function supabaseStores(client: SupabaseClient): Stores {
     },
   };
 
-  return { profile, pipeline, chats, notes };
+  const toDraft = (r: Row): FollowUpDraft => ({
+    id: r.id as string,
+    pipelineId: r.pipeline_id as number,
+    body: r.body as string,
+    status: r.status as DraftStatus,
+    createdAt: iso(r.created_at),
+    ...(r.approved_at ? { approvedAt: iso(r.approved_at) } : {}),
+  });
+  const requireDraftId = (id: string) => {
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Draft not found.");
+  };
+
+  const drafts: DraftStore = {
+    async create(u, pipelineId, body) {
+      requireUser(u);
+      requireId(pipelineId);
+      if (body.length > MAX_DRAFT_CHARS) throw new Error("Value for body is too long.");
+      // status takes its column default, `draft`: the grant lets a user insert no other value.
+      const { data, error } = await client.from("follow_up_drafts").insert({ user_id: u, pipeline_id: pipelineId, body }).select("*").single();
+      if (error) {
+        // The composite foreign key only matches this user's own job rows.
+        if (error.code === "23503") throw new Error(`Job ${pipelineId} not found.`);
+        throw fail("Draft add", error);
+      }
+      return toDraft(data as Row);
+    },
+    async list(u, pipelineId) {
+      requireUser(u);
+      if (!Number.isSafeInteger(pipelineId) || pipelineId <= 0) return [];
+      const rows = await fetchAll<Row>(
+        (from, to) => client.from("follow_up_drafts").select("*").eq("user_id", u).eq("pipeline_id", pipelineId).order("created_at", { ascending: false }).order("id").range(from, to),
+        (e) => fail("Draft list", e),
+      );
+      return rows.map(toDraft);
+    },
+    async listAll(u) {
+      requireUser(u);
+      const rows = await fetchAll<Row>(
+        (from, to) => client.from("follow_up_drafts").select("*").eq("user_id", u).order("created_at").order("id").range(from, to),
+        (e) => fail("Draft list", e),
+      );
+      return rows.map(toDraft);
+    },
+    async edit(u, id, body) {
+      requireUser(u);
+      requireDraftId(id);
+      if (body.length > MAX_DRAFT_CHARS) throw new Error("Value for body is too long.");
+      const { data, error } = await client.from("follow_up_drafts").update({ body, status: "draft", approved_at: null }).eq("user_id", u).eq("id", id).select("*");
+      if (error) throw fail("Draft edit", error);
+      if (!data?.[0]) throw new Error("Draft not found.");
+      return toDraft(data[0] as Row);
+    },
+    async approve(u, id) {
+      requireUser(u);
+      requireDraftId(id);
+      const { data: cur, error: readError } = await client.from("follow_up_drafts").select("*").eq("user_id", u).eq("id", id).maybeSingle();
+      if (readError) throw fail("Draft read", readError);
+      if (!cur) throw new Error("Draft not found.");
+      const row = toDraft(cur as Row);
+      if (row.status === "approved") return row;
+      if (!row.body.trim()) throw new Error("Value for body is empty.");
+      // Only a row still in `draft` moves; the database also refuses `approved` with an empty body.
+      const { data, error } = await client.from("follow_up_drafts").update({ status: "approved", approved_at: new Date().toISOString() }).eq("user_id", u).eq("id", id).eq("status", "draft").select("*");
+      if (error) {
+        if (error.code === "23514") throw new Error("Value for body is empty.");
+        throw fail("Draft approve", error);
+      }
+      if (!data?.[0]) {
+        // Lost a race with another tab: report whatever the row is now.
+        const { data: latest, error: e2 } = await client.from("follow_up_drafts").select("*").eq("user_id", u).eq("id", id).maybeSingle();
+        if (e2) throw fail("Draft read", e2);
+        if (!latest) throw new Error("Draft not found.");
+        return toDraft(latest as Row);
+      }
+      return toDraft(data[0] as Row);
+    },
+  };
+
+  return { profile, pipeline, chats, notes, drafts };
 }

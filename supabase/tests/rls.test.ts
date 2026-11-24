@@ -657,3 +657,104 @@ describe("job_notes (0003_job_notes.sql)", () => {
     expect((await E.client.from("job_notes").select("id").eq("pipeline_id", eJobId)).data).toEqual([]);
   });
 });
+
+// Needs 0004_follow_up_drafts.sql applied. Until it is, these fail with PGRST205 (no such table).
+describe("follow_up_drafts (0004_follow_up_drafts.sql)", () => {
+  let G: Actor;
+  let H: Actor;
+  let gJobId: number;
+  let hJobId: number;
+  let hDraftId: string;
+
+  beforeAll(async () => {
+    G = await makeActor("draft-g");
+    H = await makeActor("draft-h");
+    const gj = await G.client.from("pipeline_items").insert(job(G.id, "draft-g-1")).select("id").single();
+    expect(gj.error).toBeNull();
+    gJobId = gj.data!.id;
+    const hj = await H.client.from("pipeline_items").insert(job(H.id, "draft-h-1")).select("id").single();
+    expect(hj.error).toBeNull();
+    hJobId = hj.data!.id;
+    const hd = await H.client.from("follow_up_drafts").insert({ user_id: H.id, pipeline_id: hJobId, body: "H body" }).select("id,status").single();
+    expect(hd.error).toBeNull();
+    expect(hd.data!.status).toBe("draft");
+    hDraftId = hd.data!.id;
+  });
+
+  it("a user can add, read, edit and approve own drafts; a new draft is always `draft`", async () => {
+    const ins = await G.client.from("follow_up_drafts").insert({ user_id: G.id, pipeline_id: gJobId, body: "G body" }).select("id,status,approved_at").single();
+    expect(ins.error).toBeNull();
+    expect(ins.data).toMatchObject({ status: "draft", approved_at: null });
+    const sg = supabaseStores(G.client);
+    const approved = await sg.drafts.approve(G.id, ins.data!.id);
+    expect(approved.status).toBe("approved");
+    expect(approved.approvedAt).toBeTruthy();
+    const back = await sg.drafts.edit(G.id, ins.data!.id, "G edited");
+    expect(back).toMatchObject({ body: "G edited", status: "draft" });
+    expect(back.approvedAt).toBeUndefined();
+  });
+
+  it("an authenticated user cannot insert a draft that is already approved", async () => {
+    const r = await G.client.from("follow_up_drafts").insert({ user_id: G.id, pipeline_id: gJobId, body: "x", status: "approved", approved_at: new Date().toISOString() });
+    expect(r.error?.code).toBe("42501");
+  });
+
+  it("G cannot read H's drafts", async () => {
+    const byUser = await G.client.from("follow_up_drafts").select("body").eq("user_id", H.id);
+    expect(byUser.error).toBeNull();
+    expect(byUser.data).toEqual([]);
+    const byJob = await G.client.from("follow_up_drafts").select("body").eq("pipeline_id", hJobId);
+    expect(byJob.data).toEqual([]);
+    expect(await supabaseStores(G.client).drafts.list(G.id, hJobId)).toEqual([]);
+  });
+
+  it("G cannot edit or approve H's draft, and H's draft is unchanged", async () => {
+    const upd = await G.client.from("follow_up_drafts").update({ body: "hijacked" }).eq("id", hDraftId).select("id");
+    expect(upd.error).toBeNull();
+    expect(upd.data).toEqual([]);
+    const apr = await G.client.from("follow_up_drafts").update({ status: "approved", approved_at: new Date().toISOString() }).eq("id", hDraftId).select("id");
+    expect(apr.data).toEqual([]);
+    const sg = supabaseStores(G.client);
+    await expect(sg.drafts.edit(G.id, hDraftId, "hijacked")).rejects.toThrow(/not found/i);
+    await expect(sg.drafts.approve(G.id, hDraftId)).rejects.toThrow(/not found/i);
+    const { data } = await H.client.from("follow_up_drafts").select("body,status").eq("id", hDraftId);
+    expect(data).toEqual([{ body: "H body", status: "draft" }]);
+  });
+
+  it("G cannot insert a draft pointing at H's pipeline row, with either user_id", async () => {
+    const asSelf = await G.client.from("follow_up_drafts").insert({ user_id: G.id, pipeline_id: hJobId, body: "x" });
+    expect(asSelf.error?.code).toBe("23503");
+    const asOther = await G.client.from("follow_up_drafts").insert({ user_id: H.id, pipeline_id: hJobId, body: "x" });
+    expect(asOther.error).not.toBeNull();
+    await expect(supabaseStores(G.client).drafts.create(G.id, hJobId, "x")).rejects.toThrow(/not found/i);
+  });
+
+  it("the database refuses approving an empty body, an unknown status, a stray approval stamp and an over-long body", async () => {
+    const e = await H.client.from("follow_up_drafts").insert({ user_id: H.id, pipeline_id: hJobId, body: "   " }).select("id").single();
+    expect(e.error).toBeNull();
+    const approve = await H.client.from("follow_up_drafts").update({ status: "approved", approved_at: new Date().toISOString() }).eq("id", e.data!.id);
+    expect(approve.error?.code).toBe("23514");
+    const sent = await H.client.from("follow_up_drafts").update({ status: "sent" }).eq("id", e.data!.id);
+    expect(sent.error?.code).toBe("23514");
+    const stamp = await H.client.from("follow_up_drafts").update({ approved_at: new Date().toISOString() }).eq("id", e.data!.id);
+    expect(stamp.error?.code).toBe("23514");
+    const long = await H.client.from("follow_up_drafts").insert({ user_id: H.id, pipeline_id: hJobId, body: "x".repeat(4001) });
+    expect(long.error?.code).toBe("23514");
+  });
+
+  it("service_role can select and delete drafts; authenticated cannot delete", async () => {
+    const sel = await admin.from("follow_up_drafts").select("id").eq("user_id", H.id);
+    expect(sel.error).toBeNull();
+    expect(sel.data!.length).toBeGreaterThan(0);
+    const del = await H.client.from("follow_up_drafts").delete().eq("user_id", H.id);
+    expect(del.error?.code).toBe("42501");
+    expect((await admin.from("follow_up_drafts").delete().eq("user_id", H.id)).error).toBeNull();
+    expect((await admin.from("follow_up_drafts").select("id").eq("user_id", H.id)).data).toEqual([]);
+  });
+
+  it("deleting the pipeline row deletes its drafts", async () => {
+    expect((await G.client.from("follow_up_drafts").select("id").eq("pipeline_id", gJobId)).data!.length).toBeGreaterThan(0);
+    expect((await G.client.from("pipeline_items").delete().eq("id", gJobId)).error).toBeNull();
+    expect((await G.client.from("follow_up_drafts").select("id").eq("pipeline_id", gJobId)).data).toEqual([]);
+  });
+});

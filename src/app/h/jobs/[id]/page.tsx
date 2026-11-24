@@ -4,12 +4,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { fitCheck } from "@/lib/fit/check";
 import { listingCheck } from "@/lib/fit/listing";
+import { eligibleForDraft } from "@/lib/hosted/drafts";
 import { closedReasonOf, CLOSED_REASONS, jobFlags } from "@/lib/hosted/jobs-view";
 import { emptyProfile } from "@/lib/hosted/profile";
 import { guardPostingText } from "@/lib/security/posting-guard";
 import { hostedContext, todayIso } from "../../deps";
 import { FitPanel } from "../../fit-panel";
 import { FlagBadges, formatDate, Loading, StageBadge } from "../../ui";
+import { DraftList, RequestDraftForm } from "./drafts-ui";
 import { NotesForm } from "./notes-form";
 
 /** One job, found by id among the signed-in user's own rows. An id that is not theirs is simply not found, and goes back to the list. */
@@ -28,6 +30,8 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
   const guard = guardPostingText(description);
   const reason = closedReasonOf(job.notes);
   const notes = await stores.notes.list(user.id, job.id);
+  const drafts = await stores.drafts.list(user.id, job.id);
+  const eligible = await eligibleForDraft(stores, user.id, job.id, today);
 
   return (
     <>
@@ -104,7 +108,9 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
 
       <section aria-labelledby="drafts-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">
         <h2 id="drafts-h" className="font-display text-2xl font-medium">Follow-up drafts</h2>
-        <p className="mt-2 text-sm text-[var(--muted)]">Coming soon: drafts of follow-up messages for this job will live here. You will always send them yourself.</p>
+        <p className="mt-2 text-sm text-[var(--muted)]">Every draft starts as a draft. Edit it, approve it, then copy it and send it yourself: this hub never sends anything.</p>
+        <RequestDraftForm jobId={job.id} eligible={eligible} />
+        <DraftList drafts={drafts} jobId={job.id} />
       </section>
     </>
   );

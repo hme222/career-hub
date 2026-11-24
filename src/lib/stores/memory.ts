@@ -6,7 +6,7 @@ import { addDays, FOLLOW_UP_DAYS, isStale, STALE_DAYS } from "../jobs/constants"
 import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import type { Profile } from "../profile/schema";
-import { MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, type ChatStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
+import { MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, type ChatStore, type DraftStore, type FollowUpDraft, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /** In-memory stores for tests: same per-user rules as the hosted database, nothing written to disk. */
 
@@ -138,5 +138,41 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
     },
   };
 
-  return { profile, pipeline, chats, notes };
+  const draftRows = new Map<UserId, FollowUpDraft[]>();
+  const draftsOf = (u: UserId) => draftRows.get(u) ?? [];
+  const replaceDraft = (u: UserId, next: FollowUpDraft) => draftRows.set(u, draftsOf(u).map((d) => (d.id === next.id ? next : d)));
+  const drafts: DraftStore = {
+    async create(u, pipelineId, body) {
+      if (body.length > MAX_DRAFT_CHARS) throw new Error("Value for body is too long.");
+      if (!(await pipeline.get(u, pipelineId))) throw new Error(`Job ${pipelineId} not found.`);
+      const d: FollowUpDraft = { id: randomUUID(), pipelineId, body, status: "draft", createdAt: now().toISOString() };
+      draftRows.set(u, [...draftsOf(u), d]);
+      return d;
+    },
+    async list(u, pipelineId) {
+      return draftsOf(u).filter((d) => d.pipelineId === pipelineId).toReversed().toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+    async listAll(u) {
+      return [...draftsOf(u)];
+    },
+    async edit(u, id, body) {
+      if (body.length > MAX_DRAFT_CHARS) throw new Error("Value for body is too long.");
+      const cur = draftsOf(u).find((d) => d.id === id);
+      if (!cur) throw new Error("Draft not found.");
+      const next: FollowUpDraft = { id: cur.id, pipelineId: cur.pipelineId, body, status: "draft", createdAt: cur.createdAt };
+      replaceDraft(u, next);
+      return next;
+    },
+    async approve(u, id) {
+      const cur = draftsOf(u).find((d) => d.id === id);
+      if (!cur) throw new Error("Draft not found.");
+      if (cur.status === "approved") return cur;
+      if (!cur.body.trim()) throw new Error("Value for body is empty.");
+      const next: FollowUpDraft = { ...cur, status: "approved", approvedAt: now().toISOString() };
+      replaceDraft(u, next);
+      return next;
+    },
+  };
+
+  return { profile, pipeline, chats, notes, drafts };
 }

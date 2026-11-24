@@ -46,4 +46,33 @@ export interface NoteStore {
   list(u: UserId, pipelineId: number): Promise<JobNote[]>;
 }
 
-export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore };
+/** Longest follow-up draft body accepted (characters); the database enforces the same number. */
+export const MAX_DRAFT_CHARS = 4000;
+
+/**
+ * Follow-up draft states and the only allowed moves between them:
+ *   (none)   -> draft     create always gives `draft`
+ *   draft    -> approved  approve, only when the body is not empty (approving an approved draft changes nothing)
+ *   approved -> draft     edit: any edit sends the draft back for approval and clears `approvedAt`
+ *   draft    -> draft     edit
+ * There is no `sent` state: the app never sends anything; the friend copies an approved draft and sends it herself.
+ * Refused: approving an empty body; editing or approving another user's draft; creating a draft on another user's job.
+ */
+export type DraftStatus = "draft" | "approved";
+
+export type FollowUpDraft = { id: string; pipelineId: number; body: string; status: DraftStatus; createdAt: string; approvedAt?: string };
+
+export interface DraftStore {
+  /** Saves a new draft (status `draft`) on one of this user's own jobs; throws "Job N not found." for any other job id. */
+  create(u: UserId, pipelineId: number, body: string): Promise<FollowUpDraft>;
+  /** The user's drafts on one job, newest first; empty for a job that is not theirs. */
+  list(u: UserId, pipelineId: number): Promise<FollowUpDraft[]>;
+  /** Every draft the user has, oldest first (for the account export). */
+  listAll(u: UserId): Promise<FollowUpDraft[]>;
+  /** Replaces the body and sets the status back to `draft`, clearing `approvedAt`. Throws "Draft not found." for any draft that is not the user's. */
+  edit(u: UserId, id: string, body: string): Promise<FollowUpDraft>;
+  /** `draft` to `approved`; throws naming the body when it is empty, "Draft not found." for another user's draft. Approving an approved draft returns it unchanged. */
+  approve(u: UserId, id: string): Promise<FollowUpDraft>;
+}
+
+export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore; drafts: DraftStore };
