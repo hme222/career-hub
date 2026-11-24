@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Guard for the storage boundary. Only src/lib/stores/ may talk to the database tables, and only
- * the cap module and the admin script may touch the service-role key or the usage functions.
+ * the cap module, usage-client.ts and the owner-run scripts may touch the service-role key or the usage functions.
  * It scans every source file git knows about (tracked, or new and not ignored), in every
  * directory including mcp/ and the root config files. A new file that needs an exception must be
  * added to an allow-list below, with a reason.
@@ -30,11 +30,14 @@ const SUPABASE_IMPORT_ALLOWED: Record<string, string> = {
   "src/lib/hosted/auth.ts": "builds the cookie-based user session client (supabaseServer) for sign-in and route handlers",
   "src/proxy.ts": "refreshes the session cookie and gates /h/* using @supabase/ssr",
   "scripts/hosted-admin.ts": "owner-run admin CLI that manages invites with the service-role client",
+  "src/lib/hosted/usage-client.ts": "the one server-only module that builds the service-role client, for the two AI usage calls and nothing else",
+  "scripts/seed-hosted-demo.ts": "owner-run dev seed that creates one throwaway test user and rows with the admin client",
 };
 
 /** Files outside src/lib/stores/ that may use .from() on database tables, and why. */
 const TABLE_ALLOWED: Record<string, string> = {
   "scripts/hosted-admin.ts": "owner-run admin CLI reads and writes invites and audit_log with the service-role client",
+  "scripts/seed-hosted-demo.ts": "owner-run dev seed inserts a test invite, profile and four pipeline rows (with backdated updated_at, which the stores cannot do)",
 };
 
 /** Files outside src/lib/stores/ that may reference the service-role key name or the usage functions, and why. */
@@ -43,6 +46,8 @@ const SERVICE_ROLE_ALLOWED: Record<string, string> = {
   "src/lib/hosted/cap.test.ts": "tests for the spend cap",
   "scripts/hosted-admin.ts": "owner-run admin CLI reads the service-role key from the environment",
   "scripts/hosted-admin.test.ts": "tests for the admin CLI, which names the key variable",
+  "src/lib/hosted/usage-client.ts": "the one server-only module that reads the service-role key and builds the client handed to the spend cap",
+  "scripts/seed-hosted-demo.ts": "owner-run dev seed reads the service-role key from the environment",
 };
 
 /** job_notes and follow_up_drafts do not exist yet; later tasks add them, and they belong in the stores too. */
@@ -72,7 +77,13 @@ describe("storage boundary", () => {
 
   it("only allow-listed files mention the service-role key or the AI usage functions, including src/lib/stores/", () => {
     const offenders = files.filter((f) => !(f in SERVICE_ROLE_ALLOWED) && SERVICE_ROLE.test(read(f)));
-    expect(offenders, `service-role access belongs in src/lib/hosted/cap.ts or scripts/hosted-admin.ts: ${offenders.join(", ")}`).toEqual([]);
+    expect(offenders, `service-role access belongs in src/lib/hosted/usage-client.ts, src/lib/hosted/cap.ts or the owner-run scripts: ${offenders.join(", ")}`).toEqual([]);
+  });
+
+  it("only the chat action imports the usage client, and no client component does", () => {
+    const importers = files.filter((f) => /["'`][^"'`]*\/usage-client["'`]/.test(read(f))).sort();
+    expect(importers).toEqual(["src/app/h/chat/actions.test.ts", "src/app/h/chat/actions.ts"]);
+    expect(read("src/lib/hosted/usage-client.ts")).not.toMatch(/^["']use client["']/m);
   });
 
   it("every allow-list entry still exists and still needs its exception", () => {
