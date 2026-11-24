@@ -82,15 +82,20 @@ export type RpcClient = {
   rpc(name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: { message: string } | null }>;
 };
 
-export function capDeps(client: RpcClient): CapDeps {
+/**
+ * `client` must be the server-only service-role client: the usage functions are executable
+ * by service_role only. Use it for these two calls and nothing else, never to read or write
+ * friends' data. `userId` is the signed-in user the usage belongs to.
+ */
+export function capDeps(client: RpcClient, userId: string): CapDeps {
   return {
     async reserve(est, cap, ceiling) {
-      const { data, error } = await client.rpc("reserve_ai_usage", { est_cents: est, per_user_cap: cap, ceiling });
+      const { data, error } = await client.rpc("reserve_ai_usage", { p_user_id: userId, est_cents: est, per_user_cap: cap, ceiling });
       if (error) throw new Error("reserve_ai_usage failed");
       return data === true;
     },
     async settle(reserved, actual) {
-      const { error } = await client.rpc("settle_ai_usage", { reserved, actual });
+      const { error } = await client.rpc("settle_ai_usage", { p_user_id: userId, reserved, actual });
       if (error) throw new Error("settle_ai_usage failed");
     },
   };

@@ -61,7 +61,7 @@ create index if not exists chats_user_id_idx on public.chats (user_id);
 
 create table if not exists public.ai_usage (
   user_id uuid not null references auth.users (id) on delete cascade,
-  month text not null,
+  month text not null check (month ~ '^\d{4}-(0[1-9]|1[0-2])$'),
   cents int not null default 0 check (cents >= 0),
   primary key (user_id, month)
 );
@@ -73,7 +73,7 @@ create table if not exists public.ai_usage (
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
-set search_path = public
+set search_path = ''
 as $$
 begin
   new.updated_at := now();
@@ -101,11 +101,11 @@ create or replace function public.enforce_invite()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
   if new.email is null or not exists (
-    select 1 from public.invites i where lower(i.email) = lower(new.email)
+    select 1 from public.invites i where i.email = lower(new.email)
   ) then
     raise exception 'This email has not been invited.' using errcode = 'P0001';
   end if;
@@ -115,8 +115,7 @@ $$;
 
 revoke all on function public.enforce_invite() from public, anon, authenticated;
 
-drop trigger if exists enforce_invite_on_signup on auth.users;
-create trigger enforce_invite_on_signup before insert on auth.users
+create or replace trigger enforce_invite_on_signup before insert on auth.users
   for each row execute function public.enforce_invite();
 
 -- True while the signed-in user's email is still in invites (revocation check).
@@ -125,12 +124,12 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = ''
 as $$
   select exists (
     select 1
     from auth.users u
-    join public.invites i on lower(i.email) = lower(u.email)
+    join public.invites i on i.email = lower(u.email)
     where u.id = auth.uid()
   );
 $$;
@@ -142,21 +141,24 @@ grant execute on function public.is_invited() to authenticated;
 -- AI usage: reserve before a call, settle after it
 -- ---------------------------------------------------------------------------
 
+-- Old caller-identity signatures, if an earlier version of this file was applied.
+drop function if exists public.reserve_ai_usage(int, int, int);
+drop function if exists public.settle_ai_usage(int, int);
+
 -- Atomic: a transaction-level advisory lock per month serializes reservations, so the
 -- per-user cap and the all-user ceiling are both checked against current totals.
-create or replace function public.reserve_ai_usage(est_cents int, per_user_cap int, ceiling int)
+create or replace function public.reserve_ai_usage(p_user_id uuid, est_cents int, per_user_cap int, ceiling int)
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
-  uid uuid := auth.uid();
   m text := to_char(now() at time zone 'utc', 'YYYY-MM');
   total bigint;
   touched int;
 begin
-  if uid is null or est_cents is null or per_user_cap is null or ceiling is null then
+  if p_user_id is null or est_cents is null or per_user_cap is null or ceiling is null then
     return false;
   end if;
   if est_cents < 0 or per_user_cap <= 0 or est_cents > per_user_cap then
@@ -171,7 +173,7 @@ begin
   end if;
 
   insert into public.ai_usage as u (user_id, month, cents)
-  values (uid, m, est_cents)
+  values (p_user_id, m, est_cents)
   on conflict (user_id, month) do update
     set cents = u.cents + excluded.cents
     where u.cents::bigint + excluded.cents <= per_user_cap;
@@ -182,32 +184,34 @@ $$;
 
 -- Returns the unused part of a reservation. actual is clamped to [0, reserved] and the
 -- result to int4, so settling can never raise usage above the reservation or below zero.
-create or replace function public.settle_ai_usage(reserved int, actual int)
+create or replace function public.settle_ai_usage(p_user_id uuid, reserved int, actual int)
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
-  uid uuid := auth.uid();
   m text := to_char(now() at time zone 'utc', 'YYYY-MM');
   r int := greatest(coalesce(reserved, 0), 0);
   a int := least(greatest(coalesce(actual, 0), 0), r);
 begin
-  if uid is null or r = a then
+  if p_user_id is null or r = a then
     return;
   end if;
   perform pg_advisory_xact_lock(hashtextextended('ai_usage:' || m, 0));
   update public.ai_usage
     set cents = greatest(cents - (r - a), 0)
-    where user_id = uid and month = m;
+    where user_id = p_user_id and month = m;
 end;
 $$;
 
-revoke all on function public.reserve_ai_usage(int, int, int) from public, anon;
-revoke all on function public.settle_ai_usage(int, int) from public, anon;
-grant execute on function public.reserve_ai_usage(int, int, int) to authenticated;
-grant execute on function public.settle_ai_usage(int, int) to authenticated;
+-- Server-only: p_user_id is caller-supplied, so these must never be callable with a user's own
+-- token (a user could reset their usage, probe the global total, or inflate it to switch AI off
+-- for everyone). Only the service-role key, held by the server, can execute them.
+revoke all on function public.reserve_ai_usage(uuid, int, int, int) from public, anon, authenticated;
+revoke all on function public.settle_ai_usage(uuid, int, int) from public, anon, authenticated;
+grant execute on function public.reserve_ai_usage(uuid, int, int, int) to service_role;
+grant execute on function public.settle_ai_usage(uuid, int, int) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- Row level security
@@ -257,6 +261,6 @@ create policy chats_insert on public.chats for insert to authenticated with chec
 create policy chats_update on public.chats for update to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy chats_delete on public.chats for delete to authenticated using (user_id = auth.uid());
 
--- ai_usage: read own row only. Writes happen only through reserve_ai_usage / settle_ai_usage.
+-- ai_usage: read own row only. Writes happen only through reserve_ai_usage / settle_ai_usage (service role).
 drop policy if exists ai_usage_select on public.ai_usage;
 create policy ai_usage_select on public.ai_usage for select to authenticated using (user_id = auth.uid());

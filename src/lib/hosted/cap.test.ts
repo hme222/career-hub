@@ -201,27 +201,28 @@ describe("withAiBudget", () => {
   });
 });
 
+const UID = "11111111-1111-4111-8111-111111111111";
 describe("capDeps", () => {
   it("calls reserve_ai_usage with the documented argument names and returns the boolean", async () => {
     const rpc = vi.fn(async () => ({ data: true, error: null }));
-    expect(await capDeps({ rpc }).reserve(7, 150, 5000)).toBe(true);
-    expect(rpc).toHaveBeenCalledWith("reserve_ai_usage", { est_cents: 7, per_user_cap: 150, ceiling: 5000 });
+    expect(await capDeps({ rpc }, UID).reserve(7, 150, 5000)).toBe(true);
+    expect(rpc).toHaveBeenCalledWith("reserve_ai_usage", { p_user_id: UID, est_cents: 7, per_user_cap: 150, ceiling: 5000 });
   });
 
   it("treats a non-true answer as a refusal", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: null }));
-    expect(await capDeps({ rpc }).reserve(7, 150, 5000)).toBe(false);
+    expect(await capDeps({ rpc }, UID).reserve(7, 150, 5000)).toBe(false);
   });
 
   it("calls settle_ai_usage with reserved and actual", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: null }));
-    await capDeps({ rpc }).settle(7, 3);
-    expect(rpc).toHaveBeenCalledWith("settle_ai_usage", { reserved: 7, actual: 3 });
+    await capDeps({ rpc }, UID).settle(7, 3);
+    expect(rpc).toHaveBeenCalledWith("settle_ai_usage", { p_user_id: UID, reserved: 7, actual: 3 });
   });
 
   it("throws an error that names the function but not the arguments when rpc fails", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: { message: "secret detail 9999" } }));
-    const err = await capDeps({ rpc }).reserve(7, 150, 5000).catch((e: Error) => e);
+    const err = await capDeps({ rpc }, UID).reserve(7, 150, 5000).catch((e: Error) => e);
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).toContain("reserve_ai_usage");
     expect((err as Error).message).not.toMatch(/9999|\b150\b|\b5000\b/);

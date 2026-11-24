@@ -120,6 +120,8 @@ describe("friend tables are isolated per user", () => {
     const u2 = await A.client.from("pipeline_items").update({ title: "hacked" }).eq("id", bPipelineId).select();
     const u3 = await A.client.from("chats").update({ title: "hacked" }).eq("id", bChatId).select();
     for (const u of [u1, u2, u3]) expect(u.data ?? []).toEqual([]);
+    const chat = await admin.from("chats").select("title").eq("id", bChatId).single();
+    expect(chat.data?.title).toBe("B chat");
     const still = await admin.from("pipeline_items").select("title").eq("id", bPipelineId).single();
     expect(still.data?.title).toBe("Product Designer");
     const prof = await admin.from("profiles").select("data").eq("user_id", B.id).single();
@@ -189,25 +191,56 @@ describe("locked tables", () => {
   });
 });
 
-describe("invite gate", () => {
-  it("sign-up with an email not in invites fails", async () => {
-    const email = emailOf("uninvited");
-    const res = await anon().auth.signUp({ email, password: password() });
-    if (res.data?.user?.id) {
-      userIds.push(res.data.user.id);
+describe("anon has no access", () => {
+  it("anon cannot select, insert, update or delete on any table", async () => {
+    const c = anon();
+    const ghost = randomUUID();
+    for (const t of ["profiles", "pipeline_items", "chats", "invites", "audit_log", "ai_usage"]) {
+      const sel = await c.from(t).select("*");
+      expect(sel.error !== null || (sel.data ?? []).length === 0, `${t} select`).toBe(true);
+      const ins = await c.from(t).insert({ user_id: ghost, email: emailOf("anon"), action: "x" });
+      expect(ins.error, `${t} insert`).not.toBeNull();
+      const upd = await c.from(t).update({ user_id: ghost }).neq("user_id", ghost).select();
+      expect(upd.error !== null || (upd.data ?? []).length === 0, `${t} update`).toBe(true);
+      const del = await c.from(t).delete().neq("user_id", ghost).select();
+      expect(del.error !== null || (del.data ?? []).length === 0, `${t} delete`).toBe(true);
     }
-    expect(res.error).not.toBeNull();
-    expect(res.data?.user ?? null).toBeNull();
+    // The rows created for this run must all still be there.
+    expect((await admin.from("invites").select("email").in("email", invitedEmails)).data).toHaveLength(invitedEmails.length);
   });
 
-  it("invite match is case-insensitive", async () => {
-    const email = emailOf("mixed");
-    invitedEmails.push(email);
-    expect((await admin.from("invites").insert({ email })).error).toBeNull();
-    const created = await admin.auth.admin.createUser({ email: email.toUpperCase(), password: password(), email_confirm: true });
-    if (created.data.user) userIds.push(created.data.user.id);
-    expect(created.error).toBeNull();
+  it("anon cannot call is_invited", async () => {
+    expect((await anon().rpc("is_invited")).error).not.toBeNull();
   });
+});
+
+describe("invite gate", () => {
+  it("sign-up with an email not in invites is rejected by the invite trigger", async () => {
+    const email = emailOf("uninvited");
+    const res = await anon().auth.signUp({ email, password: password() });
+    if (res.data?.user?.id) userIds.push(res.data.user.id);
+    expect(res.error).not.toBeNull();
+    expect(res.data?.user ?? null).toBeNull();
+    // The exact error shape can vary across GoTrue versions, so assert what it is NOT: not a
+    // validation, rate-limit or sign-ups-disabled error. A trigger failure comes back as a
+    // server-side error ("Database error saving new user", status 500).
+    const e = res.error as { status?: number; code?: string; message?: string };
+    expect(e.status === 400 || e.status === 422 || e.status === 429).toBe(false);
+    expect(["signup_disabled", "email_provider_disabled", "over_request_rate_limit", "over_email_send_rate_limit", "weak_password", "validation_failed"]).not.toContain(e.code);
+    expect(e.status === 500 || /database error/i.test(e.message ?? "")).toBe(true);
+    // And no auth user exists for that email.
+    const list = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
+    expect((list.data?.users ?? []).some((u) => u.email === email)).toBe(false);
+  });
+
+  it("invites rejects a mixed-case email (stored lower-cased)", async () => {
+    const email = emailOf("mixed").toUpperCase();
+    const res = await admin.from("invites").insert({ email });
+    if (!res.error) await admin.from("invites").delete().eq("email", email);
+    expect(res.error).not.toBeNull();
+  });
+  // Note: the trigger's lower(new.email) comparison is covered by inspection only. GoTrue
+  // lower-cases emails before insert, so a mixed-case sign-up cannot reach the trigger as such.
 
   it("is_invited is true while the invite exists and false after it is removed", async () => {
     expect((await A.client.rpc("is_invited")).data).toBe(true);
@@ -216,17 +249,26 @@ describe("invite gate", () => {
     expect((await admin.from("invites").insert({ email: A.email })).error).toBeNull();
     expect((await A.client.rpc("is_invited")).data).toBe(true);
   });
+});
 
-  it("anon cannot call the usage functions", async () => {
-    const c = anon();
-    expect((await c.rpc("reserve_ai_usage", { est_cents: 1, per_user_cap: 100, ceiling: 1000 })).error).not.toBeNull();
-    expect((await c.rpc("settle_ai_usage", { reserved: 1, actual: 1 })).error).not.toBeNull();
+describe("usage functions are server-only", () => {
+  it("authenticated users and anon cannot execute them", async () => {
+    for (const c of [A.client, anon()]) {
+      const r = await c.rpc("reserve_ai_usage", { p_user_id: A.id, est_cents: 0, per_user_cap: 1, ceiling: 2147483647 });
+      expect(r.error).not.toBeNull();
+      expect(r.data ?? null).toBeNull();
+      const s = await c.rpc("settle_ai_usage", { p_user_id: A.id, reserved: 2147483647, actual: 0 });
+      expect(s.error).not.toBeNull();
+    }
   });
 });
 
 describe("reserve_ai_usage and settle_ai_usage", () => {
+  // Server-only functions: called with the service-role client, naming the test user.
   const reserve = (who: Actor, est: number, cap: number, ceiling: number) =>
-    who.client.rpc("reserve_ai_usage", { est_cents: est, per_user_cap: cap, ceiling });
+    admin.rpc("reserve_ai_usage", { p_user_id: who.id, est_cents: est, per_user_cap: cap, ceiling });
+  const settle = (who: Actor, reserved: number, actual: number) =>
+    admin.rpc("settle_ai_usage", { p_user_id: who.id, reserved, actual });
 
   it("grants within cap, refuses past the per-user cap", async () => {
     await resetUsage(A.id);
@@ -269,13 +311,13 @@ describe("reserve_ai_usage and settle_ai_usage", () => {
   it("settle returns the unused part and can never increase usage or go negative", async () => {
     await resetUsage(A.id);
     expect((await reserve(A, 10, 100, 1_000_000)).data).toBe(true);
-    expect((await A.client.rpc("settle_ai_usage", { reserved: 10, actual: 4 })).error).toBeNull();
+    expect((await settle(A, 10, 4)).error).toBeNull();
     expect(await usageCents(A.id)).toBe(4);
-    await A.client.rpc("settle_ai_usage", { reserved: 10, actual: 9999 });
+    await settle(A, 10, 9999);
     expect(await usageCents(A.id)).toBe(4);
-    await A.client.rpc("settle_ai_usage", { reserved: 10, actual: -50 });
+    await settle(A, 10, -50);
     expect(await usageCents(A.id)).toBe(0);
-    await A.client.rpc("settle_ai_usage", { reserved: 10, actual: 0 });
+    await settle(A, 10, 0);
     expect(await usageCents(A.id)).toBe(0);
     await resetUsage(A.id);
   });
