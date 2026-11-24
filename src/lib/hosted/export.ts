@@ -3,22 +3,13 @@ import type { Stores, UserId } from "@/lib/stores/types";
 /**
  * What "Download my data" contains. Each section is one entry: add a table here (notes and drafts
  * later) and it is in the export. Sections read only through the user's own stores, so another
- * user's rows are never reachable, and none touches ai_usage or any auth field.
+ * user's rows are never reachable. The user's own content is included as saved (their profile email too);
+ * ids (user_id) and usage figures (ai_usage) are excluded.
  */
 export type ExportSection = { key: string; load: (stores: Stores, userId: UserId) => Promise<unknown> };
 
 export const EXPORT_SECTIONS: ExportSection[] = [
-  {
-    key: "profile",
-    load: async (s, u) => {
-      const p = await s.profile.get(u);
-      // The profile's email is copied from the sign-in; sign-in details stay out of the export.
-      if (!p) return null;
-      const identity: Record<string, unknown> = { ...p.identity };
-      delete identity.email;
-      return { ...p, identity };
-    },
-  },
+  { key: "profile", load: (s, u) => s.profile.get(u) },
   { key: "jobs", load: (s, u) => s.pipeline.list(u) },
   {
     key: "chats",

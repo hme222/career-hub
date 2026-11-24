@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { SectionHeading } from "@/components/section-heading";
 import { hostedContext } from "../deps";
 import { Loading } from "../ui";
-import { signOutAction } from "./actions";
+import { signOutAction } from "@/lib/hosted/sign-out";
 import { DeleteForm } from "./delete-form";
 
 async function AccountView() {
@@ -23,7 +23,7 @@ async function AccountView() {
         <h2 id="export-h" className="font-display text-xl font-medium">Download your data</h2>
         <p className="mt-2 max-w-prose text-[var(--muted)]">A JSON file with your profile, your jobs and your chats.</p>
         <p className="mt-4">
-          <a href="/h/account/export" download className="btn btn-primary">Download my data</a>
+          <a href="/h/account/export" className="btn btn-primary">Download my data</a>
         </p>
       </section>
 

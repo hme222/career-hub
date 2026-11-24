@@ -548,6 +548,14 @@ describe("delete_self (0002_account_delete.sql)", () => {
     expect(r.error?.code).toBe("42501");
   });
 
+  it("a call with arguments finds no such function (PGRST202) and deletes nothing", async () => {
+    const r = await S.client.rpc("delete_self", { uid: T.id });
+    expect(r.error?.code).toBe("PGRST202");
+    expect((await admin.auth.admin.getUserById(T.id)).data.user).not.toBeNull();
+    expect((await admin.auth.admin.getUserById(S.id)).data.user).not.toBeNull();
+    expect((await admin.from("profiles").select("user_id").eq("user_id", T.id)).data).toHaveLength(1);
+  });
+
   it("a user deletes only themselves: rows, usage, invite and sign-in are gone, an id-only audit row exists, the other user is untouched", async () => {
     const r = await S.client.rpc("delete_self");
     expect(r.error, r.error?.message).toBeNull();

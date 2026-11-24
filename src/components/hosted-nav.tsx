@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HOSTED_LINKS } from "./header-links";
+import { HOSTED_LINKS, showHostedControls } from "./header-links";
 
 function Links({ path }: { path: string | null }) {
   return (
@@ -27,12 +27,21 @@ function Links({ path }: { path: string | null }) {
   );
 }
 
-/** Section links for a friend's hub. The current section is marked with aria-current and an underline, not colour alone. */
-export function HostedNav() {
-  return <Links path={usePathname()} />;
-}
-
-/** The same links without the current-page mark: the shell shows this until the path is known. */
-export function HostedNavFallback() {
-  return <Links path={null} />;
+/**
+ * The hosted header's links and Sign out button. The current section is marked with aria-current and
+ * an underline, not colour alone. Nothing renders on signed-out pages such as /sign-in.
+ */
+export function HostedControls({ signOut }: { signOut: () => Promise<void> }) {
+  const path = usePathname();
+  if (!showHostedControls(path)) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <Links path={path} />
+      <form action={signOut}>
+        <button type="submit" className="whitespace-nowrap rounded-full px-3 py-1.5 text-sm text-muted transition-colors hover:bg-foreground/5 hover:text-foreground">
+          Sign out
+        </button>
+      </form>
+    </div>
+  );
 }

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { signOutAction } from "@/app/h/account/actions";
+import { signOutAction } from "@/lib/hosted/sign-out";
 import { Sparkle } from "@/components/sparkle";
 import { siteConfig } from "@/content/site";
 import { isHosted } from "@/lib/hosted/mode";
 import { headerLinks } from "./header-links";
-import { HostedNav, HostedNavFallback } from "./hosted-nav";
+import { HostedControls } from "./hosted-nav";
 
 export function SiteHeader() {
   const { links, signOut } = headerLinks(isHosted());
@@ -17,16 +17,9 @@ export function SiteHeader() {
           {siteConfig.name}
         </Link>
         {signOut ? (
-          <div className="flex min-w-0 items-center gap-1">
-            <Suspense fallback={<HostedNavFallback />}>
-              <HostedNav />
-            </Suspense>
-            <form action={signOutAction}>
-              <button type="submit" className="whitespace-nowrap rounded-full px-3 py-1.5 text-sm text-muted transition-colors hover:bg-foreground/5 hover:text-foreground">
-                Sign out
-              </button>
-            </form>
-          </div>
+          <Suspense fallback={null}>
+            <HostedControls signOut={signOutAction} />
+          </Suspense>
         ) : (
           <nav aria-label="Primary">
             <ul className="flex items-center gap-1 text-sm">

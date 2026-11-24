@@ -19,6 +19,10 @@ begin
   end if;
 
   select lower(email) into mail from auth.users where id = uid;
+  -- A stale token for an already-deleted user: nothing to delete, and no audit row.
+  if not found then
+    return;
+  end if;
 
   -- Remove the invite first, so the person cannot sign in again without a fresh one.
   if mail is not null then
@@ -36,5 +40,5 @@ end;
 $$;
 
 -- A user deleting their own account is the intended caller; no one else, and no anonymous callers.
-revoke all on function public.delete_self() from public, anon;
+revoke all on function public.delete_self() from public, anon, service_role;
 grant execute on function public.delete_self() to authenticated;

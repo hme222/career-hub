@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { headerLinks } from "./header-links";
+import { headerLinks, showHostedControls } from "./header-links";
+
+describe("hosted controls on signed-out pages", () => {
+  it("hides links and Sign out on /sign-in and the auth callback, and before the path is known", () => {
+    for (const p of ["/sign-in", "/sign-in/", "/auth/callback", null]) expect(showHostedControls(p), String(p)).toBe(false);
+  });
+  it("shows them on hub pages", () => {
+    for (const p of ["/h", "/h/jobs/3", "/h/account"]) expect(showHostedControls(p), p).toBe(true);
+  });
+});
 
 describe("header links", () => {
   it("hosted mode shows only the hosted nav and a sign-out control", () => {

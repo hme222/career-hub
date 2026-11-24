@@ -42,7 +42,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import { deleteAccountForm, deleteMyAccount, exportMyData, signOutAction } from "./actions";
+import { signOutAction } from "@/lib/hosted/sign-out";
+import { deleteAccountForm, deleteMyAccount, exportMyData } from "./actions";
 
 const posting = { title: "UX Designer", company: "Acme", employerDomain: "acme.test", postingUrl: "https://acme.test/1", source: "manual" as const, stage: "saved" as const };
 const form = (confirm: string) => {
@@ -138,8 +139,9 @@ describe("exportMyData", () => {
     expect(text).toContain("Acme");
     expect(text).toContain("what next?");
     for (const leak of ["Other-Person", "OtherCo", "other secret question", "other@example.test", "user-2"]) expect(text).not.toContain(leak);
-    // Excluded fields: sign-in email, user ids, usage internals.
-    for (const banned of ["friend@example.test", "user-1", "user_id", "userId", "ai_usage", "cents", "\"email\""]) expect(text).not.toContain(banned);
+    // Excluded fields: user ids, usage internals. The user's own profile email stays.
+    expect((data.profile as { identity: { email: string } }).identity.email).toBe("friend@example.test");
+    for (const banned of ["user-1", "user_id", "userId", "ai_usage", "cents"]) expect(text).not.toContain(banned);
   });
 
   it("is valid JSON with empty sections for a brand-new user", async () => {
