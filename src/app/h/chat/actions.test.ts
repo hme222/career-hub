@@ -135,6 +135,31 @@ describe("hosted chat action with a budget", () => {
     expect(await h.stores.chats.list("user-1")).toEqual([]);
   });
 
+  it("settles a billed refusal at its actual cost, not 0", async () => {
+    h.rpc.mockResolvedValue({ data: true, error: null });
+    h.ask.mockResolvedValue({ ok: false, message: "Claude declined to answer that one.", actualCents: 2.4, billed: true });
+    const r = await askHub(null, form({ question: "hi" }));
+    expect(r?.message).toMatch(/declined/);
+    expect(h.rpc.mock.calls[1][1]).toMatchObject({ actual: 3 });
+    expect(await h.stores.chats.list("user-1")).toEqual([]);
+  });
+
+  it("settles a billed empty reply at the reservation when usage is unknown, never 0", async () => {
+    h.rpc.mockResolvedValue({ data: true, error: null });
+    h.ask.mockResolvedValue({ ok: false, message: "Claude returned no text.", billed: true });
+    await askHub(null, form({ question: "hi" }));
+    const { reserved, actual } = h.rpc.mock.calls[1][1] as { reserved: number; actual: number };
+    expect(actual).toBe(reserved);
+    expect(actual).toBeGreaterThan(0);
+  });
+
+  it("settles 0 when no response arrived (a thrown or connection error)", async () => {
+    h.rpc.mockResolvedValue({ data: true, error: null });
+    h.ask.mockResolvedValue({ ok: false, message: "Could not reach Anthropic. Try again shortly." });
+    await askHub(null, form({ question: "hi" }));
+    expect(h.rpc.mock.calls[1][1]).toMatchObject({ actual: 0 });
+  });
+
   it("throws a message naming the key, not the value, for an over-long question", async () => {
     const err = await askHub(null, form({ question: "secret-q-".repeat(200) })).catch((e: Error) => e);
     expect((err as Error).message).toMatch(/question/);

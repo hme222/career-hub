@@ -31,7 +31,8 @@ const noDataTags = (s: string): string => s.replace(/<\s*\/?\s*data/gi, "(data")
 
 export type FriendClient = Pick<Anthropic, "beta">;
 
-export type FriendResult = AiResult & { actualCents?: number };
+/** `billed` is true whenever Anthropic returned a response (even a refusal or empty one), so the cap must settle to its cost, not to 0. */
+export type FriendResult = AiResult & { actualCents?: number; billed?: boolean };
 
 export async function askFriend(
   opts: { question: string; history: Turn[]; snapshotJson: string },
@@ -55,24 +56,26 @@ export async function askFriend(
       system: FRIEND_SYSTEM,
       messages,
     });
-    if (response.stop_reason === "refusal") {
-      return { ok: false, message: "Claude declined to answer that one. Try rephrasing the question." };
-    }
-    const text = response.content
-      .flatMap((b) => (b.type === "text" ? [b.text] : []))
-      .join("\n")
-      .trim();
-    if (!text) return { ok: false, message: "Claude returned no text. Try asking again." };
     const u = response.usage as { input_tokens?: number; output_tokens?: number } | undefined;
     const dollars =
       u && typeof u.input_tokens === "number" && typeof u.output_tokens === "number"
         ? (u.input_tokens * INPUT_PER_M + u.output_tokens * OUTPUT_PER_M) / 1_000_000
         : undefined;
+    const actualCents = dollars === undefined ? undefined : dollars * 100;
+    if (response.stop_reason === "refusal") {
+      return { ok: false, message: "Claude declined to answer that one. Try rephrasing the question.", actualCents, billed: true };
+    }
+    const text = response.content
+      .flatMap((b) => (b.type === "text" ? [b.text] : []))
+      .join("\n")
+      .trim();
+    if (!text) return { ok: false, message: "Claude returned no text. Try asking again.", actualCents, billed: true };
     return {
       ok: true,
       text,
       costLabel: dollars === undefined ? "about $0.01" : `about $${dollars < 0.01 ? "0.01" : dollars.toFixed(2)}`,
-      actualCents: dollars === undefined ? undefined : dollars * 100,
+      actualCents,
+      billed: true,
     };
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return { ok: false, message: "Anthropic is rate limiting right now. Try again in a minute." };

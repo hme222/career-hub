@@ -46,8 +46,9 @@ export async function askHub(_prev: ChatState, formData: FormData): Promise<Chat
 
   const budget = await withAiBudget(capDeps(usageClient(), user.id), estimate, async () => {
     const r = await askFriend({ question, history, snapshotJson });
-    // A failed call is released in full; a paid answer settles to its real cost (or the reservation if usage is unknown).
-    return { result: r, actualCents: r.ok ? (r.actualCents ?? estimate) : 0 };
+    // Any response Anthropic returned is billed, refusals and empty replies included: settle to its cost (or the
+    // reservation if usage is unknown). Release in full (0) only when no response arrived (thrown or connection error).
+    return { result: r, actualCents: r.actualCents ?? (r.ok || r.billed ? estimate : 0) };
   });
   if (!budget.ok) return { message: budget.message };
   const answer = budget.value;

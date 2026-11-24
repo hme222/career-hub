@@ -77,6 +77,21 @@ describe("askFriend", () => {
     expect(JSON.stringify(r)).not.toContain("secret-value");
   });
 
+  it("reports actual cost and billed=true on a refusal and on an empty reply; none on a thrown error", async () => {
+    const dollars = (1000 * INPUT_PER_M + 200 * OUTPUT_PER_M) / 1_000_000;
+    const refused = await askFriend({ question: "q", history: [], snapshotJson: "{}" }, fake({ ...ok, stop_reason: "refusal" }).client);
+    expect(refused).toMatchObject({ ok: false, billed: true });
+    expect(refused.actualCents).toBeCloseTo(dollars * 100, 10);
+    const empty = await askFriend({ question: "q", history: [], snapshotJson: "{}" }, fake({ ...ok, content: [] }).client);
+    expect(empty).toMatchObject({ ok: false, billed: true });
+    expect(empty.actualCents).toBeCloseTo(dollars * 100, 10);
+    const boom = { beta: { messages: { create: async () => { throw new Error("x"); } } } } as unknown as FriendClient;
+    const thrown = await askFriend({ question: "q", history: [], snapshotJson: "{}" }, boom);
+    expect(thrown.ok).toBe(false);
+    expect(thrown.billed).toBeUndefined();
+    expect(thrown.actualCents).toBeUndefined();
+  });
+
   async function lastContent(opts: Parameters<typeof askFriend>[0]) {
     const { client, calls } = fake(ok);
     await askFriend(opts, client);
