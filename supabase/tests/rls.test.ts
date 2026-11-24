@@ -638,9 +638,17 @@ describe("job_notes (0003_job_notes.sql)", () => {
     await expect(se.notes.add(E.id, fJobId, { raw: "x", summary: "s", nextFocus: "n" })).rejects.toThrow(/not found/i);
   });
 
-  it("service_role has no access to job_notes", async () => {
-    const r = await admin.from("job_notes").select("id").limit(1);
-    expect(r.error?.code).toBe("42501");
+  it("service_role can select and delete job_notes; authenticated can neither update nor delete", async () => {
+    const sel = await admin.from("job_notes").select("id").eq("user_id", F.id);
+    expect(sel.error).toBeNull();
+    expect(sel.data!.length).toBeGreaterThan(0);
+    const upd = await F.client.from("job_notes").update({ summary: "changed" }).eq("user_id", F.id);
+    expect(upd.error?.code).toBe("42501");
+    const del = await F.client.from("job_notes").delete().eq("user_id", F.id);
+    expect(del.error?.code).toBe("42501");
+    expect((await F.client.from("job_notes").select("summary")).data).toEqual([{ summary: "F sum" }]);
+    expect((await admin.from("job_notes").delete().eq("user_id", F.id)).error).toBeNull();
+    expect((await admin.from("job_notes").select("id").eq("user_id", F.id)).data).toEqual([]);
   });
 
   it("deleting the pipeline row deletes its notes", async () => {

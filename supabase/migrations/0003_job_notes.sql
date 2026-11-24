@@ -1,7 +1,7 @@
 -- 0003_job_notes.sql
 -- Interview and call notes on a job: raw text, a model-written summary and a next-focus line.
 -- Paste this whole file into the Supabase SQL editor and run it once. It is safe to run again.
--- Run it after 0001_hosted.sql. service_role gets no access to job_notes: nothing server-side needs it.
+-- Run it after 0001_hosted.sql. service_role gets select and delete on job_notes (admin delete-user).
 
 -- A note may only point at a pipeline row owned by the same user. The composite foreign key below
 -- needs a unique index on (id, user_id); id is already unique, so this adds no new restriction.
@@ -25,6 +25,8 @@ alter table public.job_notes enable row level security;
 
 revoke all on public.job_notes from anon, authenticated, service_role;
 grant select, insert on public.job_notes to authenticated;
+-- service_role bypasses RLS but still needs privileges: the owner-run admin CLI reads and deletes a user's notes.
+grant select, delete on public.job_notes to service_role;
 
 drop policy if exists job_notes_select on public.job_notes;
 drop policy if exists job_notes_insert on public.job_notes;
