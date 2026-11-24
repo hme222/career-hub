@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { run, readEnv, USER_DATA_TABLES, type AdminClient, type Deps } from "./hosted-admin";
+import { run, readEnv, NOT_YET_CREATED_TABLES, USER_DATA_TABLES, type AdminClient, type Deps } from "./hosted-admin";
 
 const KEY = "sentinel-service-role-key-123";
 const URL_SENTINEL = "https://sentinel-project-ref.example.test";
@@ -7,11 +7,11 @@ const URL_SENTINEL = "https://sentinel-project-ref.example.test";
 type Row = Record<string, unknown>;
 type Res = { data: Row[] | null; error: { message: string } | null };
 
-function makeFake(opts: { users?: { id: string; email: string }[]; failOn?: string; perPageCap?: number } = {}) {
+function makeFake(opts: { users?: { id: string; email: string }[]; failOn?: string; failCode?: string; perPageCap?: number } = {}) {
   const tables: Record<string, Row[]> = { invites: [], audit_log: [], ai_usage: [], profiles: [], pipeline_items: [], chats: [], job_notes: [], follow_up_drafts: [] };
   const users = [...(opts.users ?? [])];
   const calls: string[] = [];
-  const fail = (key: string) => (opts.failOn === key ? { message: `boom ${KEY} ${URL_SENTINEL}` } : null);
+  const fail = (key: string) => (opts.failOn === key ? { message: `boom ${KEY} ${URL_SENTINEL}`, ...(opts.failCode ? { code: opts.failCode } : {}) } : null);
   const client: AdminClient = {
     from(table) {
       return {
@@ -177,6 +177,49 @@ describe("delete-user", () => {
     expect(all()).not.toContain(URL_SENTINEL);
   });
 
+  it("tolerates a table that does not exist yet (PGRST205 or 42P01) and still completes in order", async () => {
+    for (const code of ["PGRST205", "42P01"]) {
+      for (const table of NOT_YET_CREATED_TABLES) {
+        const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn: `delete:${table}`, failCode: code });
+        f.tables.invites.push({ email: "gone@x.co" });
+        f.tables.profiles = [{ user_id: "u1" }];
+        f.tables.ai_usage = [{ user_id: "u1" }];
+        outLines = [];
+        errLines = [];
+        expect(await run(["delete-user", "gone@x.co"], deps(f.client, "gone@x.co")), `${table} ${code}`).toBe(0);
+        expect(f.tables.profiles).toEqual([]);
+        expect(f.tables.ai_usage).toEqual([]);
+        expect(f.users).toHaveLength(0);
+        expect(f.tables.audit_log).toEqual([{ action: "delete-user", subject_id: "u1" }]);
+        expect(f.calls.indexOf("delete:invites")).toBeLessThan(f.calls.indexOf("delete:profiles"));
+        expect(f.calls.indexOf("delete:ai_usage")).toBeLessThan(f.calls.indexOf("auth.deleteUser"));
+        expect(f.calls.indexOf("auth.deleteUser")).toBeLessThan(f.calls.indexOf("insert:audit_log"));
+      }
+    }
+  });
+
+  it("any other error on a not-yet-created table, or a missing-table code on an existing table, still stops with completed steps", async () => {
+    const cases: [string, string | undefined][] = [["delete:job_notes", undefined], ["delete:job_notes", "42501"], ["delete:chats", "PGRST205"], ["delete:ai_usage", "42P01"]];
+    for (const [failOn, failCode] of cases) {
+      const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn, failCode });
+      outLines = [];
+      errLines = [];
+      expect(await run(["delete-user", "gone@x.co"], deps(f.client, "gone@x.co")), `${failOn} ${failCode}`).not.toBe(0);
+      const msg = errLines.join("\n");
+      expect(msg).toContain(`Failed at step: delete rows from ${failOn.slice(7)}`);
+      expect(msg).toContain("Completed before the failure:");
+      expect(msg).toContain("remove invite");
+      expect(f.calls).not.toContain("auth.deleteUser");
+      expect(f.tables.audit_log).toHaveLength(0);
+    }
+  });
+
+  it("still requires the typed confirmation even when tables are missing", async () => {
+    const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn: "delete:job_notes", failCode: "PGRST205" });
+    expect(await run(["delete-user", "gone@x.co"], deps(f.client, "wrong"))).not.toBe(0);
+    expect(f.calls).toEqual([]);
+  });
+
   it("auth delete fails: lists completed steps, says safe to re-run, and a re-run completes with one audit row", async () => {
     const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn: "auth.deleteUser" });
     f.tables.invites.push({ email: "gone@x.co" });
@@ -232,6 +275,19 @@ describe("secrets", () => {
       expect(r.message).not.toContain(URL_SENTINEL);
     }
     expect(readEnv({ SUPABASE_URL: URL_SENTINEL, SUPABASE_SERVICE_ROLE_KEY: KEY }).ok).toBe(true);
+  });
+
+  it("readEnv falls back to NEXT_PUBLIC_SUPABASE_URL, prefers SUPABASE_URL, and names both when neither is set", () => {
+    const fb = readEnv({ NEXT_PUBLIC_SUPABASE_URL: URL_SENTINEL, SUPABASE_SERVICE_ROLE_KEY: KEY });
+    expect(fb).toEqual({ ok: true, url: URL_SENTINEL, key: KEY });
+    const pref = readEnv({ SUPABASE_URL: "https://a.example.test", NEXT_PUBLIC_SUPABASE_URL: URL_SENTINEL, SUPABASE_SERVICE_ROLE_KEY: KEY });
+    expect(pref.ok && pref.url).toBe("https://a.example.test");
+    const none = readEnv({ SUPABASE_SERVICE_ROLE_KEY: KEY });
+    expect(none.ok).toBe(false);
+    if (!none.ok) {
+      expect(none.message).toContain("NEXT_PUBLIC_SUPABASE_URL");
+      expect(none.message).not.toContain(KEY);
+    }
   });
 
   it("output never contains the key or URL even when queries fail", async () => {
