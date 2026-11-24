@@ -1,6 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MAX_CHATS, MAX_TURNS } from "../../src/lib/chats/store";
+import { addDays, STALE_DAYS } from "../../src/lib/jobs/constants";
+import { supabaseStores } from "../../src/lib/stores/supabase";
 
 /**
  * Integration tests for supabase/migrations/0001_hosted.sql against the hosted project.
@@ -335,5 +338,178 @@ describe("reserve_ai_usage and settle_ai_usage", () => {
     await settle(A, 10, 0);
     expect(await usageCents(A.id)).toBe(0);
     await resetUsage(A.id);
+  });
+});
+
+describe("supabase stores (user-scoped client)", () => {
+  let C: Actor;
+  let D: Actor;
+  let sc: ReturnType<typeof supabaseStores>;
+  let sd: ReturnType<typeof supabaseStores>;
+
+  const posting = (n: string) => ({
+    title: `Designer ${n}`,
+    company: "Store Test Co",
+    employerDomain: "example.test",
+    postingUrl: `https://example.test/jobs/store-${n}`,
+    source: "manual" as const,
+    stage: "saved" as const,
+  });
+  const profileOf = (first: string) => ({
+    identity: { firstName: first, lastName: "Tester", email: `${first}@example.test`, phone: "000", city: "Nowhere", linkedinUrl: "", portfolioUrl: "" },
+    education: [],
+    experience: [],
+    owner: { salaryExpectation: "SECRET-SALARY", streetAddress: "SECRET-STREET" },
+  });
+
+  beforeAll(async () => {
+    C = await makeActor("c");
+    D = await makeActor("d");
+    sc = supabaseStores(C.client);
+    sd = supabaseStores(D.client);
+  });
+
+  it("profile save forces owner to {} and get round-trips; users do not see each other's", async () => {
+    expect(await sc.profile.get(C.id)).toBeNull();
+    await sc.profile.save(C.id, profileOf("Cee") as never);
+    const got = await sc.profile.get(C.id);
+    expect(got?.identity.firstName).toBe("Cee");
+    expect(got?.owner).toEqual({});
+    const raw = await admin.from("profiles").select("data").eq("user_id", C.id).single();
+    expect(JSON.stringify(raw.data?.data)).not.toContain("SECRET");
+    // saving again replaces, it does not duplicate
+    await sc.profile.save(C.id, profileOf("Cee2") as never);
+    expect((await sc.profile.get(C.id))?.identity.firstName).toBe("Cee2");
+    expect((await admin.from("profiles").select("user_id").eq("user_id", C.id)).data).toHaveLength(1);
+    expect(await sd.profile.get(D.id)).toBeNull();
+    // asking for another user's id through the user-scoped client finds nothing
+    expect(await sd.profile.get(C.id)).toBeNull();
+  });
+
+  it("profile save rejects an invalid profile naming fields only", async () => {
+    await expect(sc.profile.save(C.id, { identity: { firstName: 5 } } as never)).rejects.toThrow(/invalid at/);
+  });
+
+  it("two users adding the same posting each get their own record", async () => {
+    const a = await sc.pipeline.add(C.id, posting("same"));
+    const b = await sd.pipeline.add(D.id, posting("same"));
+    expect(a.id).not.toBe(b.id);
+    expect(a.jobKey).toBe(b.jobKey);
+    expect((await sc.pipeline.list(C.id)).map((r) => r.id)).toContain(a.id);
+    expect((await sd.pipeline.list(D.id)).map((r) => r.id)).toEqual([b.id]);
+  });
+
+  it("findByKey then add yields one row, also under concurrent adds", async () => {
+    const q = { company: "Store Test Co", title: "Designer once", url: "https://example.test/jobs/store-once" };
+    expect(await sc.pipeline.findByKey(C.id, q)).toBeUndefined();
+    const first = await sc.pipeline.add(C.id, posting("once"));
+    expect((await sc.pipeline.findByKey(C.id, q))?.id).toBe(first.id);
+    const again = await sc.pipeline.add(C.id, { ...posting("once"), company: "STORE TEST CO " });
+    expect(again.id).toBe(first.id);
+    const racers = await Promise.all([1, 2, 3, 4].map(() => sc.pipeline.add(C.id, posting("race"))));
+    expect(new Set(racers.map((r) => r.id)).size).toBe(1);
+    const rows = await admin.from("pipeline_items").select("id").eq("user_id", C.id).in("job_key", [first.jobKey, racers[0].jobKey]);
+    expect(rows.data).toHaveLength(2);
+  });
+
+  it("update and get of another user's id fail or find nothing; the row is untouched", async () => {
+    const mine = await sc.pipeline.add(C.id, posting("owned"));
+    await expect(sd.pipeline.update(D.id, mine.id, { notes: "hacked" })).rejects.toThrow(new RegExp(`Job ${mine.id} not found`));
+    expect(await sd.pipeline.get(D.id, mine.id)).toBeUndefined();
+    // even passing the owner's user id with the wrong user's client is stopped by row level security
+    expect(await sd.pipeline.get(C.id, mine.id)).toBeUndefined();
+    await expect(sd.pipeline.update(C.id, mine.id, { notes: "hacked" })).rejects.toThrow(/not found/);
+    expect((await sc.pipeline.get(C.id, mine.id))?.notes).toBeUndefined();
+    expect(await sc.pipeline.get(C.id, 2147483000)).toBeUndefined();
+  });
+
+  it("list with no filter returns every row of the user; stage filter narrows", async () => {
+    const all = await sc.pipeline.list(C.id);
+    const direct = await admin.from("pipeline_items").select("id").eq("user_id", C.id);
+    expect(all.map((r) => r.id).sort((x, y) => x - y)).toEqual((direct.data ?? []).map((r) => r.id).sort((x, y) => x - y));
+    expect(all.length).toBeGreaterThanOrEqual(3);
+    expect((await sc.pipeline.list(C.id, { stage: "applied" })).every((r) => r.stage === "applied")).toBe(true);
+    expect(await sc.pipeline.list(C.id, { stage: "offer" })).toEqual([]);
+  });
+
+  it("moving to applied sets the follow-up from FOLLOW_UP_DAYS; due and stale follow the shared rules", async () => {
+    const r = await sc.pipeline.add(C.id, posting("applied"));
+    const u = await sc.pipeline.update(C.id, r.id, { stage: "applied", appliedOn: "2026-01-01" });
+    expect(u.nextFollowUp).toBe("2026-01-11");
+    expect((await sc.pipeline.dueFollowUps(C.id, "2026-01-10")).some((x) => x.id === r.id)).toBe(false);
+    expect((await sc.pipeline.dueFollowUps(C.id, "2026-01-11")).some((x) => x.id === r.id)).toBe(true);
+    expect((await sd.pipeline.dueFollowUps(D.id, "2026-01-11")).some((x) => x.id === r.id)).toBe(false);
+    const closed = await sc.pipeline.update(C.id, r.id, { stage: "closed" });
+    expect(closed.stage).toBe("closed");
+    expect((await sc.pipeline.dueFollowUps(C.id, "2030-01-01")).some((x) => x.id === r.id)).toBe(false);
+    // stale: the database trigger stamps updated_at with now(), so move "today" forward instead of backdating
+    const s = await sc.pipeline.add(C.id, posting("stale"));
+    const applied = await sc.pipeline.update(C.id, s.id, { stage: "applied", appliedOn: "2026-01-01" });
+    const touched = applied.updatedAt.slice(0, 10);
+    expect((await sc.pipeline.stale(C.id, addDays(touched, STALE_DAYS - 1))).some((x) => x.id === s.id)).toBe(false);
+    expect((await sc.pipeline.stale(C.id, addDays(touched, STALE_DAYS))).some((x) => x.id === s.id)).toBe(true);
+    expect((await sc.pipeline.stale(C.id, addDays(touched, 10), 10)).some((x) => x.id === s.id)).toBe(true);
+    expect((await sd.pipeline.stale(D.id, addDays(touched, STALE_DAYS))).some((x) => x.id === s.id)).toBe(false);
+  });
+
+  it("validation errors name the field, never the value", async () => {
+    const r = await sc.pipeline.add(C.id, posting("valid"));
+    const err = await sc.pipeline.update(C.id, r.id, { appliedOn: "SECRET-not-a-date" }).catch((e: Error) => e);
+    expect((err as Error).message).toMatch(/appliedOn must be an ISO date/);
+    expect((err as Error).message).not.toContain("SECRET");
+  });
+
+  it("chat append creates then extends; other users cannot see, extend or remove it", async () => {
+    const turn = { question: "How is my pipeline?", lines: ["fine"], source: "local" as const };
+    const id = await sc.chats.append(C.id, null, turn);
+    expect(await sc.chats.append(C.id, id, turn)).toBe(id);
+    const chat = await sc.chats.get(C.id, id);
+    expect(chat?.turns).toHaveLength(2);
+    expect(chat?.title).toBe("How is my pipeline?");
+    expect((await sc.chats.list(C.id)).find((c) => c.id === id)).toMatchObject({ count: 2, claude: false });
+    expect(await sd.chats.get(D.id, id)).toBeNull();
+    expect(await sd.chats.get(C.id, id)).toBeNull();
+    // a foreign or malformed chat id starts a fresh chat for D instead of touching C's
+    const other = await sd.chats.append(D.id, id, turn);
+    expect(other).not.toBe(id);
+    expect(await sd.chats.append(D.id, "not-a-uuid", turn)).not.toBe(id);
+    expect((await sc.chats.get(C.id, id))?.turns).toHaveLength(2);
+    await sd.chats.remove(D.id, id);
+    expect(await sc.chats.get(C.id, id)).not.toBeNull();
+    await sc.chats.remove(C.id, id);
+    expect(await sc.chats.get(C.id, id)).toBeNull();
+  });
+
+  it(`chat turns cap at MAX_TURNS (${MAX_TURNS}) and keep the newest`, async () => {
+    const seeded = Array.from({ length: MAX_TURNS }, (_, i) => ({ question: `q${i}`, lines: [], source: "local", at: "2026-01-01T00:00:00.000Z" }));
+    const ins = await admin.from("chats").insert({ user_id: C.id, title: "full", turns: seeded }).select("id").single();
+    expect(ins.error).toBeNull();
+    const id = ins.data!.id as string;
+    await sc.chats.append(C.id, id, { question: "newest", lines: ["x"], source: "local" });
+    const chat = await sc.chats.get(C.id, id);
+    expect(chat?.turns).toHaveLength(MAX_TURNS);
+    expect(chat?.turns[0].question).toBe("q1");
+    expect(chat?.turns.at(-1)?.question).toBe("newest");
+  });
+
+  it(`chats cap at MAX_CHATS (${MAX_CHATS}) and drop the oldest`, async () => {
+    await admin.from("chats").delete().eq("user_id", D.id);
+    const base = Date.parse("2020-01-01T00:00:00Z");
+    const rows = Array.from({ length: MAX_CHATS }, (_, i) => ({
+      user_id: D.id,
+      title: `seed-${i}`,
+      updated_at: new Date(base + i * 60_000).toISOString(),
+      turns: [],
+    }));
+    for (let i = 0; i < rows.length; i += 100) expect((await admin.from("chats").insert(rows.slice(i, i + 100))).error).toBeNull();
+    expect(await sd.chats.list(D.id)).toHaveLength(MAX_CHATS);
+    const id = await sd.chats.append(D.id, null, { question: "one too many", lines: [], source: "local" });
+    const list = await sd.chats.list(D.id);
+    expect(list).toHaveLength(MAX_CHATS);
+    expect(list[0].id).toBe(id);
+    expect(list.some((c) => c.title === "seed-0")).toBe(false);
+    expect(list.some((c) => c.title === "seed-1")).toBe(true);
+    const count = await admin.from("chats").select("id", { count: "exact", head: true }).eq("user_id", D.id);
+    expect(count.count).toBe(MAX_CHATS);
   });
 });

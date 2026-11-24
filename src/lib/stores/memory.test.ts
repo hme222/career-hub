@@ -45,6 +45,16 @@ describe("memory pipeline", () => {
     await expect(pipeline.update("a", r.id, { stage: "nope" as never })).rejects.toThrow(/stage/i);
     await expect(pipeline.update("b", r.id, { notes: "x" })).rejects.toThrow(/not found/i);
   });
+  it("lists every row of the user with no filter, and gets one by id for that user only", async () => {
+    const { pipeline } = memoryStores();
+    const a1 = await pipeline.add("a", job);
+    const a2 = await pipeline.add("a", { ...job, title: "Other", postingUrl: "https://acme.com/j/2", stage: "applied" });
+    await pipeline.add("b", job);
+    expect((await pipeline.list("a")).map((r) => r.id)).toEqual([a1.id, a2.id]);
+    expect(await pipeline.get("a", a1.id)).toEqual(a1);
+    expect(await pipeline.get("b", a1.id)).toBeUndefined();
+    expect(await pipeline.get("a", 9999)).toBeUndefined();
+  });
   it("reports open applications as stale after quiet days", async () => {
     const t = new Date("2026-01-01T00:00:00Z");
     const { pipeline } = memoryStores({ now: () => t });
@@ -60,9 +70,9 @@ describe("memory profile", () => {
   it("keeps profiles per user", async () => {
     const { profile } = memoryStores();
     expect(await profile.get("a")).toBeNull();
-    const p = { name: "A" } as never;
+    const p = { name: "A", owner: { salaryExpectation: "secret" } } as never;
     await profile.save("a", p);
-    expect(await profile.get("a")).toEqual(p);
+    expect(await profile.get("a")).toEqual({ name: "A", owner: {} });
     expect(await profile.get("b")).toBeNull();
   });
 });

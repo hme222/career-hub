@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { MAX_CHATS, MAX_TURNS, type Chat, type SavedTurn } from "../chats/store";
 import { jobKey } from "../jobs/job-key";
-import { FOLLOW_UP_DAYS, STALE_DAYS, type PipelineInput } from "../jobs/pipeline";
+import { addDays, FOLLOW_UP_DAYS, isStale, STALE_DAYS } from "../jobs/constants";
+import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import type { Profile } from "../profile/schema";
 import type { ChatStore, PipelineStore, ProfileStore, Stores, UserId } from "./types";
@@ -9,7 +10,6 @@ import type { ChatStore, PipelineStore, ProfileStore, Stores, UserId } from "./t
 /** In-memory stores for tests: same per-user rules as the hosted database, nothing written to disk. */
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const STALE_STAGES: PipelineRecord["stage"][] = ["applied", "replied", "interview"];
 
 function validate(p: Partial<PipelineInput>): void {
   if (p.stage !== undefined && !PIPELINE_STAGES.includes(p.stage)) {
@@ -21,10 +21,6 @@ function validate(p: Partial<PipelineInput>): void {
   }
 }
 
-function addDays(iso: string, days: number): string {
-  return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-}
-
 export function memoryStores(opts: { now?: () => Date } = {}): Stores {
   const now = opts.now ?? (() => new Date());
 
@@ -34,7 +30,7 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
       return profiles.get(u) ?? null;
     },
     async save(u, p) {
-      profiles.set(u, p);
+      profiles.set(u, { ...p, owner: {} });
     },
   };
 
@@ -66,6 +62,9 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
       jobs.set(u, rowsOf(u).map((r) => (r.id === id ? next : r)));
       return next;
     },
+    async get(u, id) {
+      return rowsOf(u).find((r) => r.id === id);
+    },
     async list(u, f) {
       return rowsOf(u).filter((r) => !f?.stage || r.stage === f.stage);
     },
@@ -79,9 +78,8 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
         .toSorted((a, b) => a.nextFollowUp!.localeCompare(b.nextFollowUp!) || a.id - b.id);
     },
     async stale(u, today, days = STALE_DAYS) {
-      const cutoff = addDays(today, -days);
       return rowsOf(u)
-        .filter((r) => STALE_STAGES.includes(r.stage) && r.updatedAt.slice(0, 10) <= cutoff)
+        .filter((r) => isStale(r, today, days))
         .toSorted((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.id - b.id);
     },
   };

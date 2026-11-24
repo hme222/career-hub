@@ -15,6 +15,8 @@ export interface ProfileStore {
 export interface PipelineStore {
   add(u: UserId, i: PipelineInput): Promise<PipelineRecord>;
   update(u: UserId, id: number, patch: Partial<PipelineInput>): Promise<PipelineRecord>;
+  /** One record by id; undefined when it does not exist or belongs to someone else. */
+  get(u: UserId, id: number): Promise<PipelineRecord | undefined>;
   list(u: UserId, f?: { stage?: PipelineRecord["stage"] }): Promise<PipelineRecord[]>;
   findByKey(u: UserId, q: { company: string; title: string; url?: string }): Promise<PipelineRecord | undefined>;
   dueFollowUps(u: UserId, today: string): Promise<PipelineRecord[]>;

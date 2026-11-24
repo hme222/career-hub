@@ -1,6 +1,7 @@
 import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { addDays, FOLLOW_UP_DAYS, STALE_DAYS, STALE_STAGES } from "./constants";
 import { jobKey } from "./job-key";
 import { PIPELINE_STAGES, type PipelineRecord } from "./types";
 
@@ -12,10 +13,7 @@ import { PIPELINE_STAGES, type PipelineRecord } from "./types";
 
 export const DEFAULT_JOBS_PATH = path.join(process.cwd(), ".data", "jobs.sqlite");
 
-/** Follow up this many days after applying, and call an application stale after this many quiet days (thresholds from ai-job-search's /outcome, see NOTICE). */
-export const FOLLOW_UP_DAYS = 10;
-export const STALE_DAYS = 60;
-const STALE_STAGES = ["applied", "replied", "interview"];
+export { FOLLOW_UP_DAYS, STALE_DAYS, STALE_STAGES };
 
 type Input = Omit<PipelineRecord, "id" | "createdAt" | "updatedAt" | "jobKey">;
 export type PipelineInput = Input;
@@ -46,10 +44,6 @@ function validate(p: Patch): void {
     const v = p[k];
     if (v !== undefined && !ISO_DATE.test(v)) throw new Error(`${k} must be an ISO date (YYYY-MM-DD).`);
   }
-}
-
-function addDays(iso: string, days: number): string {
-  return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 type Row = Record<string, string | number | null>;

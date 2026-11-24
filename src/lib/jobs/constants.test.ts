@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { daysUntilFollowUp, FOLLOW_UP_DAYS, isStale, STALE_DAYS, STALE_STAGES } from "./constants";
+import * as pipeline from "./pipeline";
+
+describe("constants", () => {
+  it("pipeline re-exports the same values", () => {
+    expect(pipeline.FOLLOW_UP_DAYS).toBe(FOLLOW_UP_DAYS);
+    expect(pipeline.STALE_DAYS).toBe(STALE_DAYS);
+    expect(FOLLOW_UP_DAYS).toBe(10);
+    expect(STALE_DAYS).toBe(60);
+    expect([...STALE_STAGES]).toEqual(["applied", "replied", "interview"]);
+  });
+});
+
+describe("daysUntilFollowUp", () => {
+  it("is null with no follow-up date", () => {
+    expect(daysUntilFollowUp({}, "2026-01-10")).toBeNull();
+    expect(daysUntilFollowUp({ nextFollowUp: null }, "2026-01-10")).toBeNull();
+  });
+  it("counts days ahead, zero today and negative when overdue", () => {
+    expect(daysUntilFollowUp({ nextFollowUp: "2026-01-13" }, "2026-01-10")).toBe(3);
+    expect(daysUntilFollowUp({ nextFollowUp: "2026-01-10" }, "2026-01-10")).toBe(0);
+    expect(daysUntilFollowUp({ nextFollowUp: "2026-01-08" }, "2026-01-10")).toBe(-2);
+    expect(daysUntilFollowUp({ nextFollowUp: "2026-03-01" }, "2026-02-27")).toBe(2);
+  });
+});
+
+describe("isStale", () => {
+  const today = "2026-06-01";
+  it("is stale on the cutoff day and after, not before", () => {
+    expect(isStale({ stage: "applied", updatedAt: "2026-04-02T10:00:00.000Z" }, today)).toBe(true);
+    expect(isStale({ stage: "applied", updatedAt: "2026-04-03T23:59:00.000Z" }, today)).toBe(false);
+  });
+  it("only open stages go stale", () => {
+    for (const stage of ["saved", "fit-checked", "offer", "closed"] as const) {
+      expect(isStale({ stage, updatedAt: "2020-01-01T00:00:00.000Z" }, today)).toBe(false);
+    }
+    for (const stage of ["applied", "replied", "interview"] as const) {
+      expect(isStale({ stage, updatedAt: "2020-01-01T00:00:00.000Z" }, today)).toBe(true);
+    }
+  });
+  it("honors a custom number of days", () => {
+    expect(isStale({ stage: "replied", updatedAt: "2026-05-20T00:00:00.000Z" }, today, 10)).toBe(true);
+    expect(isStale({ stage: "replied", updatedAt: "2026-05-25T00:00:00.000Z" }, today, 10)).toBe(false);
+  });
+});
