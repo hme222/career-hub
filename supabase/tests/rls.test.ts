@@ -584,3 +584,68 @@ describe("delete_self (0002_account_delete.sql)", () => {
     expect((await admin.auth.admin.getUserById(T.id)).data.user).not.toBeNull();
   });
 });
+
+// Needs 0003_job_notes.sql applied. Until it is, these fail with PGRST205 (no such table).
+describe("job_notes (0003_job_notes.sql)", () => {
+  let E: Actor;
+  let F: Actor;
+  let fJobId: number;
+  let eJobId: number;
+
+  beforeAll(async () => {
+    E = await makeActor("note-e");
+    F = await makeActor("note-f");
+    // Rows go in through each user's own session: service_role has no grant on job_notes by design.
+    const fj = await F.client.from("pipeline_items").insert(job(F.id, "note-f-1")).select("id").single();
+    expect(fj.error).toBeNull();
+    fJobId = fj.data!.id;
+    const ej = await E.client.from("pipeline_items").insert(job(E.id, "note-e-1")).select("id").single();
+    expect(ej.error).toBeNull();
+    eJobId = ej.data!.id;
+    const fn = await F.client.from("job_notes").insert({ user_id: F.id, pipeline_id: fJobId, raw: "F raw", summary: "F sum", next_focus: "F focus" });
+    expect(fn.error).toBeNull();
+  });
+
+  it("a user can add and read own notes on own job", async () => {
+    const ins = await E.client.from("job_notes").insert({ user_id: E.id, pipeline_id: eJobId, raw: "E raw", summary: "s", next_focus: "n" });
+    expect(ins.error).toBeNull();
+    const rows = await E.client.from("job_notes").select("raw");
+    expect(rows.data).toEqual([{ raw: "E raw" }]);
+  });
+
+  it("E cannot read F's job_notes", async () => {
+    const { data, error } = await E.client.from("job_notes").select("raw").eq("user_id", F.id);
+    expect(error).toBeNull();
+    expect(data).toEqual([]);
+    const byJob = await E.client.from("job_notes").select("raw").eq("pipeline_id", fJobId);
+    expect(byJob.data).toEqual([]);
+  });
+
+  it("E cannot insert a note pointing at F's pipeline row, with either user_id", async () => {
+    const asSelf = await E.client.from("job_notes").insert({ user_id: E.id, pipeline_id: fJobId, raw: "x", summary: "s", next_focus: "n" });
+    expect(asSelf.error?.code).toBe("23503");
+    const asOther = await E.client.from("job_notes").insert({ user_id: F.id, pipeline_id: fJobId, raw: "x", summary: "s", next_focus: "n" });
+    expect(asOther.error).not.toBeNull();
+    expect((await F.client.from("job_notes").select("raw")).data).toEqual([{ raw: "F raw" }]);
+  });
+
+  it("the stores add and list notes for the user only, and refuse another user's job", async () => {
+    const se = supabaseStores(E.client);
+    const note = await se.notes.add(E.id, eJobId, { raw: "store raw", summary: "store sum", nextFocus: "store focus" });
+    expect(note).toMatchObject({ pipelineId: eJobId, raw: "store raw", summary: "store sum", nextFocus: "store focus" });
+    expect((await se.notes.list(E.id, eJobId))[0].id).toBe(note.id);
+    expect(await se.notes.list(E.id, fJobId)).toEqual([]);
+    await expect(se.notes.add(E.id, fJobId, { raw: "x", summary: "s", nextFocus: "n" })).rejects.toThrow(/not found/i);
+  });
+
+  it("service_role has no access to job_notes", async () => {
+    const r = await admin.from("job_notes").select("id").limit(1);
+    expect(r.error?.code).toBe("42501");
+  });
+
+  it("deleting the pipeline row deletes its notes", async () => {
+    expect((await E.client.from("job_notes").select("id").eq("pipeline_id", eJobId)).data!.length).toBeGreaterThan(0);
+    expect((await E.client.from("pipeline_items").delete().eq("id", eJobId)).error).toBeNull();
+    expect((await E.client.from("job_notes").select("id").eq("pipeline_id", eJobId)).data).toEqual([]);
+  });
+});

@@ -6,7 +6,7 @@ import { addDays, FOLLOW_UP_DAYS, isStale, STALE_DAYS } from "../jobs/constants"
 import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import type { Profile } from "../profile/schema";
-import type { ChatStore, PipelineStore, ProfileStore, Stores, UserId } from "./types";
+import { MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, type ChatStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /** In-memory stores for tests: same per-user rules as the hosted database, nothing written to disk. */
 
@@ -121,5 +121,22 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
     },
   };
 
-  return { profile, pipeline, chats };
+  const noteRows = new Map<UserId, JobNote[]>();
+  const notes: NoteStore = {
+    async add(u, pipelineId, n) {
+      if (n.raw.length > MAX_NOTES_CHARS) throw new Error("Value for raw is too long.");
+      if (n.summary.length > MAX_SUMMARY_CHARS) throw new Error("Value for summary is too long.");
+      if (n.nextFocus.length > MAX_NEXT_FOCUS_CHARS) throw new Error("Value for nextFocus is too long.");
+      if (!(await pipeline.get(u, pipelineId))) throw new Error(`Job ${pipelineId} not found.`);
+      const note: JobNote = { id: randomUUID(), pipelineId, raw: n.raw, summary: n.summary, nextFocus: n.nextFocus, createdAt: now().toISOString() };
+      noteRows.set(u, [...(noteRows.get(u) ?? []), note]);
+      return note;
+    },
+    async list(u, pipelineId) {
+      // Newest first; insertion order breaks ties between notes saved in the same millisecond.
+      return (noteRows.get(u) ?? []).filter((x) => x.pipelineId === pipelineId).toReversed().toSorted((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+  };
+
+  return { profile, pipeline, chats, notes };
 }

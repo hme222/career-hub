@@ -10,6 +10,7 @@ import { guardPostingText } from "@/lib/security/posting-guard";
 import { hostedContext, todayIso } from "../../deps";
 import { FitPanel } from "../../fit-panel";
 import { FlagBadges, formatDate, Loading, StageBadge } from "../../ui";
+import { NotesForm } from "./notes-form";
 
 /** One job, found by id among the signed-in user's own rows. An id that is not theirs is simply not found, and goes back to the list. */
 async function JobView({ params }: { params: Promise<{ id: string }> }) {
@@ -26,6 +27,7 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
   const listing = listingCheck({ description, createdAt: job.createdAt, today });
   const guard = guardPostingText(description);
   const reason = closedReasonOf(job.notes);
+  const notes = await stores.notes.list(user.id, job.id);
 
   return (
     <>
@@ -78,7 +80,26 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
 
       <section aria-labelledby="notes-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">
         <h2 id="notes-h" className="font-display text-2xl font-medium">Notes</h2>
-        <p className="mt-2 text-sm text-[var(--muted)]">Coming soon: notes for this job will live here.</p>
+        <NotesForm jobId={job.id} />
+        {notes.length === 0 ? (
+          <p className="mt-6 text-sm text-[var(--muted)]">No notes yet.</p>
+        ) : (
+          <ul className="mt-6 grid gap-4">
+            {notes.map((n) => (
+              <li key={n.id} className="rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--butter) 18%, transparent)" }}>
+                <p className="text-xs text-[var(--muted)]">{formatDate(n.createdAt)}</p>
+                <h3 className="mt-2 text-sm font-medium">Summary</h3>
+                <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed">{n.summary}</p>
+                <h3 className="mt-3 text-sm font-medium">Next focus</h3>
+                <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed">{n.nextFocus}</p>
+                <details className="mt-3 text-sm">
+                  <summary className="cursor-pointer underline underline-offset-4">Your original notes</summary>
+                  <p className="mt-2 max-w-prose whitespace-pre-wrap leading-relaxed">{n.raw}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section aria-labelledby="drafts-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">

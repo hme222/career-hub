@@ -7,7 +7,7 @@ import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import { ProfileSchema } from "../profile/schema";
 import { fetchAll } from "./paging";
-import type { ChatStore, PipelineStore, ProfileStore, Stores, UserId } from "./types";
+import { MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, type ChatStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /**
  * Hosted stores on Supabase. They take the USER-SCOPED client (the signed-in friend's own
@@ -293,5 +293,44 @@ export function supabaseStores(client: SupabaseClient): Stores {
     },
   };
 
-  return { profile, pipeline, chats };
+  const toNote = (r: Row): JobNote => ({
+    id: r.id as string,
+    pipelineId: r.pipeline_id as number,
+    raw: r.raw as string,
+    summary: r.summary as string,
+    nextFocus: r.next_focus as string,
+    createdAt: iso(r.created_at),
+  });
+
+  const notes: NoteStore = {
+    async add(u, pipelineId, n) {
+      requireUser(u);
+      requireId(pipelineId);
+      if (n.raw.length > MAX_NOTES_CHARS) throw new Error("Value for raw is too long.");
+      if (n.summary.length > MAX_SUMMARY_CHARS) throw new Error("Value for summary is too long.");
+      if (n.nextFocus.length > MAX_NEXT_FOCUS_CHARS) throw new Error("Value for nextFocus is too long.");
+      const { data, error } = await client
+        .from("job_notes")
+        .insert({ user_id: u, pipeline_id: pipelineId, raw: n.raw, summary: n.summary, next_focus: n.nextFocus })
+        .select("*")
+        .single();
+      if (error) {
+        // The composite foreign key only matches this user's own job rows.
+        if (error.code === "23503") throw new Error(`Job ${pipelineId} not found.`);
+        throw fail("Note add", error);
+      }
+      return toNote(data as Row);
+    },
+    async list(u, pipelineId) {
+      requireUser(u);
+      if (!Number.isSafeInteger(pipelineId) || pipelineId <= 0) return [];
+      const rows = await fetchAll<Row>(
+        (from, to) => client.from("job_notes").select("*").eq("user_id", u).eq("pipeline_id", pipelineId).order("created_at", { ascending: false }).order("id").range(from, to),
+        (e) => fail("Note list", e),
+      );
+      return rows.map(toNote);
+    },
+  };
+
+  return { profile, pipeline, chats, notes };
 }

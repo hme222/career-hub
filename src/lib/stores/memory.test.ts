@@ -101,3 +101,28 @@ describe("memory chats", () => {
     expect(await chats.get("a", id)).toBeNull();
   });
 });
+
+describe("memory notes", () => {
+  const n = { raw: "raw text", summary: "sum", nextFocus: "focus" };
+  it("adds and lists newest first, per user and per job", async () => {
+    const { pipeline, notes } = memoryStores();
+    const j1 = await pipeline.add("a", job);
+    const j2 = await pipeline.add("a", { ...job, title: "Other", postingUrl: "https://acme.com/j/2" });
+    const first = await notes.add("a", j1.id, n);
+    const second = await notes.add("a", j1.id, { ...n, raw: "later" });
+    await notes.add("a", j2.id, n);
+    expect(first).toMatchObject({ pipelineId: j1.id, ...n });
+    expect((await notes.list("a", j1.id)).map((x) => x.id)).toEqual([second.id, first.id]);
+    expect(await notes.list("a", j2.id)).toHaveLength(1);
+    expect(await notes.list("b", j1.id)).toEqual([]);
+  });
+  it("refuses a job that is not the user's, and over-long fields naming the field only", async () => {
+    const { pipeline, notes } = memoryStores();
+    const j = await pipeline.add("a", job);
+    await expect(notes.add("b", j.id, n)).rejects.toThrow(/not found/i);
+    await expect(notes.add("a", 9999, n)).rejects.toThrow(/not found/i);
+    const err = await notes.add("a", j.id, { ...n, raw: "secret".repeat(2000) }).catch((e: Error) => e);
+    expect((err as Error).message).toMatch(/raw/);
+    expect((err as Error).message).not.toContain("secret");
+  });
+});

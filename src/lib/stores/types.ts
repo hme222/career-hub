@@ -31,4 +31,19 @@ export interface ChatStore {
   remove(u: UserId, id: string): Promise<void>;
 }
 
-export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore };
+/** Longest interview or call note text accepted (characters). */
+export const MAX_NOTES_CHARS = 8000;
+/** Caps on what the model's reply may store (characters); the database enforces the same numbers. */
+export const MAX_SUMMARY_CHARS = 2000;
+export const MAX_NEXT_FOCUS_CHARS = 1000;
+
+export type JobNote = { id: string; pipelineId: number; raw: string; summary: string; nextFocus: string; createdAt: string };
+
+export interface NoteStore {
+  /** Saves a note on one of this user's own jobs; throws "Job N not found." for any other job id. */
+  add(u: UserId, pipelineId: number, n: { raw: string; summary: string; nextFocus: string }): Promise<JobNote>;
+  /** The user's notes on one job, newest first; empty for a job that is not theirs. */
+  list(u: UserId, pipelineId: number): Promise<JobNote[]>;
+}
+
+export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore };
