@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { emptyProfile } from "./profile";
-import { rankRoles } from "./rank";
+import { hasRankableProfile, rankRoles } from "./rank";
 
 const profile = { ...emptyProfile("a@b.co"), skills: ["figma", "user research", "accessibility"], experience: [] };
 const rec = (o: Partial<PipelineRecord> & { id: number }): PipelineRecord => ({
@@ -77,5 +77,31 @@ describe("rankRoles", () => {
     const text = [...second.reasons, ...second.gaps].join(" ").toLowerCase();
     for (const leak of ["kubernetes", "alpha", "zeta", "secret-note"]) expect(text).not.toContain(leak);
     expect(JSON.stringify(out.find((r) => r.record.id === 1))).not.toContain("a@b.co");
+  });
+
+  it("scores a whole percent so a long weak posting does not outrank a short strong one", () => {
+    const strongRows = Array.from({ length: 6 }, (_, i) => `Experience with Figma, area ${i}.`);
+    const weakRows = Array.from({ length: 24 }, (_, i) => `Experience with kubernetes, area ${i}.`);
+    const long = ["Requirements", ...strongRows, ...weakRows].join("\n");
+    const short = "Requirements\nExperience with Figma.\nExperience with user research.";
+    const out = rankRoles(profile, [rec({ id: 1, description: long }), rec({ id: 2, description: short })]);
+    expect(out.map((r) => r.record.id)).toEqual([2, 1]);
+    expect(out[0].score).toBe(100);
+    expect(out[1].score).toBe(20);
+    expect(out[1]).toMatchObject({ matchedCount: 6, totalCount: 30 });
+    expect(out[0]).toMatchObject({ matchedCount: 2, totalCount: 2 });
+  });
+
+  it("scores 0 with zero counts when there are no requirement rows", () => {
+    const [r] = rankRoles(profile, [rec({ id: 1, description: "We are a friendly team." })]);
+    expect(r).toMatchObject({ score: 0, matchedCount: 0, totalCount: 0 });
+  });
+});
+
+describe("hasRankableProfile", () => {
+  it("needs at least one skill", () => {
+    expect(hasRankableProfile(profile)).toBe(true);
+    expect(hasRankableProfile({ ...profile, skills: [] })).toBe(false);
+    expect(hasRankableProfile(undefined)).toBe(false);
   });
 });

@@ -14,12 +14,12 @@ import {
   STAGE_FILTERS,
 } from "@/lib/hosted/jobs-view";
 import { emptyProfile } from "@/lib/hosted/profile";
-import { rankRoles, type RankedRole } from "@/lib/hosted/rank";
+import { hasRankableProfile, rankRoles, type RankedRole } from "@/lib/hosted/rank";
 import { hostedContext, todayIso } from "../deps";
 import { FlagBadges, formatDate, Loading, StageBadge } from "../ui";
 
 /** The "Best fit" view: saved and fit-checked roles in rank order. Rule-based, from the saved roles and the profile only. */
-function BestFit({ ranked, total }: { ranked: RankedRole[]; total: number }) {
+function BestFit({ ranked, total, hasSkills }: { ranked: RankedRole[]; total: number; hasSkills: boolean }) {
   return (
     <>
       <div className="glass mt-8 flex flex-wrap items-center justify-between gap-4 rounded-3xl p-5">
@@ -29,13 +29,19 @@ function BestFit({ ranked, total }: { ranked: RankedRole[]; total: number }) {
         <Link href="/h/jobs" className="text-sm underline underline-offset-4">Back to active jobs</Link>
       </div>
 
+      {hasSkills ? null : (
+        <p className="mt-6 text-sm">
+          Add skills to your profile to rank roles. <Link href="/h/profile" className="underline underline-offset-4">Open your profile</Link>
+        </p>
+      )}
+
       <p role="status" className="mt-6 text-sm text-[var(--muted)]">
         Showing {ranked.length} role{ranked.length === 1 ? "" : "s"} by best fit.
       </p>
 
       {ranked.length ? (
         <ol className="mt-3 space-y-3">
-          {ranked.map(({ record: j, score, reasons, gaps }, i) => (
+          {ranked.map(({ record: j, matchedCount, totalCount, reasons, gaps }, i) => (
             <li key={j.id} className="glass rounded-3xl p-5">
               <p className="font-medium">
                 <span className="text-[var(--muted)]">{i + 1}. </span>
@@ -44,7 +50,7 @@ function BestFit({ ranked, total }: { ranked: RankedRole[]; total: number }) {
               </p>
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
                 <StageBadge stage={j.stage} />
-                <span>Fit score {score}</span>
+                <span>{totalCount ? `Matches ${matchedCount} of ${totalCount} listed requirements` : "No listed requirements found"}</span>
               </p>
               <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                 <div>
@@ -90,7 +96,7 @@ async function JobsView({ searchParams }: { searchParams: Promise<Record<string,
   const all = await stores.pipeline.list(user.id);
   if (sort === "best-fit") {
     const profile = { ...((await stores.profile.get(user.id)) ?? emptyProfile(user.email)), owner: {} };
-    return <BestFit ranked={rankRoles(profile, all)} total={all.length} />;
+    return <BestFit ranked={rankRoles(profile, all)} total={all.length} hasSkills={hasRankableProfile(profile)} />;
   }
   const today = todayIso();
   const shown = sortJobs(filterJobs(all, filters), today);
@@ -117,11 +123,15 @@ async function JobsView({ searchParams }: { searchParams: Promise<Record<string,
           </select>
         </div>
         <button type="submit" className="btn btn-ghost">Apply filters</button>
-        <Link href="/h/jobs?sort=best-fit" className="text-sm underline underline-offset-4">Sort by best fit</Link>
         {filters.stage !== "active" || filters.source !== "all" ? (
           <Link href="/h/jobs" className="text-sm underline underline-offset-4">Back to active jobs</Link>
         ) : null}
       </form>
+
+      <p className="mt-4 text-sm">
+        <Link href="/h/jobs?sort=best-fit" className="underline underline-offset-4">See best fit for saved roles</Link>
+        <span className="text-[var(--muted)]"> (a separate view; the filters above do not apply)</span>
+      </p>
 
       <p role="status" className="mt-6 text-sm text-[var(--muted)]">
         Showing {shown.length} {STAGE_FILTER_LABELS[filters.stage].toLowerCase()} job{shown.length === 1 ? "" : "s"}

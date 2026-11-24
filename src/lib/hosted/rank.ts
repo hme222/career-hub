@@ -17,22 +17,32 @@ export const RATING_WEIGHTS: Record<Rating, number> = { strong: 3, partial: 1, u
 /** Most reasons and gaps shown per role. */
 export const MAX_NOTES = 3;
 
-export type RankedRole = { record: PipelineRecord; score: number; reasons: string[]; gaps: string[] };
+/** score is a whole percent 0-100; matchedCount of totalCount listed requirements are strong matches. */
+export type RankedRole = { record: PipelineRecord; score: number; reasons: string[]; gaps: string[]; matchedCount: number; totalCount: number };
+
+/** Ranking needs skills in the profile; without them every role would only show "no matches". */
+export const hasRankableProfile = (profile: Profile | undefined): boolean => !!profile && (profile.skills ?? []).length > 0;
 
 const NO_TEXT_GAP = "The posting text is missing, so fit cannot be judged. Add it to the job.";
 
 function rankOne(profile: Profile, record: PipelineRecord): RankedRole {
   const description = record.description ?? "";
-  if (!description.trim()) return { record, score: 0, reasons: [], gaps: [NO_TEXT_GAP] };
+  if (!description.trim()) return { record, score: 0, reasons: [], gaps: [NO_TEXT_GAP], matchedCount: 0, totalCount: 0 };
 
   const fit = fitCheck({ title: record.title, company: record.company, description }, profile);
-  const score = fit.scorecard.reduce((sum, row) => sum + RATING_WEIGHTS[row.rating], 0);
+  const totalCount = fit.scorecard.length;
+  const matchedCount = fit.scorecard.filter((r) => r.rating === "strong").length;
+  const weighted = fit.scorecard.reduce((sum, row) => sum + RATING_WEIGHTS[row.rating], 0);
+  // Whole percent of the best possible weighted sum, so posting length does not decide the order.
+  const score = totalCount ? Math.round((100 * weighted) / (RATING_WEIGHTS.strong * totalCount)) : 0;
   const matched = fit.scorecard.filter((r) => r.rating === "strong").map((r) => `Matches: ${r.line}`);
   const missing = fit.scorecard.filter((r) => r.rating === "missing").map((r) => `Not in your profile: ${r.line}`);
   const partial = fit.scorecard.filter((r) => r.rating === "partial").map((r) => `Only partly shown: ${r.line}`);
   return {
     record,
     score,
+    matchedCount,
+    totalCount,
     reasons: [...matched, ...fit.strengths].slice(0, MAX_NOTES),
     gaps: [...missing, ...partial, ...fit.gaps].slice(0, MAX_NOTES),
   };
