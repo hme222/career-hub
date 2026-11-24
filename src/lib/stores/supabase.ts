@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MAX_CHATS, MAX_TURNS, type Chat, type SavedTurn } from "../chats/store";
+import type { Chat, SavedTurn } from "../chats/store";
+import { MAX_CHATS, MAX_TURNS } from "../chats/limits";
 import { addDays, FOLLOW_UP_DAYS, isStale, STALE_DAYS, STALE_STAGES } from "../jobs/constants";
 import { jobKey } from "../jobs/job-key";
 import type { PipelineInput } from "../jobs/pipeline";

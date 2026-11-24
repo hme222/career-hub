@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MAX_CHATS, MAX_TURNS } from "../../src/lib/chats/store";
+import { MAX_CHATS, MAX_TURNS } from "../../src/lib/chats/limits";
 import { addDays, STALE_DAYS } from "../../src/lib/jobs/constants";
 import { supabaseStores } from "../../src/lib/stores/supabase";
 
@@ -84,6 +84,8 @@ afterAll(async () => {
   }
   for (const id of userIds) await admin.auth.admin.deleteUser(id);
   for (const email of invitedEmails) await admin.from("invites").delete().eq("email", email);
+  // Audit rows made by the delete_self test (matched on the throwaway users' ids).
+  for (const id of userIds) await admin.from("audit_log").delete().eq("subject_id", id);
 });
 
 describe("friend tables are isolated per user", () => {
@@ -520,5 +522,57 @@ describe("supabase stores (user-scoped client)", () => {
     expect(list.some((c) => c.title === "seed-1")).toBe(true);
     const count = await admin.from("chats").select("id", { count: "exact", head: true }).eq("user_id", D.id);
     expect(count.count).toBe(MAX_CHATS);
+  });
+});
+
+describe("delete_self (0002_account_delete.sql)", () => {
+  let S: Actor;
+  let T: Actor;
+  let tPipelineId: number;
+
+  beforeAll(async () => {
+    S = await makeActor("self");
+    T = await makeActor("keep");
+    for (const a of [S, T]) {
+      expect((await admin.from("profiles").insert({ user_id: a.id, data: { name: a.email } })).error).toBeNull();
+      const j = await admin.from("pipeline_items").insert(job(a.id, `self-${a.id.slice(0, 6)}`)).select("id").single();
+      expect(j.error).toBeNull();
+      if (a === T) tPipelineId = j.data!.id;
+      expect((await admin.from("chats").insert({ user_id: a.id, title: "chat", turns: [] })).error).toBeNull();
+      expect((await admin.from("ai_usage").insert({ user_id: a.id, month, cents: 5 })).error).toBeNull();
+    }
+  });
+
+  it("anon cannot call delete_self (42501)", async () => {
+    const r = await anon().rpc("delete_self");
+    expect(r.error?.code).toBe("42501");
+  });
+
+  it("a user deletes only themselves: rows, usage, invite and sign-in are gone, an id-only audit row exists, the other user is untouched", async () => {
+    const r = await S.client.rpc("delete_self");
+    expect(r.error, r.error?.message).toBeNull();
+
+    for (const t of ["profiles", "pipeline_items", "chats", "ai_usage"]) {
+      const { data, error } = await admin.from(t).select("user_id").eq("user_id", S.id);
+      expect(error).toBeNull();
+      expect(data, t).toEqual([]);
+    }
+    expect((await admin.from("invites").select("email").eq("email", S.email)).data).toEqual([]);
+    expect((await admin.auth.admin.getUserById(S.id)).data.user).toBeNull();
+
+    const audit = await admin.from("audit_log").select("*").eq("subject_id", S.id);
+    expect(audit.error).toBeNull();
+    expect(audit.data).toHaveLength(1);
+    expect(audit.data![0].action).toBe("self_delete");
+    expect(JSON.stringify(audit.data![0])).not.toContain(S.email);
+    expect(Object.keys(audit.data![0]).sort()).toEqual(["action", "at", "id", "subject_id"]);
+
+    // The other user is untouched.
+    expect((await admin.from("profiles").select("user_id").eq("user_id", T.id)).data).toHaveLength(1);
+    expect((await admin.from("pipeline_items").select("id").eq("id", tPipelineId)).data).toHaveLength(1);
+    expect((await admin.from("chats").select("id").eq("user_id", T.id)).data).toHaveLength(1);
+    expect(await usageCents(T.id)).toBe(5);
+    expect((await admin.from("invites").select("email").eq("email", T.email)).data).toHaveLength(1);
+    expect((await admin.auth.admin.getUserById(T.id)).data.user).not.toBeNull();
   });
 });

@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { MAX_CHATS, MAX_TURNS } from "./limits";
+
+export { MAX_CHATS, MAX_TURNS };
 
 /**
  * Your saved "Ask your hub" chats, in .data/chats.json on this Mac (owner-only
@@ -30,8 +33,6 @@ export type Chat = {
 export type ChatSummary = Pick<Chat, "id" | "title" | "startedAt" | "updatedAt"> & { count: number; claude: boolean };
 
 const FILE = path.join(process.cwd(), ".data", "chats.json");
-export const MAX_CHATS = 200;
-export const MAX_TURNS = 100;
 
 export async function loadChats(file = FILE): Promise<Chat[]> {
   try {

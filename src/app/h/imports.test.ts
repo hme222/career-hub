@@ -48,8 +48,8 @@ function violations(entries: string[]): string[] {
     // `import type` is erased at build time, so it cannot pull code in.
     const code = readFileSync(file, "utf8").replace(/^\s*(import|export)\s+type\b[^;]*;?/gm, "");
     for (const m of code.matchAll(IMPORT)) {
-      // Local-file modules are forbidden in the hosted code itself. (src/lib/stores/supabase.ts still imports two constants from the local chat file store; that is a known leftover, not a call.)
-      if (FORBIDDEN_MODULES.includes(m[1]) && /^src\/(app\/h|lib\/hosted)\//.test(rel(file))) bad.push(`${via} -> ${m[1]}`);
+      // Local-file modules are forbidden anywhere the hosted code reaches, including the Supabase stores.
+      if (FORBIDDEN_MODULES.includes(m[1])) bad.push(`${via} -> ${m[1]}`);
       const next = resolve(file, m[1]);
       if (next) queue.push({ file: next, via: `${via} -> ${rel(next)}` });
     }
@@ -58,10 +58,14 @@ function violations(entries: string[]): string[] {
 }
 
 describe("hosted pages import boundary", () => {
-  const entries = [...walk(path.join(SRC, "app/h")), ...walk(path.join(SRC, "lib/hosted"))].filter((f) => !/\.test\.tsx?$/.test(f));
+  const entries = [...walk(path.join(SRC, "app/h")), ...walk(path.join(SRC, "lib/hosted")), path.join(SRC, "lib/stores/supabase.ts")].filter((f) => !/\.test\.tsx?$/.test(f));
 
   it("finds the hosted files", () => {
     expect(entries.length).toBeGreaterThan(10);
+  });
+
+  it("covers the Supabase stores, which must not reach node:fs or node:sqlite", () => {
+    expect(entries.map(rel)).toContain("src/lib/stores/supabase.ts");
   });
 
   it("no hosted page or action reaches owner-only code, directly or indirectly", () => {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { MAX_CHATS, MAX_TURNS, type Chat, type SavedTurn } from "../chats/store";
+import type { Chat, SavedTurn } from "../chats/store";
+import { MAX_CHATS, MAX_TURNS } from "../chats/limits";
 import { jobKey } from "../jobs/job-key";
 import { addDays, FOLLOW_UP_DAYS, isStale, STALE_DAYS } from "../jobs/constants";
 import type { PipelineInput } from "../jobs/pipeline";
