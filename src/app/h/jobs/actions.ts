@@ -42,7 +42,7 @@ export async function saveJob(_prev: JobFormState, formData: FormData): Promise<
   if (!company) return { error: "Add the company." };
   if (!rawDescription) return { error: "Paste the posting text." };
   if (stage !== undefined && !isStage(stage)) throw new Error("Value for stage is not allowed.");
-  if (reason && !(reason in CLOSED_REASONS)) throw new Error("Value for closedReason is not allowed.");
+  if (reason && !Object.hasOwn(CLOSED_REASONS, reason)) throw new Error("Value for closedReason is not allowed.");
   if (nextFollowUp && !isRealDate(nextFollowUp)) return { error: "Use a real date for the follow-up (year-month-day)." };
 
   // Posting text is data. Invisible characters are stripped; instruction-shaped lines are shown on the job page, never followed.
@@ -75,7 +75,8 @@ export async function saveJob(_prev: JobFormState, formData: FormData): Promise<
   const current = await stores.pipeline.get(user.id, id);
   if (!current) redirect("/h/jobs");
   const patch: Partial<PipelineInput> = { title, company, description };
-  if (stage !== undefined) patch.stage = stage as PipelineInput["stage"];
+  // The form always resends the stage; only send it when it changed, so an unchanged Applied job does not re-arm its follow-up.
+  if (stage !== undefined && stage !== current.stage) patch.stage = stage as PipelineInput["stage"];
   if (nextFollowUp !== undefined) patch.nextFollowUp = nextFollowUp || undefined;
   // Keep the closed reason in step with the stage; leave other notes alone.
   const effectiveStage = patch.stage ?? current.stage;

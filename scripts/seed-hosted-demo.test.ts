@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { filterJobs, jobFlags, parseFilters } from "../src/lib/hosted/jobs-view";
 import type { PipelineRecord } from "../src/lib/jobs/types";
-import { demoRows, run, type SeedClient } from "./seed-hosted-demo";
+import { checkSeedTarget, demoRows, run, type SeedClient } from "./seed-hosted-demo";
 
 const NOW = new Date("2026-11-24T12:00:00.000Z");
 const TODAY = "2026-11-24";
@@ -78,5 +78,35 @@ describe("seed-hosted-demo run", () => {
     expect(text).toContain("Failed at step: add roles");
     expect(text).toContain("delete-user hub-demo-abc123@example.test");
     expect(text).not.toContain("sentinel-secret");
+  });
+});
+
+describe("seed guard", () => {
+  const env = { NEXT_PUBLIC_SUPABASE_URL: "https://dev-ref.example.test", SUPABASE_SERVICE_ROLE_KEY: "sentinel-key", SEED_DEMO_ALLOWED_HOST: "dev-ref.example.test" };
+
+  it("runs only with --dev and a matching allowed host", () => {
+    expect(checkSeedTarget(["--dev"], env)).toEqual({ ok: true, url: "https://dev-ref.example.test", key: "sentinel-key" });
+  });
+
+  it("refuses without the flag, naming it", () => {
+    const r = checkSeedTarget([], env);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.message).toContain("--dev");
+  });
+
+  it("refuses when the allowed host is unset or does not match, without printing keys or URLs", () => {
+    for (const e of [{ ...env, SEED_DEMO_ALLOWED_HOST: undefined }, { ...env, SEED_DEMO_ALLOWED_HOST: "prod.example.test" }]) {
+      const r = checkSeedTarget(["--dev"], e);
+      expect(r.ok).toBe(false);
+      const m = !r.ok ? r.message : "";
+      expect(m).toContain("SEED_DEMO_ALLOWED_HOST");
+      expect(m).not.toContain("sentinel-key");
+      expect(m).not.toContain("example.test");
+    }
+  });
+
+  it("refuses when the URL or key is missing", () => {
+    expect(checkSeedTarget(["--dev"], { ...env, SUPABASE_SERVICE_ROLE_KEY: undefined }).ok).toBe(false);
+    expect(checkSeedTarget(["--dev"], { ...env, NEXT_PUBLIC_SUPABASE_URL: undefined }).ok).toBe(false);
   });
 });

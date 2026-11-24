@@ -76,6 +76,13 @@ describe("hosted jobs action: add", () => {
     await expect(saveJob(null, form({ ...posting, title: "Other", description: "x".repeat(30_001) }))).rejects.toThrow(/description/);
   });
 
+  it("rejects prototype keys as a closed reason", async () => {
+    for (const k of ["constructor", "__proto__", "toString"]) {
+      await expect(saveJob(null, form({ ...posting, stage: "closed", closedReason: k }))).rejects.toThrow(/closedReason/);
+    }
+    expect(await h.stores.pipeline.list("user-1")).toEqual([]);
+  });
+
   it("rejects an unknown stage and a bad id", async () => {
     await expect(saveJob(null, form({ ...posting, stage: "hired!" }))).rejects.toThrow(/stage/);
     await expect(saveJob(null, form({ ...posting, id: "abc" }))).rejects.toThrow(/id/);
@@ -134,5 +141,13 @@ describe("hosted jobs action: edit", () => {
     expect((await h.stores.pipeline.get("user-1", job.id))!.notes).toBe("Closed reason: I withdrew");
     await redirected(saveJob(null, form({ id: String(job.id), ...posting, stage: "interview" })));
     expect((await h.stores.pipeline.get("user-1", job.id))!.notes).toBeUndefined();
+  });
+
+  it("lets an Applied job's follow-up be cleared even though the form resends the stage", async () => {
+    const [job] = await h.stores.pipeline.list("user-1");
+    await redirected(saveJob(null, form({ id: String(job.id), ...posting, stage: "applied" })));
+    expect((await h.stores.pipeline.get("user-1", job.id))!.nextFollowUp).toBeDefined();
+    await redirected(saveJob(null, form({ id: String(job.id), ...posting, stage: "applied", nextFollowUp: "" })));
+    expect((await h.stores.pipeline.get("user-1", job.id))!.nextFollowUp).toBeUndefined();
   });
 });

@@ -48,6 +48,7 @@ const SERVICE_ROLE_ALLOWED: Record<string, string> = {
   "scripts/hosted-admin.test.ts": "tests for the admin CLI, which names the key variable",
   "src/lib/hosted/usage-client.ts": "the one server-only module that reads the service-role key and builds the client handed to the spend cap",
   "scripts/seed-hosted-demo.ts": "owner-run dev seed reads the service-role key from the environment",
+  "scripts/seed-hosted-demo.test.ts": "tests for the seed guard, which names the key variable",
 };
 
 /** job_notes and follow_up_drafts do not exist yet; later tasks add them, and they belong in the stores too. */

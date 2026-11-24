@@ -10,6 +10,11 @@ import { jobKey } from "../src/lib/jobs/job-key";
  *   - stale                 (badge)
  *   - closed                (only under the closed filter)
  * The default jobs view should list three; the closed one appears under ?stage=closed.
+ *
+ * Guard: it refuses to run unless BOTH hold, so it cannot be pointed at production by accident:
+ *   1. the flag --dev is passed:   npm run seed-hosted-demo -- --dev
+ *   2. SEED_DEMO_ALLOWED_HOST in the environment equals the host of the Supabase URL it would use
+ *      (set it to the dev project's host, e.g. in .env.local; never to a production host).
  * It never prints keys. It prints only the test user's email and how to delete it. It sends nothing:
  * sign-in for this user is done with an admin-generated link, never an email.
  */
@@ -130,18 +135,38 @@ export async function run(d: SeedDeps): Promise<number> {
   return 0;
 }
 
+/** Pure guard so it can be tested. Messages name what is missing or mismatched, never a key or a URL. */
+export function checkSeedTarget(argv: string[], env: Record<string, string | undefined>): { ok: true; url: string; key: string } | { ok: false; message: string } {
+  const url = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return { ok: false, message: "Missing Supabase URL or SUPABASE_SERVICE_ROLE_KEY. Set them in .env.local (dev project only)." };
+  const problems: string[] = [];
+  if (!argv.includes("--dev")) problems.push("the --dev flag (run: npm run seed-hosted-demo -- --dev)");
+  const allowed = env.SEED_DEMO_ALLOWED_HOST?.trim().toLowerCase();
+  let host = "";
+  try {
+    host = new URL(url).host.toLowerCase();
+  } catch {
+    problems.push("a valid Supabase URL");
+  }
+  if (!allowed) problems.push("SEED_DEMO_ALLOWED_HOST set to the dev project's host");
+  else if (host && allowed !== host) problems.push("SEED_DEMO_ALLOWED_HOST matching the host of the Supabase URL (it does not)");
+  if (problems.length) return { ok: false, message: `Refusing to seed: this writes made-up data to the project it connects to. Missing: ${problems.join("; ")}.` };
+  return { ok: true, url, key };
+}
+
 async function main(): Promise<void> {
   try {
     process.loadEnvFile(".env.local");
   } catch {
     // No .env.local: fall back to the real environment.
   }
-  const url = process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) {
-    console.error("Missing Supabase URL or SUPABASE_SERVICE_ROLE_KEY. Set them in .env.local (dev project only).");
+  const target = checkSeedTarget(process.argv.slice(2), process.env);
+  if (!target.ok) {
+    console.error(target.message);
     process.exit(1);
   }
+  const { url, key } = target;
   const { createClient } = await import("@supabase/supabase-js");
   const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) as unknown as SeedClient;
   const code = await run({
