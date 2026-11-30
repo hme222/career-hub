@@ -13,7 +13,8 @@ export function TailorSuggestions({ tailoring }: { tailoring: Tailoring }) {
       </p>
       {addWording.length ? (
         <>
-          <h3 className="mt-4 text-sm font-medium">Same work, the posting&apos;s words</h3>
+          <h3 className="mt-4 text-sm font-medium">The posting&apos;s words for what may be the same work</h3>
+          <p className="mt-1 text-sm text-[var(--muted)]">Use the posting&apos;s word only if it describes work you actually did; if not, leave it.</p>
           <ul className="mt-2 grid gap-2 text-sm">
             {addWording.map((p) => (
               <li key={`${p.posting}|${p.yours}`} className="break-words">
@@ -24,12 +25,7 @@ export function TailorSuggestions({ tailoring }: { tailoring: Tailoring }) {
           </ul>
         </>
       ) : null}
-      {gaps.length ? (
-        <>
-          <h3 className="mt-4 text-sm font-medium">Not in your profile</h3>
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm break-words">{gaps.map((g) => <li key={g}>{g}</li>)}</ul>
-        </>
-      ) : null}
+      {gaps.length ? <p className="mt-4 text-sm">Requirements your profile does not cover are listed under Fit check above.</p> : null}
       {notes.map((n) => <p key={n} className="mt-4 text-sm">{n}</p>)}
     </>
   );

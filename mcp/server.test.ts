@@ -166,6 +166,7 @@ describe("pipeline tools", () => {
     const out = (await call("fit_check", { jobId: id })).json();
     expect(out.strengths.join(" ").toLowerCase()).toContain("epic");
     expect(out.gaps.join(" ").toLowerCase()).toContain("kubernetes");
+    expect(out).not.toHaveProperty("rewordings");
   });
 
   it("fit_check returns a scorecard with gap markers", async () => {

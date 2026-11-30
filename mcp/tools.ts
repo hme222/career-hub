@@ -317,10 +317,12 @@ export function createServer(deps: Deps = {}): McpServer {
         const job = withPipeline((db) => db.list().find((j) => j.id === jobId));
         if (!job) return { result: fail(`Job ${jobId} not found.`) };
         const { description, integrity } = guardFields({ description: job.description ?? "" });
-        const result = fitCheck(
+        // rewordings is for the hosted tailoring section; the owner's tool output stays as it was.
+        const { rewordings, ...result } = fitCheck(
           { title: job.title, company: job.company, description: description ?? "", contactName: job.contactName },
           await readProfile(deps.profilePath),
         );
+        void rewordings;
         return { result: ok({ ...result, integrity }) };
       }),
   );

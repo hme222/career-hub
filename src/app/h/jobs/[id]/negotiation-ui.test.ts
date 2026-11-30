@@ -19,7 +19,8 @@ describe("negotiation help section", () => {
     expect(html).toContain('name="id"');
     expect(html).toMatch(/title and company/);
     expect(html).toMatch(/not your profile/i);
-    expect(html).toMatch(/Nothing is sent/);
+    expect(html).toContain("Nothing is sent to the employer or anyone else.");
+    expect(html).not.toContain("Nothing is sent anywhere");
     expect(html).toContain("It is told not to make up pay figures");
     expect(html).not.toMatch(/It will not make up/);
   });

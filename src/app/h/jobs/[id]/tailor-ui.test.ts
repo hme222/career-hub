@@ -18,7 +18,11 @@ describe("tailor your resume section", () => {
     expect(html).toContain("You wrote");
     expect(html).toContain("service design");
     expect(html).toContain("Service &lt;b&gt;Blueprints&lt;/b&gt;");
-    expect(html).toContain("kubernetes");
+    expect(html).toContain("The posting&#x27;s words for what may be the same work");
+    expect(html).toContain("Use the posting&#x27;s word only if it describes work you actually did; if not, leave it.");
+    expect(html).not.toContain("Same work, the posting");
+    expect(html).toContain("Requirements your profile does not cover are listed under Fit check above.");
+    expect(html).not.toContain("kubernetes");
     expect(html).toMatch(/saved posting and your profile/);
     expect(html).toMatch(/only add experience you truly have/i);
     expect(html).not.toMatch(/\bAI\b|Claude/);
@@ -30,5 +34,6 @@ describe("tailor your resume section", () => {
     );
     expect(html).toContain("The posting text is missing.");
     expect(html).not.toContain("Posting says");
+    expect(html).not.toContain("listed under Fit check above");
   });
 });
