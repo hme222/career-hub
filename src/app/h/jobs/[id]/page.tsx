@@ -10,6 +10,7 @@ import { interviewEligibility } from "@/lib/hosted/interviews";
 import { closedReasonOf, CLOSED_REASONS, jobFlags } from "@/lib/hosted/jobs-view";
 import { negotiationOpen } from "@/lib/hosted/negotiation";
 import { emptyProfile } from "@/lib/hosted/profile";
+import { suggestTailoring } from "@/lib/hosted/tailor";
 import { guardPostingText } from "@/lib/security/posting-guard";
 import { hostedContext, todayIso } from "../../deps";
 import { FitPanel } from "../../fit-panel";
@@ -19,6 +20,7 @@ import { DraftList, RequestDraftForm } from "./drafts-ui";
 import { PracticeInterview } from "./interview-ui";
 import { NegotiationHelp } from "./negotiation-ui";
 import { NotesForm } from "./notes-form";
+import { TailorSuggestions } from "./tailor-ui";
 
 /** One job, found by id among the signed-in user's own rows. An id that is not theirs is simply not found, and goes back to the list. */
 async function JobView({ params }: { params: Promise<{ id: string }> }) {
@@ -32,6 +34,7 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
   const today = todayIso();
   const description = job.description ?? "";
   const fit = fitCheck({ title: job.title, company: job.company, description }, profile);
+  const tailoring = suggestTailoring(profile, job);
   const listing = listingCheck({ description, createdAt: job.createdAt, today });
   const guard = guardPostingText(description);
   const reason = closedReasonOf(job.notes);
@@ -90,6 +93,11 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
         <h2 id="fit-h" className="font-display text-2xl font-medium">Fit check</h2>
         <p className="mb-4 mt-1 text-sm text-[var(--muted)]">Compared with the skills and job titles in your profile.</p>
         <FitPanel fit={fit} listing={listing} />
+      </section>
+
+      <section aria-labelledby="tailor-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">
+        <h2 id="tailor-h" className="font-display text-2xl font-medium">Tailor your resume</h2>
+        <TailorSuggestions tailoring={tailoring} />
       </section>
 
       <section aria-labelledby="notes-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">

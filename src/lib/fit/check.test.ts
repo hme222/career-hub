@@ -28,6 +28,7 @@ describe("fitCheck", () => {
     const r = fitCheck(job("We need strong service design and journey mapping skills."), profile);
     expect(r.wording.join(" | ")).toContain('"service design"');
     expect(r.wording.join(" | ")).toContain("service blueprints");
+    expect(r.rewordings).toContainEqual({ posting: "service design", profile: expect.arrayContaining(["service blueprints"]) });
     expect(r.gaps.join(" ")).not.toContain("service design");
   });
 
@@ -35,6 +36,7 @@ describe("fitCheck", () => {
     const r = fitCheck(job("Experience with information architecture is required."), profile);
     expect(r.gaps.join(" ")).toContain("information architecture");
     expect(r.wording).toEqual([]);
+    expect(r.rewordings).toEqual([]);
   });
 
   it("builds a scorecard that sorts lines, rates them, and marks gaps instead of claiming proof", () => {

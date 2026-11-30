@@ -21,6 +21,8 @@ export type FitResult = {
   strengths: string[];
   gaps: string[];
   wording: string[];
+  /** The same hints as `wording`, structured: the posting's term and the profile terms (lowercased) that may name the same work. */
+  rewordings: { posting: string; profile: string[] }[];
   scorecard: ScorecardRow[];
   referralPrompt: string;
 };
@@ -131,6 +133,7 @@ export function fitCheck(job: FitJob, profile: Profile): FitResult {
       strengths: [],
       gaps: ["The posting has no text, so fit cannot be judged."],
       wording: [],
+      rewordings: [],
       scorecard: [],
       referralPrompt,
     };
@@ -143,12 +146,14 @@ export function fitCheck(job: FitJob, profile: Profile): FitResult {
 
   const strengths = [...owned].filter((t) => has(text, t)).map((t) => `"${t}" appears in the posting and in your profile.`);
   const wording: string[] = [];
+  const rewordings: FitResult["rewordings"] = [];
   const reworded = new Set<string>();
   for (const [theirs, mine] of Object.entries(EQUIVALENTS)) {
     if (!has(text, theirs) || owned.has(theirs)) continue;
     const have = mine.filter((m) => owned.has(m));
     if (!have.length) continue;
     reworded.add(theirs);
+    rewordings.push({ posting: theirs, profile: have });
     wording.push(
       `The posting says "${theirs}"; your profile says ${have.map((m) => `"${m}"`).join(", ")}. If it is the same work, use their wording; if not, leave it.`,
     );
@@ -161,5 +166,5 @@ export function fitCheck(job: FitJob, profile: Profile): FitResult {
   const angle = lead.length
     ? `Lead with ${lead.map((t) => `"${t}"`).join(", ")}: the posting asks for what you already have.`
     : "No direct term overlap; lead with transferable results and say plainly why this role.";
-  return { angle, strengths, gaps, wording, scorecard: buildScorecard(job.description.slice(0, MAX_SCAN), owned), referralPrompt };
+  return { angle, strengths, gaps, wording, rewordings, scorecard: buildScorecard(job.description.slice(0, MAX_SCAN), owned), referralPrompt };
 }
