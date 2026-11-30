@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { INPUT_PER_M, OUTPUT_PER_M } from "./ask-claude";
-import { draftFollowUp, DRAFT_SYSTEM, followUpRequestText } from "./draft-follow-up";
+import { draftFollowUp, DRAFT_SYSTEM, followUpRequestText, TONE_INSTRUCTIONS } from "./draft-follow-up";
+import { DRAFT_TONES } from "../hosted/draft-tone";
 import type { FriendClient } from "./friend-model";
 
 const job = { title: "Product Designer", company: "Acme", stage: "applied", appliedOn: "2026-10-01", contactName: "Sam Rivera" };
@@ -152,6 +153,57 @@ describe("draftFollowUp approved examples", () => {
     expect(userContent(calls)).toBe(followUpRequestText(opts));
     const without = followUpRequestText({ ...opts, voice: { sample: "Warm.", examples: [] } });
     expect(followUpRequestText(opts).length).toBeGreaterThan(without.length + 800 * 6 - 1);
+  });
+});
+
+describe("draftFollowUp tone", () => {
+  const base = { job, senderFirstName: "Ada", daysSince: 12 };
+  const outside = (text: string) => text.replace(/<data>[\s\S]*<\/data>/, "");
+
+  it("each tone's instruction line is different", () => {
+    const lines = DRAFT_TONES.map((t) => TONE_INSTRUCTIONS[t]);
+    expect(new Set(lines).size).toBe(DRAFT_TONES.length);
+    expect(TONE_INSTRUCTIONS.firm).not.toBe("");
+    expect(TONE_INSTRUCTIONS.final).not.toBe("");
+  });
+
+  it("with no tone, the request is today's request exactly (friendly adds no line)", () => {
+    const text = followUpRequestText(base);
+    expect(text.endsWith("\n</data>\n\nWrite the follow-up message. Address it to the contact by name.")).toBe(true);
+    expect(followUpRequestText({ ...base, tone: "friendly" })).toBe(text);
+  });
+
+  it("firm and final add their line outside the data block only; the system prompt never changes", async () => {
+    for (const tone of ["firm", "final"] as const) {
+      const { client, calls } = fake(reply("Hi Sam"));
+      await draftFollowUp({ ...base, tone }, client);
+      const content = userContent(calls);
+      expect(content).toBe(followUpRequestText({ ...base, tone }));
+      expect(outside(content)).toContain(TONE_INSTRUCTIONS[tone]);
+      expect(content.match(/<data>[\s\S]*<\/data>/)![0]).not.toContain(TONE_INSTRUCTIONS[tone]);
+      expect(String(calls[0].system)).toBe(DRAFT_SYSTEM);
+    }
+  });
+
+  it("every tone's full request keeps the no-invention and no-threat rules", async () => {
+    for (const tone of DRAFT_TONES) {
+      const { client, calls } = fake(reply("Hi Sam"));
+      await draftFollowUp({ ...base, tone }, client);
+      const full = `${String(calls[0].system)}\n${userContent(calls)}`;
+      expect(full).toMatch(/never invent a contact, a date, a number, a promise/i);
+      expect(full).toMatch(/never threaten, pressure or make promises/i);
+    }
+  });
+
+  it("the final check-in line asks for a last polite note and names no threat or deadline", () => {
+    expect(TONE_INSTRUCTIONS.final).toMatch(/polite/i);
+    expect(TONE_INSTRUCTIONS.final).toMatch(/last/i);
+    expect(TONE_INSTRUCTIONS.firm).toMatch(/polite/i);
+    for (const t of DRAFT_TONES) expect(TONE_INSTRUCTIONS[t]).not.toMatch(/deadline|or else|last chance|urgent/i);
+  });
+
+  it("the tone line counts toward the request text, so it is in the reserve estimate", () => {
+    expect(followUpRequestText({ ...base, tone: "final" }).length).toBeGreaterThan(followUpRequestText(base).length);
   });
 });
 

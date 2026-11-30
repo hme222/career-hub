@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { DRAFT_SYSTEM, draftFollowUp, followUpRequestText, MAX_DRAFT_OUTPUT_TOKENS, type FollowUpOptions } from "@/lib/ai/draft-follow-up";
 import { capDeps, estimateCents, withAiBudget } from "@/lib/hosted/cap";
+import { parseDraftTone } from "@/lib/hosted/draft-tone";
 import { daysSince, eligibleForDraft } from "@/lib/hosted/drafts";
+import { field } from "@/lib/hosted/form";
 import { emptyProfile } from "@/lib/hosted/profile";
 import { usageClient } from "@/lib/hosted/usage-client";
 import { voiceContext } from "@/lib/hosted/voice-context";
@@ -29,6 +31,10 @@ const handlers = approvalHandlers({ store: (s) => s.drafts, idField: "draftId", 
 export async function requestDraft(_prev: DraftFormState, formData: FormData): Promise<DraftFormState> {
   const { user, stores } = await hostedContext();
   const pipelineId = parseJobId(formData);
+  // The tone is a closed enum: missing means friendly, anything else unknown is refused here, before any read,
+  // reserve or model call. It only picks a server-side instruction line and is never saved on the draft.
+  const tone = parseDraftTone(field(formData, "tone"));
+  if (!tone.ok) return { message: tone.message };
 
   const off = aiOffMessage();
   if (off) return { message: off };
@@ -54,9 +60,10 @@ export async function requestDraft(_prev: DraftFormState, formData: FormData): P
     senderHeadline,
     daysSince: daysSince(job, today),
     voice,
+    tone: tone.tone,
   };
 
-  // Sized from the exact (escaped) message that will be sent, examples included, plus the system prompt.
+  // Sized from the exact (escaped) message that will be sent, examples and tone line included, plus the system prompt.
   const estimate = estimateCents(DRAFT_SYSTEM.length + followUpRequestText(input).length, MAX_DRAFT_OUTPUT_TOKENS);
 
   const budget = await withAiBudget(capDeps(usageClient(), user.id), estimate, async () => {

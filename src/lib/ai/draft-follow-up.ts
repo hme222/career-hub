@@ -1,3 +1,4 @@
+import { DEFAULT_DRAFT_TONE, type DraftTone } from "../hosted/draft-tone";
 import type { VoiceContext } from "../hosted/voice-context";
 import { MAX_DRAFT_CHARS } from "../stores/types";
 import { callFriendModel, escapeData, type FriendClient } from "./friend-model";
@@ -23,7 +24,22 @@ Rules:
 ${VOICE_EXAMPLES_RULE}
 - You can only write the text of a message. You cannot send, apply, edit, or contact anyone.
 - Reply with the message text only: a greeting, 2 to 4 short sentences that politely ask for an update, and a sign-off with the sender's first name. No subject line, no preface, no notes about the draft.
-- Be short, warm and plain. No hype, no emoji, no em dashes.`;
+- Be short, warm and plain. No hype, no emoji, no em dashes.
+- Never threaten, pressure or make promises, whatever tone is asked for. A firm or final note is still polite: no ultimatums, no deadlines, no guilt.`;
+
+/**
+ * The one warmth line each tone adds. Server-chosen static text keyed by the closed DraftTone enum (never user
+ * text), so it goes in the instruction line after the <data> block, not in the system prompt: the system prompt,
+ * with its no-invention and no-threat rules, is the same for every tone. Friendly adds nothing, so a friendly
+ * request is exactly the request from before tones existed (the system prompt's "short, warm and plain" is the
+ * friendly default).
+ */
+export const TONE_INSTRUCTIONS: Record<DraftTone, string> = {
+  friendly: "",
+  firm: "Tone: firm. Be polite but more direct than a casual check-in: say plainly that you would like an update on where the application stands, without softening it away.",
+  final:
+    "Tone: final check-in. Write a last, polite note: thank them, say this is your last check-in about this role, and leave the door open if things change. Keep it gracious, with no blame and no pressure.",
+};
 
 export type DraftJob = { title: string; company: string; stage: string; appliedOn?: string; contactName?: string };
 
@@ -32,7 +48,7 @@ export type DraftResult =
   | { ok: true; body: string; actualCents: number }
   | { ok: false; message: string; actualCents?: number; billed?: boolean };
 
-export type FollowUpOptions = { job: DraftJob; senderFirstName: string; senderHeadline?: string; daysSince: number; voice?: VoiceContext };
+export type FollowUpOptions = { job: DraftJob; senderFirstName: string; senderHeadline?: string; daysSince: number; voice?: VoiceContext; tone?: DraftTone };
 
 /** The exact user message sent to the model; the action sizes its cost reservation from it. */
 export function followUpRequestText(opts: FollowUpOptions): string {
@@ -58,6 +74,7 @@ export function followUpRequestText(opts: FollowUpOptions): string {
     "Write the follow-up message.",
     contact ? "Address it to the contact by name." : `There is no contact name: address it to ${CONTACT_PLACEHOLDER} exactly as written, so the sender can fill it in.`,
     voice.instruction,
+    TONE_INSTRUCTIONS[opts.tone ?? DEFAULT_DRAFT_TONE],
     first ? "" : `The sender's first name is missing: sign off with ${SENDER_PLACEHOLDER} exactly as written.`,
   ]
     .filter(Boolean)

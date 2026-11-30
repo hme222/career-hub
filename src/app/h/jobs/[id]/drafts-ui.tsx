@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, type FormEvent } from "react";
+import { DEFAULT_DRAFT_TONE, DRAFT_TONE_OPTIONS } from "@/lib/hosted/draft-tone";
 import { MAX_DRAFT_CHARS, type FollowUpDraft } from "@/lib/stores/types";
 import type { ApprovalFormState } from "../action-helpers";
 import { approveDraft, editDraft, requestDraft } from "../draft-actions";
@@ -27,6 +28,26 @@ export function RequestDraftForm({ jobId, eligible }: { jobId: number; eligible:
           ? "Claude writes a short draft from this job's title, company, stage and contact, plus your first name and headline. It uses a little of your AI allowance. Nothing is sent: you review it, approve it and send it yourself."
           : "Drafts are available once this job is due for a follow-up or has been quiet for a while."}
       </p>
+      <fieldset disabled={!eligible} className="grid gap-2">
+        <legend className="text-sm font-medium">Tone</legend>
+        {DRAFT_TONE_OPTIONS.map((o) => (
+          <div key={o.value} className="flex items-start gap-3">
+            <input
+              id={`d-tone-${o.value}`}
+              name="tone"
+              type="radio"
+              value={o.value}
+              defaultChecked={o.value === DEFAULT_DRAFT_TONE}
+              aria-describedby={o.hint ? `d-tone-${o.value}-d` : undefined}
+              className="mt-1 h-5 w-5"
+            />
+            <div>
+              <label htmlFor={`d-tone-${o.value}`} className="text-sm">{o.label}</label>
+              {o.hint ? <p id={`d-tone-${o.value}-d`} className="text-xs text-[var(--muted)]">{o.hint}</p> : null}
+            </div>
+          </div>
+        ))}
+      </fieldset>
       <p role="status" aria-live="polite" className={`text-sm ${message ? "font-medium" : "sr-only"}`}>{message ?? ""}</p>
       <div>
         <button type="submit" disabled={pending || !eligible} aria-describedby="d-req-d" className="btn btn-primary">{pending ? "Writing…" : "Write a follow-up draft"}</button>

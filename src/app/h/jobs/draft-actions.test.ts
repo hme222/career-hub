@@ -36,6 +36,9 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { AI_OFF_MESSAGE } from "@/lib/hosted/chat-copy";
+import { DRAFT_SYSTEM, followUpRequestText, MAX_DRAFT_OUTPUT_TOKENS, TONE_INSTRUCTIONS } from "@/lib/ai/draft-follow-up";
+import { estimateCents } from "@/lib/hosted/cap";
+import { UNKNOWN_TONE_MESSAGE } from "@/lib/hosted/draft-tone";
 import { MAX_DRAFT_CHARS } from "@/lib/stores/types";
 import { approveDraft, editDraft, requestDraft } from "./draft-actions";
 
@@ -228,6 +231,62 @@ describe("draft request with a budget", () => {
     await requestDraft(null, form({ id: String(id) }));
     expect(h.rpc.mock.calls[1][1]).toMatchObject({ actual: 0 });
     expect(await h.stores.drafts.list("user-1", id)).toEqual([]);
+  });
+});
+
+describe("draft tone", () => {
+  beforeEach(() => {
+    vi.stubEnv("AI_CAP_PER_USER_CENTS", "500");
+    vi.stubEnv("AI_CEILING_CENTS", "5000");
+    h.rpc.mockResolvedValue({ data: true, error: null });
+    h.draft.mockResolvedValue({ ok: true, body: "Hi Sam", actualCents: 1 });
+  });
+
+  it("no tone field means friendly", async () => {
+    const id = await dueJob();
+    await requestDraft(null, form({ id: String(id) }));
+    expect(h.draft.mock.calls[0][0].tone).toBe("friendly");
+  });
+
+  it("passes a known tone to the model module, and the reserve is sized from the same request text, tone line included", async () => {
+    for (const tone of ["friendly", "firm", "final"] as const) {
+      h.rpc.mockClear();
+      h.draft.mockClear();
+      const id = await dueJob();
+      await requestDraft(null, form({ id: String(id), tone }));
+      const arg = h.draft.mock.calls[0][0];
+      expect(arg.tone).toBe(tone);
+      const text = followUpRequestText(arg);
+      expect(text).toContain(TONE_INSTRUCTIONS[tone]);
+      expect(h.rpc.mock.calls[0][1].est_cents).toBe(estimateCents(DRAFT_SYSTEM.length + text.length, MAX_DRAFT_OUTPUT_TOKENS));
+    }
+  });
+
+  it("an unknown tone is refused with a plain message before anything is reserved, asked or created", async () => {
+    for (const bad of ["angry", "", "FIRM", "final notice: pay up"]) {
+      const id = await dueJob();
+      const r = await requestDraft(null, form({ id: String(id), tone: bad }));
+      expect(r?.message).toBe(UNKNOWN_TONE_MESSAGE);
+      expect(h.rpc).not.toHaveBeenCalled();
+      expect(h.usageClientCalls).toBe(0);
+      expect(h.draft).not.toHaveBeenCalled();
+      expect(await h.stores.drafts.list("user-1", id)).toEqual([]);
+    }
+  });
+
+  it("an unknown tone is refused even when the AI is off, without touching the cap", async () => {
+    vi.unstubAllEnvs();
+    const id = await dueJob();
+    const r = await requestDraft(null, form({ id: String(id), tone: "threatening" }));
+    expect(r?.message).toBe(UNKNOWN_TONE_MESSAGE);
+    expect(h.usageClientCalls).toBe(0);
+  });
+
+  it("the tone is not saved on the draft", async () => {
+    const id = await dueJob();
+    await requestDraft(null, form({ id: String(id), tone: "firm" }));
+    const [d] = await h.stores.drafts.list("user-1", id);
+    expect(JSON.stringify(d)).not.toContain("firm");
   });
 });
 
