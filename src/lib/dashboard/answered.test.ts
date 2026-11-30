@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { hiddenReason, threadState } from "./answered";
+import { mkdtemp } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { getNeedsAnswer, hiddenReason, splitNeedsAnswer, threadState } from "./answered";
+import type { MailItem, MailStatus } from "./gmail";
+
+vi.mock("./gmail", async (orig) => ({ ...(await orig<typeof import("./gmail")>()), accessToken: async () => "tok" }));
+
+const tmpFile = async () => path.join(await mkdtemp(path.join(os.tmpdir(), "answered-")), "dismissed-mail.json");
 
 const msg = (id: string, iso: string, sent = false) => ({ id, internalDate: String(Date.parse(iso)), labelIds: sent ? ["SENT"] : ["INBOX"] });
 
@@ -24,5 +32,47 @@ describe("answered rule", () => {
     const s = threadState([msg("a", "2026-11-01T10:00:00Z"), msg("b", "2026-11-02T10:00:00Z", true)]);
     expect(hiddenReason(s, "2026-11-05T00:00:00.000Z")).toBe("replied");
     expect(hiddenReason(threadState([msg("b", "2026-11-02T10:00:00Z", true)]))).toBeNull();
+  });
+});
+
+const item = (id: string, threadId: string, date: string, status: MailStatus = "interview"): MailItem =>
+  ({ id, threadId, from: "Ana <ana@acme.com>", company: "Acme", subject: "Interview", snippet: "", date, status });
+
+describe("needs an answer split", () => {
+  it("keeps an email open when its thread could not be read", () => {
+    const r = splitNeedsAnswer([item("a", "t1", "2026-11-01T10:00:00.000Z")], new Map([["t1", null]]), {});
+    expect(r.open.map((m) => m.id)).toEqual(["a"]);
+    expect(r.hidden).toEqual([]);
+  });
+  it("moves replied and done threads to hidden, with the reason", () => {
+    const replied = threadState([msg("a", "2026-11-01T10:00:00Z"), msg("s", "2026-11-02T10:00:00Z", true)]);
+    const quiet = threadState([msg("b", "2026-11-01T10:00:00Z")]);
+    const r = splitNeedsAnswer(
+      [item("a", "t1", "2026-11-01T10:00:00.000Z"), item("b", "t2", "2026-11-01T10:00:00.000Z", "offer")],
+      new Map([["t1", replied], ["t2", quiet]]),
+      { t2: "2026-11-05T00:00:00.000Z" },
+    );
+    expect(r.open).toEqual([]);
+    expect(r.hidden.map((h) => [h.m.threadId, h.reason])).toEqual([["t1", "replied"], ["t2", "done"]]);
+  });
+  it("shows one row per thread, pointing at their newest message, and ignores other statuses", () => {
+    const s = threadState([msg("a", "2026-11-01T10:00:00Z"), msg("c", "2026-11-03T10:00:00Z")]);
+    const r = splitNeedsAnswer(
+      [item("a", "t1", "2026-11-01T10:00:00.000Z"), item("c", "t1", "2026-11-03T10:00:00.000Z"), item("z", "t9", "2026-11-03T10:00:00.000Z", "rejected")],
+      new Map([["t1", s]]),
+      {},
+    );
+    expect(r.open.map((m) => [m.id, m.date])).toEqual([["c", "2026-11-03T10:00:00.000Z"]]);
+  });
+  it("getNeedsAnswer keeps the email when Gmail errors", async () => {
+    const failing = vi.fn(async () => new Response("", { status: 500 }));
+    const r = await getNeedsAnswer([item("a", "t1", "2026-11-01T10:00:00.000Z")], failing as unknown as typeof fetch, await tmpFile());
+    expect(r.open.map((m) => m.id)).toEqual(["a"]);
+    expect(failing).toHaveBeenCalledWith(expect.stringContaining("/threads/t1?format=minimal"), expect.anything());
+  });
+  it("getNeedsAnswer keeps the email when the request throws", async () => {
+    const throwing = vi.fn(async () => { throw new Error("offline"); });
+    const r = await getNeedsAnswer([item("a", "t1", "2026-11-01T10:00:00.000Z")], throwing as unknown as typeof fetch, await tmpFile());
+    expect(r.open.map((m) => m.id)).toEqual(["a"]);
   });
 });

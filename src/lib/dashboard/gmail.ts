@@ -117,6 +117,8 @@ export type MailStatus = "offer" | "interview" | "rejected" | "applied" | "other
 
 export type MailItem = {
   id: string;
+  /** Gmail thread, used to tell whether you already replied. */
+  threadId: string;
   from: string;
   company: string;
   subject: string;
@@ -177,10 +179,10 @@ export async function getJobMail(limit = 30): Promise<MailItem[]> {
     { headers, cache: "no-store" },
   );
   if (!list.ok) throw new Error(`Gmail list error ${list.status}`);
-  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const ids: { id: string; threadId: string }[] = (await list.json()).messages ?? [];
 
   const items = await Promise.all(
-    ids.map(async ({ id }): Promise<MailItem | null> => {
+    ids.map(async ({ id, threadId }): Promise<MailItem | null> => {
       const r = await fetch(
         `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
         { headers, cache: "no-store" },
@@ -193,6 +195,7 @@ export async function getJobMail(limit = 30): Promise<MailItem[]> {
       const from = h("From");
       return {
         id,
+        threadId,
         from,
         company: companyFrom(from),
         subject,
@@ -253,7 +256,7 @@ export async function getAlertJobs(limit = 15): Promise<AlertJob[]> {
     { headers, cache: "no-store" },
   );
   if (!list.ok) throw new Error(`Gmail alerts error ${list.status}`);
-  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const ids: { id: string; threadId: string }[] = (await list.json()).messages ?? [];
   const batches = await Promise.all(
     ids.map(async ({ id }) => {
       const r = await fetch(
@@ -295,7 +298,7 @@ export async function getDiscoveredJobs(): Promise<Discovery> {
         { headers, cache: "no-store" },
       );
       if (!list.ok) throw new Error(`Gmail discovery error ${list.status}`);
-      const ids: { id: string }[] = (await list.json()).messages ?? [];
+      const ids: { id: string; threadId: string }[] = (await list.json()).messages ?? [];
       return Promise.all(
         ids.map(async ({ id }): Promise<Parsed | null> => {
           const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers, cache: "no-store" });
@@ -341,7 +344,7 @@ export async function getLinkedInMailStats(): Promise<LinkedInMailStat[]> {
     { headers, cache: "no-store" },
   );
   if (!list.ok) throw new Error(`Gmail LinkedIn error ${list.status}`);
-  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const ids: { id: string; threadId: string }[] = (await list.json()).messages ?? [];
   const items = await Promise.all(
     ids.map(async ({ id }): Promise<LinkedInMailStat | null> => {
       const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject`, { headers, cache: "no-store" });

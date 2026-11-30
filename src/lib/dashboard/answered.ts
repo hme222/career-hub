@@ -1,3 +1,6 @@
+import { loadDismissed, type Dismissed } from "./dismissed";
+import { accessToken, type MailItem, type MailStatus } from "./gmail";
+
 /**
  * Decides whether a job email still needs an answer. An email leaves "Needs an
  * answer" when you replied in its Gmail thread after their last message, or
@@ -35,4 +38,56 @@ export function hiddenReason(s: ThreadState, dismissedAt?: string): HiddenReason
   if (s.lastSent && s.lastSent > s.lastIncoming) return "replied";
   if (dismissedAt && dismissedAt > s.lastIncoming) return "done";
   return null;
+}
+
+export type HiddenMail = { m: MailItem; reason: HiddenReason };
+export type NeedsAnswer = { open: MailItem[]; hidden: HiddenMail[] };
+
+const NEEDS: MailStatus[] = ["offer", "interview"];
+
+/**
+ * Offer and interview emails, one per thread, split into what still needs you
+ * and what you answered or marked Done. A thread that could not be read
+ * (state null or missing) stays open: showing too much beats hiding a reply.
+ */
+export function splitNeedsAnswer(items: MailItem[], states: Map<string, ThreadState | null>, dismissed: Dismissed): NeedsAnswer {
+  const newest = new Map<string, MailItem>();
+  for (const m of items) {
+    if (!NEEDS.includes(m.status)) continue;
+    const prev = newest.get(m.threadId);
+    if (!prev || m.date > prev.date) newest.set(m.threadId, m);
+  }
+  const open: MailItem[] = [];
+  const hidden: HiddenMail[] = [];
+  for (const m of newest.values()) {
+    const s = states.get(m.threadId);
+    if (!s) {
+      open.push(m);
+      continue;
+    }
+    const reason = hiddenReason(s, dismissed[m.threadId]);
+    if (reason) hidden.push({ m, reason });
+    else open.push(s.lastIncomingId && s.lastIncoming ? { ...m, id: s.lastIncomingId, date: s.lastIncoming } : m);
+  }
+  const byDate = (a: { date: string }, b: { date: string }) => b.date.localeCompare(a.date);
+  return { open: open.toSorted(byDate), hidden: hidden.toSorted((a, b) => byDate(a.m, b.m)) };
+}
+
+export async function getNeedsAnswer(items: MailItem[], fetchImpl: typeof fetch = fetch, dismissedFile?: string): Promise<NeedsAnswer> {
+  const threadIds = [...new Set(items.filter((m) => NEEDS.includes(m.status)).map((m) => m.threadId))];
+  const states = new Map<string, ThreadState | null>();
+  if (threadIds.length) {
+    const headers = { Authorization: `Bearer ${await accessToken()}` };
+    await Promise.all(
+      threadIds.map(async (id) => {
+        try {
+          const r = await fetchImpl(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}?format=minimal`, { headers, cache: "no-store" });
+          states.set(id, r.ok ? threadState((await r.json()).messages ?? []) : null);
+        } catch {
+          states.set(id, null);
+        }
+      }),
+    );
+  }
+  return splitNeedsAnswer(items, states, await loadDismissed(dismissedFile));
 }
