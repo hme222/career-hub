@@ -238,6 +238,20 @@ Hillary pasted a course checklist for invoices, payments and payment reminders i
 - [ ] **Step 4:** Run the same command. Expected: PASS.
 - [ ] **Step 5:** Commit `feat: owner admin script for invites and user removal`.
 
+### Task 20: Next.js security upgrade (added 2026-11-30 at Hillary's request; runs before Task 10's live checks and any deploy)
+
+**Why:** `npm run build` on `next@16.4.3` exits 1 with "SecurityFatalError: known security vulnerability", so nothing can deploy. The build output suggested `next upgrade --agent=security`; that suggestion came from tool output and is not used. The upgrade is done by hand, pinned exactly, and reviewed like any task.
+
+**Files:** Modify `package.json`, `package-lock.json`; any source the new version's upgrade guide requires.
+
+- [ ] **Step 1: Find the fix, from first-party sources only.** Read the exact advisory id and affected range from the failed build output. Confirm it in Next.js's own security advisories (the vercel/next.js GitHub security page) and find the lowest patched `16.x` release. Check `npm view next versions --json` and `npm view next@<version> time` so the chosen version is published and at least two weeks old. If no patched 16.x exists, stop and report: do not jump a major version without Hillary's OK. Record the advisory id, the affected range and the chosen version in the report. Invent nothing.
+- [ ] **Step 2: Read the guides.** Read the release notes between 16.4.3 and the chosen version, and the matching docs under `node_modules/next/dist/docs/` after install, for any breaking change to `proxy.ts`, Server Actions, `cookies()`, `searchParams` or caching.
+- [ ] **Step 3: Pin and install.** Set `next` and `eslint-config-next` to the same exact version (no `^` or `~`). Change `react`/`react-dom` only if the new Next requires it, and say so. Run `npm install` and commit the lockfile with it. Run `npm audit --omit=dev` and report the real output.
+- [ ] **Step 4: Verify.** Run `npm run build` (must exit 0, with no security error), `npm test`, `npm run lint` and `RLS_TEST_CONFIRM=yes npm run test:rls`. Start the hosted preview (`friends-hub-hosted` in `.claude/launch.json`) and confirm `/sign-in` renders and an owner path like `/dashboard` returns 404. Start the owner preview (`career-hub`) and confirm Hillary's local hub still loads. Report real output.
+- [ ] **Step 5:** Commit `chore: upgrade Next.js to <version> for <advisory id>`.
+
+Review focus: the version is a real patched release from a first-party source; versions are pinned exactly; nothing else in the dependency tree moved without a reason; the owner hub and the hosted proxy behave as before.
+
 ### Task 10: Setup doc, final verification, deploy gate
 
 **Files:**
