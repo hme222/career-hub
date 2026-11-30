@@ -58,23 +58,61 @@ export class ReauthRequired extends Error {
   }
 }
 
-export async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
-  const res = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID ?? "",
-      client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-      ...body,
-    }),
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    if ((err as { error?: string }).error === "invalid_grant") throw new ReauthRequired();
-    throw new Error(`Google token error ${res.status}`);
+/**
+ * Time limit for one Google request, including reading its body. Without one,
+ * a stalled connection waits for Node's 5-minute socket timeouts, and the
+ * dashboard chains several requests, so one stall held the page for 8 to 10
+ * minutes.
+ */
+export const GOOGLE_TIMEOUT_MS = 10_000;
+
+const isTimeout = (e: unknown): boolean =>
+  e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+
+/**
+ * GET a Gmail API address and parse the JSON, inside GOOGLE_TIMEOUT_MS. Throws
+ * a short, readable error on a timeout or an error status; never echoes the body.
+ */
+export async function gmailJson<T = unknown>(url: string, token: string, label = "Gmail", ms = GOOGLE_TIMEOUT_MS): Promise<T> {
+  try {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(ms) });
+    if (res.status === 401) forgetAccessToken(); // the next load asks Google for a fresh one
+    if (!res.ok) throw new Error(`${label} error ${res.status}`);
+    return (await res.json()) as T;
+  } catch (e) {
+    if (isTimeout(e)) throw new Error(`${label} did not answer within ${Math.round(ms / 1000)} seconds`);
+    throw e;
   }
-  return res.json();
+}
+
+/** Like gmailJson, but null on any failure: for one message in a list, where the rest can still be shown. */
+export async function gmailJsonOrNull<T = unknown>(url: string, token: string, ms = GOOGLE_TIMEOUT_MS): Promise<T | null> {
+  return gmailJson<T>(url, token, "Gmail", ms).catch(() => null);
+}
+
+export async function tokenRequest(body: Record<string, string>): Promise<TokenResponse> {
+  try {
+    const res = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: process.env.GOOGLE_CLIENT_ID ?? "",
+        client_secret: process.env.GOOGLE_CLIENT_SECRET ?? "",
+        ...body,
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      if ((err as { error?: string }).error === "invalid_grant") throw new ReauthRequired();
+      throw new Error(`Google token error ${res.status}`);
+    }
+    return await res.json();
+  } catch (e) {
+    if (isTimeout(e)) throw new Error(`Google sign-in did not answer within ${GOOGLE_TIMEOUT_MS / 1000} seconds`);
+    throw e;
+  }
 }
 
 /** Exchanges the callback code, stores the refresh token, returns the account email. */
@@ -90,6 +128,7 @@ export async function completeSignIn(code: string): Promise<string> {
   const email: string = (claims.email ?? "").toLowerCase();
   if (email && email === process.env.OWNER_EMAIL?.trim().toLowerCase() && t.refresh_token) {
     await saveRefreshToken(t.refresh_token);
+    forgetAccessToken();
   }
   return email;
 }
@@ -106,17 +145,50 @@ async function migrateLegacyToken(): Promise<string | null> {
   }
 }
 
-export async function accessToken(): Promise<string> {
-  const refresh = (await loadRefreshToken()) ?? (await migrateLegacyToken());
-  if (!refresh) throw new ReauthRequired("Gmail not connected. Sign in with Google again.");
-  return (await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh }))
-    .access_token;
+/**
+ * One access token shared by every loader on the page (and by later loads until
+ * a minute before it expires), so a page load makes one Keychain read and one
+ * token request instead of six. Held in this server's memory only.
+ */
+let shared: { token: string; until: number } | null = null;
+let pending: Promise<string> | null = null;
+
+/** Drops the shared access token, for example after a new sign-in. */
+export function forgetAccessToken(): void {
+  shared = null;
+  pending = null;
 }
+
+export async function accessToken(): Promise<string> {
+  if (shared && Date.now() < shared.until) return shared.token;
+  pending ??= (async () => {
+    try {
+      const refresh = (await loadRefreshToken()) ?? (await migrateLegacyToken());
+      if (!refresh) throw new ReauthRequired("Gmail not connected. Sign in with Google again.");
+      const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: refresh });
+      shared = { token: t.access_token, until: Date.now() + Math.max(0, (t.expires_in ?? 0) - 60) * 1000 };
+      return t.access_token;
+    } finally {
+      pending = null;
+    }
+  })();
+  return pending;
+}
+
+/** The parts of a Gmail message resource the dashboard reads. */
+type GmailMessage = {
+  snippet?: string;
+  internalDate?: string;
+  labelIds?: string[];
+  payload?: Part & { headers?: { name: string; value: string }[] };
+};
 
 export type MailStatus = "offer" | "interview" | "rejected" | "applied" | "other" | "noise";
 
 export type MailItem = {
   id: string;
+  /** Gmail thread, used to tell whether you already replied. */
+  threadId: string;
   from: string;
   company: string;
   subject: string;
@@ -167,32 +239,31 @@ function companyFrom(from: string): string {
 
 export async function getJobMail(limit = 30): Promise<MailItem[]> {
   const token = await accessToken();
-  const headers = { Authorization: `Bearer ${token}` };
-  const list = await fetch(
+  const list = await gmailJson<{ messages?: { id: string; threadId: string }[] }>(
     `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
       q: QUERY,
       maxResults: String(limit),
       includeSpamTrash: "true", // a rejection you deleted still counts; -in:spam in QUERY keeps real spam out
     })}`,
-    { headers, cache: "no-store" },
+    token,
+    "Gmail list",
   );
-  if (!list.ok) throw new Error(`Gmail list error ${list.status}`);
-  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const ids = list.messages ?? [];
 
   const items = await Promise.all(
-    ids.map(async ({ id }): Promise<MailItem | null> => {
-      const r = await fetch(
+    ids.map(async ({ id, threadId }): Promise<MailItem | null> => {
+      const m = await gmailJsonOrNull<GmailMessage>(
         `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`,
-        { headers, cache: "no-store" },
+        token,
       );
-      if (!r.ok) return null;
-      const m = await r.json();
+      if (!m) return null;
       const h = (n: string): string =>
-        m.payload?.headers?.find((x: { name: string }) => x.name === n)?.value ?? "";
+        m.payload?.headers?.find((x) => x.name === n)?.value ?? "";
       const subject = h("Subject");
       const from = h("From");
       return {
         id,
+        threadId,
         from,
         company: companyFrom(from),
         subject,
@@ -244,25 +315,21 @@ function jobsFromHtml(html: string, source: string, emailDate: string): AlertJob
 
 /** Jobs listed inside job-alert emails, deduped by title, newest first. */
 export async function getAlertJobs(limit = 15): Promise<AlertJob[]> {
-  const headers = { Authorization: `Bearer ${await accessToken()}` };
-  const list = await fetch(
+  const token = await accessToken();
+  const list = await gmailJson<{ messages?: { id: string }[] }>(
     `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
       q: ALERT_QUERY,
       maxResults: String(limit),
     })}`,
-    { headers, cache: "no-store" },
+    token,
+    "Gmail alerts",
   );
-  if (!list.ok) throw new Error(`Gmail alerts error ${list.status}`);
-  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const ids = list.messages ?? [];
   const batches = await Promise.all(
     ids.map(async ({ id }) => {
-      const r = await fetch(
-        `https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`,
-        { headers, cache: "no-store" },
-      );
-      if (!r.ok) return [];
-      const m = await r.json();
-      const from: string = m.payload?.headers?.find((x: { name: string }) => x.name === "From")?.value ?? "";
+      const m = await gmailJsonOrNull<GmailMessage>(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, token);
+      if (!m) return [];
+      const from: string = m.payload?.headers?.find((x) => x.name === "From")?.value ?? "";
       const source = /linkedin/i.test(from) ? "LinkedIn" : /indeed/i.test(from) ? "Indeed" : /glassdoor/i.test(from) ? "Glassdoor" : "Email alert";
       return jobsFromHtml(htmlOf(m.payload), source, new Date(Number(m.internalDate)).toISOString());
     }),
@@ -273,6 +340,9 @@ export async function getAlertJobs(limit = 15): Promise<AlertJob[]> {
     .sort((a, b) => b.emailDate.localeCompare(a.emailDate))
     .filter((j) => (seen.has(j.title.toLowerCase()) ? false : (seen.add(j.title.toLowerCase()), true)));
 }
+
+/** How long the dashboard waits for a fresh read of the UX Jobs board before showing the cached copy. */
+const BOARD_WAIT_MS = 12_000;
 
 export type Discovery = { jobs: Listing[]; suspicious: number; issues: number };
 
@@ -287,28 +357,28 @@ const DISCOVERY_SOURCES: { q: string; max: number; parse: (html: string, date: s
  * US. Read-only; each posting appears once (job key).
  */
 export async function getDiscoveredJobs(): Promise<Discovery> {
-  const headers = { Authorization: `Bearer ${await accessToken()}` };
-  const fetched = await Promise.all(
-    DISCOVERY_SOURCES.map(async (src) => {
-      const list = await fetch(
-        `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({ q: src.q, maxResults: String(src.max) })}`,
-        { headers, cache: "no-store" },
-      );
-      if (!list.ok) throw new Error(`Gmail discovery error ${list.status}`);
-      const ids: { id: string }[] = (await list.json()).messages ?? [];
-      return Promise.all(
-        ids.map(async ({ id }): Promise<Parsed | null> => {
-          const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers, cache: "no-store" });
-          if (!r.ok) return null;
-          const m = await r.json();
-          return src.parse(htmlOf(m.payload), new Date(Number(m.internalDate)).toISOString());
-        }),
-      );
-    }),
-  );
+  const token = await accessToken();
+  // The alerts and the board do not depend on the newsletters, so all three run at once.
+  const [fetched, alerts, board] = await Promise.all([
+    Promise.all(
+      DISCOVERY_SOURCES.map(async (src) => {
+        const list = await gmailJson<{ messages?: { id: string }[] }>(
+          `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({ q: src.q, maxResults: String(src.max) })}`,
+          token,
+          "Gmail discovery",
+        );
+        return Promise.all(
+          (list.messages ?? []).map(async ({ id }): Promise<Parsed | null> => {
+            const m = await gmailJsonOrNull<GmailMessage>(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, token);
+            return m ? src.parse(htmlOf(m.payload), new Date(Number(m.internalDate)).toISOString()) : null;
+          }),
+        );
+      }),
+    ),
+    getAlertJobs().catch(() => [] as AlertJob[]),
+    getBoardListings(new Date(), { waitMs: BOARD_WAIT_MS }).catch(() => ({ listings: [] as Listing[], suspicious: 0 })),
+  ]);
   const parsed = fetched.flat().filter((x): x is Parsed => x !== null);
-  const alerts = await getAlertJobs().catch(() => []);
-  const board = await getBoardListings().catch(() => ({ listings: [] as Listing[], suspicious: 0 }));
   const fromAlerts: Listing[] = alerts.flatMap((a) => {
     const family = roleFamily(a.title);
     return family ? [{ title: a.title, company: "", location: "", url: a.url, source: a.source, emailDate: a.emailDate, family, employment: "full-time" as const }] : [];
@@ -331,23 +401,22 @@ export function linkedInStatFromSubject(subject: string): { label: string; value
 }
 
 export async function getLinkedInMailStats(): Promise<LinkedInMailStat[]> {
-  const headers = { Authorization: `Bearer ${await accessToken()}` };
-  const list = await fetch(
+  const token = await accessToken();
+  const list = await gmailJson<{ messages?: { id: string }[] }>(
     `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
       q: "from:linkedin.com newer_than:120d (impressions OR viewed OR \"search appearances\" OR \"profile views\")",
       maxResults: "30",
       includeSpamTrash: "true", // a stats email you deleted still has the numbers; promotions and spam senders are not matched by this query
     })}`,
-    { headers, cache: "no-store" },
+    token,
+    "Gmail LinkedIn",
   );
-  if (!list.ok) throw new Error(`Gmail LinkedIn error ${list.status}`);
-  const ids: { id: string }[] = (await list.json()).messages ?? [];
+  const ids = list.messages ?? [];
   const items = await Promise.all(
     ids.map(async ({ id }): Promise<LinkedInMailStat | null> => {
-      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject`, { headers, cache: "no-store" });
-      if (!r.ok) return null;
-      const m = await r.json();
-      const subject: string = m.payload?.headers?.find((x: { name: string }) => x.name === "Subject")?.value ?? "";
+      const m = await gmailJsonOrNull<GmailMessage>(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject`, token);
+      if (!m) return null;
+      const subject: string = m.payload?.headers?.find((x) => x.name === "Subject")?.value ?? "";
       const stat = linkedInStatFromSubject(subject);
       return stat ? { id, date: new Date(Number(m.internalDate)).toISOString(), ...stat } : null;
     }),

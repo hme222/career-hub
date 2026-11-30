@@ -5,6 +5,7 @@ import { SectionHeading } from "@/components/section-heading";
 import type { ProgramView } from "./programs-ui";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
 import { getAdmissions } from "@/lib/dashboard/admissions";
+import { getNeedsAnswer, splitNeedsAnswer } from "@/lib/dashboard/answered";
 import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
@@ -21,12 +22,14 @@ import { openPipeline } from "@/lib/jobs/pipeline";
 import { readProfile } from "@/lib/profile/store";
 import { checkSessionSecret } from "@/lib/security/env-check";
 import { getPortfolioStats, vercelConfigured } from "@/lib/dashboard/vercel";
+import { withDeadline } from "@/lib/dashboard/deadline";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
+/** Data for one card, or an error note. Never waits past the loader deadline. */
 async function load<T>(fn: () => Promise<T>): Promise<Loaded<T>> {
   try {
-    return { data: await fn() };
+    return { data: await withDeadline(fn()) };
   } catch (e) {
     return {
       error: e instanceof Error ? e.message : "Something went wrong",
@@ -73,28 +76,44 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const [mail, admissions, liMail, liApps, alerts, stats, linkedin, pipeline] = await Promise.all([
-    load(() => getJobMail()),
+  const mailP = load(() => getJobMail());
+  const alertsP = load(() => getDiscoveredJobs());
+  const pipelineP = load(async (): Promise<PipelineData> => {
+    const db = openPipeline();
+    try {
+      return { all: db.list(), stale: db.stale(today) };
+    } finally {
+      db.close();
+    }
+  });
+  // Each follow-up step starts as soon as its own inputs arrive, and has its own deadline.
+  // If Gmail threads can't be read (signed out, offline, slow), every offer and interview stays visible.
+  const needsP = mailP.then((m) => {
+    const jobMail = m.data ?? [];
+    return withDeadline(getNeedsAnswer(jobMail)).catch(() => splitNeedsAnswer(jobMail, new Map(), {}));
+  });
+  const rankedP = Promise.all([mailP, alertsP, pipelineP]).then(([m, a, p]) => {
+    const all = p.data?.all ?? [];
+    const toRank = dedupeListings([...(a.data?.jobs ?? []), ...savedListings(all)]);
+    if (!toRank.length) return null;
+    // Unranked beats a stuck page: the New jobs card still lists the jobs.
+    return withDeadline(rankWithPostings(toRank, (postings) => buildContext(all, m.data ?? [], postings))).catch(() => null);
+  });
+  const [mail, admissions, liMail, liApps, alerts, stats, linkedin, pipeline, needs, ranked] = await Promise.all([
+    mailP,
     load(() => getAdmissions(today)),
     load(() => getLinkedInMailStats()),
     loadApplications(),
-    load(() => getDiscoveredJobs()),
+    alertsP,
     vercelConfigured() ? load(() => getPortfolioStats()) : Promise.resolve(null),
     getLinkedInExport(),
-    load(async (): Promise<PipelineData> => {
-      const db = openPipeline();
-      try {
-        return { all: db.list(), stale: db.stale(today) };
-      } finally {
-        db.close();
-      }
-    }),
+    pipelineP,
+    needsP,
+    rankedP,
   ]);
 
   const secret = checkSessionSecret(process.env.SESSION_SECRET);
   const all = pipeline.data?.all ?? [];
-  const toRank = dedupeListings([...(alerts.data?.jobs ?? []), ...savedListings(all)]);
-  const ranked = toRank.length ? await rankWithPostings(toRank, (postings) => buildContext(all, mail.data ?? [], postings)) : null;
   const programList = await loadPrograms();
   const threads = (admissions.data ?? []).filter((t) => t.status !== "marketing");
   const programs: ProgramView[] = programList
@@ -115,6 +134,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   return (
     <DashboardUI
       mail={mail}
+      needs={needs}
       admissions={admissions}
       programs={programs}
       unlistedSchools={unlistedSchools}

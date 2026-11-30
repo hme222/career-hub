@@ -2,8 +2,10 @@ import Link from "next/link";
 import {
   EMPLOYMENT_TYPE_LABELS,
   WORK_MODE_LABELS,
+  type EmploymentType,
   type JobCategory,
   type JobFilters,
+  type WorkMode,
 } from "@/lib/jobs";
 
 /**
@@ -13,9 +15,15 @@ import {
 export function JobFilterBar({
   categories,
   values,
+  types,
+  modes,
 }: {
   categories: JobCategory[];
   values: JobFilters;
+  /** Employment types that at least one listed role states; the filter is hidden when none do. */
+  types: EmploymentType[];
+  /** Work modes that at least one listed role states. */
+  modes: WorkMode[];
 }) {
   const hasFilters = Boolean(values.q || values.category || values.type || values.mode);
 
@@ -53,33 +61,37 @@ export function JobFilterBar({
         </select>
       </div>
 
+      {types.length > 0 ? (
       <div>
         <label htmlFor="type" className="sr-only">
           Employment type
         </label>
         <select id="type" name="type" defaultValue={values.type ?? ""} className="field">
           <option value="">All types</option>
-          {Object.entries(EMPLOYMENT_TYPE_LABELS).map(([value, label]) => (
+          {types.map((value) => (
             <option key={value} value={value}>
-              {label}
+              {EMPLOYMENT_TYPE_LABELS[value]}
             </option>
           ))}
         </select>
       </div>
+      ) : null}
 
+      {modes.length > 0 ? (
       <div>
         <label htmlFor="mode" className="sr-only">
           Work mode
         </label>
         <select id="mode" name="mode" defaultValue={values.mode ?? ""} className="field">
           <option value="">Any work mode</option>
-          {Object.entries(WORK_MODE_LABELS).map(([value, label]) => (
+          {modes.map((value) => (
             <option key={value} value={value}>
-              {label}
+              {WORK_MODE_LABELS[value]}
             </option>
           ))}
         </select>
       </div>
+      ) : null}
 
       <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-1">
         <button type="submit" className="btn btn-primary">

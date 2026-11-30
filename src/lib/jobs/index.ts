@@ -1,26 +1,40 @@
-import { mockCategories, mockJobs } from "./mock-data";
+import { getBoardListings, resolveOriginalLinks } from "@/lib/discovery/board";
+import { getPostings } from "@/lib/discovery/postings";
+import { CATEGORIES, listingsToJobs } from "./board-jobs";
 import type { Job, JobCategory, JobFilters } from "./types";
 
 /**
- * Data-access layer for jobs.
- *
- * Every function is async and returns plain domain objects, so when we hook up
- * Supabase these bodies can be replaced with queries without changing any page
- * or component. Pages must only import from this module (never from
- * `./mock-data`).
+ * Data-access layer for the Open roles board. The roles are the real ones the
+ * hub reads from the UX Jobs board (cached on this Mac, refreshed every six
+ * hours). Pages must only import from this module. The roles depend on the
+ * clock and the network, so each page calls `connection()` before reading
+ * them (this module stays free of Next.js imports for the MCP server).
  */
 
 function sortNewestFirst(jobs: Job[]): Job[] {
   return [...jobs].sort((a, b) => b.postedAt.localeCompare(a.postedAt));
 }
 
+async function allJobs(): Promise<Job[]> {
+  try {
+    const { listings } = await getBoardListings();
+    // Posting text is cached on this Mac for a week; unread postings are fetched a few at a time and picked up on later loads.
+    const originals = await resolveOriginalLinks(listings.map((l) => l.url)).catch(() => new Map<string, string>());
+    const urls = listings.flatMap((l) => [originals.get(l.url), l.url].filter((u): u is string => Boolean(u)));
+    const texts = await getPostings(urls, { max: 70, budgetMs: 8000 }).catch(() => new Map<string, string>());
+    return sortNewestFirst(listingsToJobs(listings, texts, originals));
+  } catch {
+    return [];
+  }
+}
+
 export async function getCategories(): Promise<JobCategory[]> {
-  return mockCategories;
+  return CATEGORIES;
 }
 
 export async function getCategoryCounts(): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
-  for (const job of mockJobs) {
+  for (const job of await allJobs()) {
     counts[job.categorySlug] = (counts[job.categorySlug] ?? 0) + 1;
   }
   return counts;
@@ -29,37 +43,31 @@ export async function getCategoryCounts(): Promise<Record<string, number>> {
 export async function getJobs(filters: JobFilters = {}): Promise<Job[]> {
   const q = filters.q?.trim().toLowerCase();
 
-  const matches = mockJobs.filter((job) => {
+  return (await allJobs()).filter((job) => {
     if (filters.category && job.categorySlug !== filters.category) return false;
     if (filters.type && job.employmentType !== filters.type) return false;
     if (filters.mode && job.workMode !== filters.mode) return false;
     if (q) {
-      const haystack =
-        `${job.title} ${job.company} ${job.summary} ${job.location}`.toLowerCase();
+      const haystack = `${job.title} ${job.company} ${job.location ?? ""}`.toLowerCase();
       if (!haystack.includes(q)) return false;
     }
     return true;
   });
-
-  return sortNewestFirst(matches);
 }
 
+/** The newest roles (the board states no ranking of its own). */
 export async function getFeaturedJobs(limit = 3): Promise<Job[]> {
-  return sortNewestFirst(mockJobs.filter((job) => job.featured)).slice(0, limit);
+  return (await allJobs()).slice(0, limit);
 }
 
 export async function getJobBySlug(slug: string): Promise<Job | null> {
-  return mockJobs.find((job) => job.slug === slug) ?? null;
-}
-
-export async function getAllJobSlugs(): Promise<string[]> {
-  return mockJobs.map((job) => job.slug);
+  return (await allJobs()).find((job) => job.slug === slug) ?? null;
 }
 
 export async function getRelatedJobs(job: Job, limit = 3): Promise<Job[]> {
-  return sortNewestFirst(
-    mockJobs.filter((j) => j.categorySlug === job.categorySlug && j.id !== job.id),
-  ).slice(0, limit);
+  return (await allJobs())
+    .filter((j) => j.categorySlug === job.categorySlug && j.id !== job.id)
+    .slice(0, limit);
 }
 
 export * from "./types";
