@@ -55,3 +55,9 @@ export function rankRoles(profile: Profile, records: PipelineRecord[]): RankedRo
     .map((r) => rankOne(profile, r))
     .toSorted((a, b) => b.score - a.score || b.record.updatedAt.localeCompare(a.record.updatedAt) || b.record.id - a.record.id);
 }
+
+/** The count line under a ranked role. Only strong rows are counted; the score also weighs partial ones, so the line says "strong". */
+export function matchSummary(r: { matchedCount: number; totalCount: number }): string {
+  if (!r.totalCount) return "No listed requirements found";
+  return `${r.matchedCount} strong ${r.matchedCount === 1 ? "match" : "matches"} of ${r.totalCount} listed requirements`;
+}

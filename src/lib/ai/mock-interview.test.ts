@@ -37,6 +37,18 @@ const dataBlock = (calls: Record<string, unknown>[]) => JSON.parse(userContent(c
 const afterData = (calls: Record<string, unknown>[]) => userContent(calls).split("</data>")[1] ?? "";
 
 describe("nextInterviewTurn request", () => {
+  it("keeps the most recent roles: sorted by start, newest first, before the row cap, and never sends the start", async () => {
+    const { client, calls } = fake(question());
+    // Saved in the order the friend typed them, oldest first, with mixed date styles and one blank start.
+    const starts = ["2008", "2010-02", "Mar 2012", "2014", "06/2016", "2018", "Jan 2020", "2022-09", ""];
+    const experience = starts.map((start, i) => ({ employer: `E${i}`, title: "T", start }));
+    await nextInterviewTurn({ job, profile: { ...profile, experience }, transcript: [] }, client);
+    const kept = dataBlock(calls).candidate.experience as { employer: string; start?: string }[];
+    expect(kept).toHaveLength(MAX_INTERVIEW_EXPERIENCE);
+    expect(kept.map((e) => e.employer)).toEqual(["E7", "E6", "E5", "E4", "E3", "E2"]);
+    expect(kept.every((e) => !("start" in e))).toBe(true);
+  });
+
   it("sends only the listed job and profile fields: never email, phone, address or any other field", async () => {
     const { client, calls } = fake(question());
     const sneakyJob = { ...job, contactName: "Sam Rivera", postingUrl: "https://secret.test/job", notes: "private-note", stage: "saved" };

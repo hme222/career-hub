@@ -14,7 +14,7 @@ import {
   STAGE_FILTERS,
 } from "@/lib/hosted/jobs-view";
 import { emptyProfile } from "@/lib/hosted/profile";
-import { hasRankableProfile, rankRoles, type RankedRole } from "@/lib/hosted/rank";
+import { hasRankableProfile, matchSummary, rankRoles, type RankedRole } from "@/lib/hosted/rank";
 import { hostedContext, todayIso } from "../deps";
 import { FlagBadges, formatDate, Loading, StageBadge } from "../ui";
 
@@ -50,7 +50,7 @@ function BestFit({ ranked, total, hasSkills }: { ranked: RankedRole[]; total: nu
               </p>
               <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
                 <StageBadge stage={j.stage} />
-                <span>{totalCount ? `Matches ${matchedCount} of ${totalCount} listed requirements` : "No listed requirements found"}</span>
+                <span>{matchSummary({ matchedCount, totalCount })}</span>
               </p>
               <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                 <div>

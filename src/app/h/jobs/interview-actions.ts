@@ -29,7 +29,7 @@ export type InterviewFormState = { status?: "saved" | "finished"; message?: stri
 const NOT_SAVED = "Your answer was not saved, and the interview so far is kept: try again later.";
 const NOT_FOUND = "Interview not found.";
 
-/** Only the listed fields: no email, phone, city, last name, education, dates, location or owner-only answers. */
+/** Only the listed fields: no email, phone, city, last name, education, location or owner-only answers. Start dates only order the roles and are not sent. */
 async function interviewInput(stores: Stores, user: { id: UserId; email: string }, job: PipelineRecord, transcript: InterviewTurn[]): Promise<InterviewOptions> {
   const profile = (await stores.profile.get(user.id)) ?? emptyProfile(user.email);
   return {
@@ -38,7 +38,8 @@ async function interviewInput(stores: Stores, user: { id: UserId; email: string 
       firstName: profile.identity.firstName ?? "",
       ...(profile.identity.headline ? { headline: profile.identity.headline } : {}),
       skills: profile.skills ?? [],
-      experience: profile.experience.map((e) => ({ employer: e.employer, title: e.title })),
+      // start orders the roles newest first in the model module; it is not sent.
+      experience: profile.experience.map((e) => ({ employer: e.employer, title: e.title, start: e.start })),
     },
     transcript,
   };

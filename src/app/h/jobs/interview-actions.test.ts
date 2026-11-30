@@ -148,9 +148,10 @@ describe("interviews with a budget", () => {
     expect(h.rpc.mock.calls[0][1]).toMatchObject({ p_user_id: "user-1" });
     expect(h.rpc.mock.calls[1][1]).toMatchObject({ p_user_id: "user-1", actual: 2 });
     const arg = h.turn.mock.calls[0][0];
+    // start reaches the model module only to order roles newest first; mock-interview.test.ts checks it is never sent.
     expect(arg).toEqual({
       job: { title: "UX", company: "Acme", description: "Design tools for nurses." },
-      profile: { firstName: "Ada", headline: "Product designer", skills: ["Figma"], experience: [{ employer: "Clinic Co", title: "UX Designer" }] },
+      profile: { firstName: "Ada", headline: "Product designer", skills: ["Figma"], experience: [{ employer: "Clinic Co", title: "UX Designer", start: "2021" }] },
       transcript: [],
     });
     for (const secret of ["ada@example.test", "555-0100", "Lovelace-secret", "Queens-secret", "Secret U", "Secret City", "private-note", "Sam Rivera"]) {

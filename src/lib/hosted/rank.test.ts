@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { emptyProfile } from "./profile";
-import { hasRankableProfile, rankRoles } from "./rank";
+import { hasRankableProfile, matchSummary, rankRoles } from "./rank";
 
 const profile = { ...emptyProfile("a@b.co"), skills: ["figma", "user research", "accessibility"], experience: [] };
 const rec = (o: Partial<PipelineRecord> & { id: number }): PipelineRecord => ({
@@ -103,5 +103,15 @@ describe("hasRankableProfile", () => {
     expect(hasRankableProfile(profile)).toBe(true);
     expect(hasRankableProfile({ ...profile, skills: [] })).toBe(false);
     expect(hasRankableProfile(undefined)).toBe(false);
+  });
+});
+
+describe("matchSummary", () => {
+  it("names strong matches only, since the score also weighs partial rows", () => {
+    expect(matchSummary({ matchedCount: 2, totalCount: 5 })).toBe("2 strong matches of 5 listed requirements");
+    expect(matchSummary({ matchedCount: 1, totalCount: 3 })).toBe("1 strong match of 3 listed requirements");
+    expect(matchSummary({ matchedCount: 0, totalCount: 4 })).toBe("0 strong matches of 4 listed requirements");
+    expect(matchSummary({ matchedCount: 0, totalCount: 0 })).toBe("No listed requirements found");
+    expect(matchSummary({ matchedCount: 2, totalCount: 5 })).not.toMatch(/^Matches/);
   });
 });

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { interviewProgress } from "../hosted/interviews";
 import { MAX_ANSWER_CHARS, MAX_FEEDBACK_CHARS, MAX_QUESTION_CHARS, MAX_QUESTIONS, MAX_TRANSCRIPT_TURNS, type InterviewTurn } from "../stores/types";
+import { newestFirst } from "./experience-order";
 import { callFriendModel, escapeData, type FriendClient } from "./friend-model";
 
 /**
@@ -41,7 +42,7 @@ Rules:
 - Be plain and kind. No hype, no emoji, no em dashes.`;
 
 export type InterviewJob = { title: string; company: string; description: string };
-export type InterviewProfile = { firstName: string; headline?: string; skills: string[]; experience: { employer: string; title: string }[] };
+export type InterviewProfile = { firstName: string; headline?: string; skills: string[]; experience: { employer: string; title: string; start?: string }[] };
 export type InterviewOptions = { job: InterviewJob; profile: InterviewProfile; transcript: InterviewTurn[] };
 
 /** `billed` is true whenever Anthropic returned a response (even a refusal or an unreadable one), so the cap must settle to its cost, not to 0. */
@@ -77,7 +78,8 @@ export function interviewRequestText(opts: InterviewOptions): string {
       firstName: opts.profile.firstName.trim().slice(0, MAX_INTERVIEW_FIRST_NAME_CHARS),
       ...(headline ? { headline } : {}),
       skills: opts.profile.skills.slice(0, MAX_INTERVIEW_SKILLS).map((s) => s.slice(0, MAX_INTERVIEW_SKILL_CHARS)),
-      experience: opts.profile.experience.slice(0, MAX_INTERVIEW_EXPERIENCE).map((e) => ({ employer: role(e.employer), title: role(e.title) })),
+      // Newest first before the cap (start is used to order only, never sent).
+      experience: newestFirst(opts.profile.experience).slice(0, MAX_INTERVIEW_EXPERIENCE).map((e) => ({ employer: role(e.employer), title: role(e.title) })),
     },
     transcript,
   });

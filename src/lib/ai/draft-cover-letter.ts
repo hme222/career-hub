@@ -1,5 +1,6 @@
 import type { VoiceContext } from "../hosted/voice-context";
 import { MAX_COVER_LETTER_CHARS } from "../stores/types";
+import { newestFirst } from "./experience-order";
 import { callFriendModel, escapeData, type FriendClient } from "./friend-model";
 import { VOICE_EXAMPLES_RULE, voiceParts } from "./voice-data";
 
@@ -26,32 +27,6 @@ export const MAX_COVER_HEADLINE_CHARS = 200;
 export const MAX_COVER_ROLE_FIELD_CHARS = 200;
 export const MAX_COVER_SKILL_CHARS = 100;
 const NAME_PLACEHOLDER = "[your name]";
-
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-
-/**
- * A sortable number for a free-text start date ("2021", "2021-03", "03/2021", "Mar 2021", "March 2021"):
- * year * 100 + month, with month 0 when only the year is readable. -1 when no year is readable.
- */
-function startKey(start: string): number {
-  const s = start.toLowerCase();
-  const year = s.match(/\b(19|20)\d{2}\b/);
-  if (!year) return -1;
-  const y = Number(year[0]);
-  const iso = s.match(/\b\d{4}-(\d{1,2})\b/);
-  const slash = s.match(/\b(\d{1,2})\/\d{4}\b/);
-  const named = MONTHS.findIndex((m) => new RegExp(`\\b${m}`).test(s));
-  const m = iso ? Number(iso[1]) : slash ? Number(slash[1]) : named >= 0 ? named + 1 : 0;
-  return y * 100 + (m >= 1 && m <= 12 ? m : 0);
-}
-
-/**
- * The profile keeps roles in the order the friend typed them, so the most recent are not guaranteed first.
- * Newest start first; roles whose start cannot be read go last; ties keep typed order (toSorted is stable).
- */
-function newestFirst<T extends { start: string }>(rows: T[]): T[] {
-  return rows.toSorted((a, b) => startKey(b.start) - startKey(a.start));
-}
 
 export const COVER_LETTER_SYSTEM = `You help a job seeker write a first draft of a cover letter for one job. The data block in their message holds the job (title, company, stage and the posting text) and the applicant's first name, headline, past roles (employer, title, start and end) and skills.
 
