@@ -827,3 +827,105 @@ describe("voice_samples (0005_voice_samples.sql)", () => {
     expect((await admin.from("voice_samples").select("user_id").eq("user_id", H.id)).data).toEqual([]);
   });
 });
+
+// Needs 0006_cover_letters.sql applied. Until it is, these fail with PGRST205 (no such table).
+describe("cover_letters (0006_cover_letters.sql)", () => {
+  let G: Actor;
+  let H: Actor;
+  let gJobId: number;
+  let hJobId: number;
+  let hLetterId: string;
+
+  beforeAll(async () => {
+    G = await makeActor("letter-g");
+    H = await makeActor("letter-h");
+    const gj = await G.client.from("pipeline_items").insert(job(G.id, "letter-g-1")).select("id").single();
+    expect(gj.error).toBeNull();
+    gJobId = gj.data!.id;
+    const hj = await H.client.from("pipeline_items").insert(job(H.id, "letter-h-1")).select("id").single();
+    expect(hj.error).toBeNull();
+    hJobId = hj.data!.id;
+    const hl = await H.client.from("cover_letters").insert({ user_id: H.id, pipeline_id: hJobId, body: "H letter" }).select("id,status").single();
+    expect(hl.error).toBeNull();
+    expect(hl.data!.status).toBe("draft");
+    hLetterId = hl.data!.id;
+  });
+
+  it("a user can add, read, edit and approve own letters through the store; a new letter is always `draft`", async () => {
+    const sg = supabaseStores(G.client);
+    const created = await sg.coverLetters.create(G.id, gJobId, "G letter");
+    expect(created).toMatchObject({ status: "draft", body: "G letter" });
+    expect(created.approvedAt).toBeUndefined();
+    const approved = await sg.coverLetters.approve(G.id, created.id);
+    expect(approved.status).toBe("approved");
+    expect(approved.approvedAt).toBeTruthy();
+    expect((await sg.coverLetters.approve(G.id, created.id)).approvedAt).toBe(approved.approvedAt);
+    const back = await sg.coverLetters.edit(G.id, created.id, "G edited");
+    expect(back).toMatchObject({ body: "G edited", status: "draft" });
+    expect(back.approvedAt).toBeUndefined();
+    expect((await sg.coverLetters.listAll(G.id)).map((l) => l.id)).toContain(created.id);
+  });
+
+  it("an authenticated user cannot insert a letter that is already approved", async () => {
+    const r = await G.client.from("cover_letters").insert({ user_id: G.id, pipeline_id: gJobId, body: "x", status: "approved", approved_at: new Date().toISOString() });
+    expect(r.error?.code).toBe("42501");
+  });
+
+  it("G cannot read H's letters", async () => {
+    const byUser = await G.client.from("cover_letters").select("body").eq("user_id", H.id);
+    expect(byUser.error).toBeNull();
+    expect(byUser.data).toEqual([]);
+    expect((await G.client.from("cover_letters").select("body").eq("pipeline_id", hJobId)).data).toEqual([]);
+    expect(await supabaseStores(G.client).coverLetters.list(G.id, hJobId)).toEqual([]);
+  });
+
+  it("G cannot edit or approve H's letter, and H's letter is unchanged", async () => {
+    const upd = await G.client.from("cover_letters").update({ body: "hijacked" }).eq("id", hLetterId).select("id");
+    expect(upd.error).toBeNull();
+    expect(upd.data).toEqual([]);
+    const apr = await G.client.from("cover_letters").update({ status: "approved", approved_at: new Date().toISOString() }).eq("id", hLetterId).select("id");
+    expect(apr.data).toEqual([]);
+    const sg = supabaseStores(G.client);
+    await expect(sg.coverLetters.edit(G.id, hLetterId, "hijacked")).rejects.toThrow(/not found/i);
+    await expect(sg.coverLetters.approve(G.id, hLetterId)).rejects.toThrow(/not found/i);
+    const { data } = await H.client.from("cover_letters").select("body,status").eq("id", hLetterId);
+    expect(data).toEqual([{ body: "H letter", status: "draft" }]);
+  });
+
+  it("G cannot insert a letter on H's job, with either user_id", async () => {
+    const asSelf = await G.client.from("cover_letters").insert({ user_id: G.id, pipeline_id: hJobId, body: "x" });
+    expect(asSelf.error?.code).toBe("23503");
+    const asOther = await G.client.from("cover_letters").insert({ user_id: H.id, pipeline_id: hJobId, body: "x" });
+    expect(asOther.error).not.toBeNull();
+    await expect(supabaseStores(G.client).coverLetters.create(G.id, hJobId, "x")).rejects.toThrow(/not found/i);
+  });
+
+  it("the database refuses approving an empty body, an unknown status, a stray approval stamp and an over-long body", async () => {
+    const e = await H.client.from("cover_letters").insert({ user_id: H.id, pipeline_id: hJobId, body: "   " }).select("id").single();
+    expect(e.error).toBeNull();
+    const approve = await H.client.from("cover_letters").update({ status: "approved", approved_at: new Date().toISOString() }).eq("id", e.data!.id);
+    expect(approve.error?.code).toBe("23514");
+    const sent = await H.client.from("cover_letters").update({ status: "sent" }).eq("id", e.data!.id);
+    expect(sent.error?.code).toBe("23514");
+    const stamp = await H.client.from("cover_letters").update({ approved_at: new Date().toISOString() }).eq("id", e.data!.id);
+    expect(stamp.error?.code).toBe("23514");
+    const long = await H.client.from("cover_letters").insert({ user_id: H.id, pipeline_id: hJobId, body: "x".repeat(8001) });
+    expect(long.error?.code).toBe("23514");
+  });
+
+  it("service_role can select and delete letters; authenticated cannot delete", async () => {
+    const sel = await admin.from("cover_letters").select("id").eq("user_id", H.id);
+    expect(sel.error).toBeNull();
+    expect(sel.data!.length).toBeGreaterThan(0);
+    const del = await H.client.from("cover_letters").delete().eq("user_id", H.id);
+    expect(del.error?.code).toBe("42501");
+    expect((await admin.from("cover_letters").delete().eq("user_id", H.id)).error).toBeNull();
+    expect((await admin.from("cover_letters").select("id").eq("user_id", H.id)).data).toEqual([]);
+  });
+
+  it("deleting the pipeline row deletes its letters", async () => {
+    expect((await G.client.from("cover_letters").select("id").eq("pipeline_id", gJobId)).data!.length).toBeGreaterThan(0);
+    expect((await G.client.from("pipeline_items").delete().eq("id", gJobId)).error).toBeNull();
+    expect((await G.client.from("cover_letters").select("id").eq("pipeline_id", gJobId)).data).toEqual([]);
+  });
+});

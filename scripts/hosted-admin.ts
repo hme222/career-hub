@@ -6,7 +6,7 @@ import { createInterface } from "node:readline/promises";
  */
 
 /** Tables holding a user_id column. Later tasks extend this one list. ai_usage is cleared separately. */
-export const USER_DATA_TABLES = ["profiles", "pipeline_items", "chats", "job_notes", "follow_up_drafts", "voice_samples"];
+export const USER_DATA_TABLES = ["profiles", "pipeline_items", "chats", "job_notes", "follow_up_drafts", "voice_samples", "cover_letters"];
 
 type DbError = { message: string; code?: string } | null;
 type SelectResult = { data: Record<string, unknown>[] | null; error: DbError };

@@ -52,17 +52,24 @@ export interface NoteStore {
 export const MAX_DRAFT_CHARS = 4000;
 
 /**
- * Follow-up draft states and the only allowed moves between them:
+ * States of a model-written text the friend approves (follow-up drafts and cover letters), and the only
+ * allowed moves between them. The moves live in one place, ./approval.ts, used by every store:
  *   (none)   -> draft     create always gives `draft`
- *   draft    -> approved  approve, only when the body is not empty (approving an approved draft changes nothing)
- *   approved -> draft     edit: any edit sends the draft back for approval and clears `approvedAt`
+ *   draft    -> approved  approve, only when the body is not empty (approving an approved text changes nothing)
+ *   approved -> draft     edit: any edit sends the text back for approval and clears `approvedAt`
  *   draft    -> draft     edit
- * There is no `sent` state: the app never sends anything; the friend copies an approved draft and sends it herself.
- * Refused: approving an empty body; editing or approving another user's draft; creating a draft on another user's job.
+ * There is no `sent` state: the app never sends anything; the friend copies an approved text and sends it herself.
+ * Refused: approving an empty body; editing or approving another user's text; creating one on another user's job.
  */
-export type DraftStatus = "draft" | "approved";
+export type ApprovalStatus = "draft" | "approved";
 
-export type FollowUpDraft = { id: string; pipelineId: number; body: string; status: DraftStatus; createdAt: string; approvedAt?: string };
+/** One approvable text on one job. */
+export type ApprovableText = { id: string; pipelineId: number; body: string; status: ApprovalStatus; createdAt: string; approvedAt?: string };
+
+/** Follow-up draft states: the shared ApprovalStatus above. */
+export type DraftStatus = ApprovalStatus;
+
+export type FollowUpDraft = ApprovableText;
 
 export interface DraftStore {
   /** Saves a new draft (status `draft`) on one of this user's own jobs; throws "Job N not found." for any other job id. */
@@ -75,6 +82,25 @@ export interface DraftStore {
   edit(u: UserId, id: string, body: string): Promise<FollowUpDraft>;
   /** `draft` to `approved`; throws naming the body when it is empty, "Draft not found." for another user's draft. Approving an approved draft returns it unchanged. */
   approve(u: UserId, id: string): Promise<FollowUpDraft>;
+}
+
+/** Longest cover letter body accepted (characters); the database enforces the same number. */
+export const MAX_COVER_LETTER_CHARS = 8000;
+
+/** A cover letter draft: same states and moves as a follow-up draft (see ApprovalStatus). */
+export type CoverLetter = ApprovableText;
+
+export interface CoverLetterStore {
+  /** Saves a new letter (status `draft`) on one of this user's own jobs; throws "Job N not found." for any other job id. */
+  create(u: UserId, pipelineId: number, body: string): Promise<CoverLetter>;
+  /** The user's letters on one job, newest first; empty for a job that is not theirs. */
+  list(u: UserId, pipelineId: number): Promise<CoverLetter[]>;
+  /** Every letter the user has, oldest first (for the account export). */
+  listAll(u: UserId): Promise<CoverLetter[]>;
+  /** Replaces the body and sets the status back to `draft`, clearing `approvedAt`. Throws "Cover letter not found." for any letter that is not the user's. */
+  edit(u: UserId, id: string, body: string): Promise<CoverLetter>;
+  /** `draft` to `approved`; throws naming the body when it is empty, "Cover letter not found." for another user's letter. Approving an approved letter returns it unchanged. */
+  approve(u: UserId, id: string): Promise<CoverLetter>;
 }
 
 /** Longest writing-voice sample accepted (characters); the database enforces the same number. */
@@ -93,4 +119,4 @@ export interface VoiceStore {
   remove(u: UserId): Promise<void>;
 }
 
-export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore; drafts: DraftStore; voice: VoiceStore };
+export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore; drafts: DraftStore; coverLetters: CoverLetterStore; voice: VoiceStore };

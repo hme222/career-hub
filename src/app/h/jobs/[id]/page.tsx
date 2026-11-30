@@ -11,6 +11,7 @@ import { guardPostingText } from "@/lib/security/posting-guard";
 import { hostedContext, todayIso } from "../../deps";
 import { FitPanel } from "../../fit-panel";
 import { FlagBadges, formatDate, Loading, StageBadge } from "../../ui";
+import { CoverLetterList, RequestCoverLetterForm } from "./cover-letters-ui";
 import { DraftList, RequestDraftForm } from "./drafts-ui";
 import { NotesForm } from "./notes-form";
 
@@ -31,6 +32,7 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
   const reason = closedReasonOf(job.notes);
   const notes = await stores.notes.list(user.id, job.id);
   const drafts = await stores.drafts.list(user.id, job.id);
+  const letters = await stores.coverLetters.list(user.id, job.id);
   const eligible = await eligibleForDraft(stores, user.id, job.id, today);
 
   return (
@@ -111,6 +113,13 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
         <p className="mt-2 text-sm text-[var(--muted)]">Every draft starts as a draft. Edit it, approve it, then copy it and send it yourself: this hub never sends anything.</p>
         <RequestDraftForm jobId={job.id} eligible={eligible} />
         <DraftList drafts={drafts} jobId={job.id} />
+      </section>
+
+      <section aria-labelledby="letters-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">
+        <h2 id="letters-h" className="font-display text-2xl font-medium">Cover letters</h2>
+        <p className="mt-2 text-sm text-[var(--muted)]">Every letter starts as a draft. Check it against your real experience, edit it, approve it, then copy it and send it yourself: this hub never sends anything.</p>
+        <RequestCoverLetterForm jobId={job.id} />
+        <CoverLetterList letters={letters} jobId={job.id} />
       </section>
     </>
   );

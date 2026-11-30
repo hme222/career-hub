@@ -134,7 +134,7 @@ describe("exportMyData", () => {
 
     const text = await exportMyData();
     const data = JSON.parse(text) as Record<string, unknown>;
-    expect(Object.keys(data).sort()).toEqual(["chats", "drafts", "exportedAt", "jobs", "notes", "profile", "voice"]);
+    expect(Object.keys(data).sort()).toEqual(["chats", "coverLetters", "drafts", "exportedAt", "jobs", "notes", "profile", "voice"]);
     expect(text).toContain("Sam");
     expect(text).toContain("Acme");
     expect(text).toContain("what next?");
@@ -151,6 +151,7 @@ describe("exportMyData", () => {
     expect(data.chats).toEqual([]);
     expect(data.notes).toEqual([]);
     expect(data.drafts).toEqual([]);
+    expect(data.coverLetters).toEqual([]);
   });
 
   it("includes the user's own notes and drafts and none of another user's, with no user_id keys", async () => {
@@ -173,6 +174,26 @@ describe("exportMyData", () => {
     expect(typeof data.drafts[0].approvedAt).toBe("string");
     for (const leak of ["other-raw-note", "other-summary", "other-focus", "other-draft-body", "user-2"]) expect(text).not.toContain(leak);
     for (const banned of ["user-1", "user_id", "userId"]) expect(text).not.toContain(banned);
+  });
+});
+
+describe("exportMyData cover letters section", () => {
+  it("holds the user's own letters with status and stamps, never another user's, with no user_id keys", async () => {
+    const mine = await h.stores.pipeline.add("user-1", posting);
+    const a = await h.stores.coverLetters.create("user-1", mine.id, "my-letter-one");
+    await h.stores.coverLetters.approve("user-1", a.id);
+    await h.stores.coverLetters.create("user-1", mine.id, "my-letter-two");
+    const theirs = await h.stores.pipeline.add("user-2", { ...posting, company: "OtherCo", postingUrl: "https://other.test/1" });
+    await h.stores.coverLetters.create("user-2", theirs.id, "other-letter-body");
+
+    const text = await exportMyData();
+    const data = JSON.parse(text) as { coverLetters: Record<string, unknown>[] };
+    expect(data.coverLetters.map((l) => l.body)).toEqual(["my-letter-one", "my-letter-two"]);
+    expect(data.coverLetters[0]).toMatchObject({ status: "approved", pipelineId: mine.id });
+    expect(typeof data.coverLetters[0].approvedAt).toBe("string");
+    expect(data.coverLetters[1]).toMatchObject({ status: "draft" });
+    expect(text).not.toContain("other-letter-body");
+    for (const banned of ["user-1", "user-2", "user_id", "userId"]) expect(text).not.toContain(banned);
   });
 });
 

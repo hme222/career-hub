@@ -51,9 +51,9 @@ const SERVICE_ROLE_ALLOWED: Record<string, string> = {
   "scripts/seed-hosted-demo.test.ts": "tests for the seed guard, which names the key variable",
 };
 
-/** Friend tables (job_notes and follow_up_drafts included) are only reached through the stores. */
+/** Friend tables (job_notes, follow_up_drafts and cover_letters included) are only reached through the stores. */
 const SUPABASE_IMPORT = /["'`]@supabase\/[^"'`]+["'`]/;
-const TABLES = "pipeline_items|profiles|chats|job_notes|follow_up_drafts|voice_samples|ai_usage|invites|audit_log";
+const TABLES = "pipeline_items|profiles|chats|job_notes|follow_up_drafts|cover_letters|voice_samples|ai_usage|invites|audit_log";
 const FRIEND_TABLE = new RegExp(`\\.from\\(\\s*["'\`](${TABLES})["'\`]`);
 const SERVICE_ROLE = /SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE|\b(reserve_ai_usage|settle_ai_usage)\b/;
 
@@ -81,11 +81,13 @@ describe("storage boundary", () => {
     expect(offenders, `service-role access belongs in src/lib/hosted/usage-client.ts, src/lib/hosted/cap.ts or the owner-run scripts: ${offenders.join(", ")}`).toEqual([]);
   });
 
-  it("only the chat, notes and draft actions import the usage client, and no client component does", () => {
+  it("only the chat, notes, draft and cover letter actions import the usage client, and no client component does", () => {
     const importers = files.filter((f) => /["'`][^"'`]*\/usage-client["'`]/.test(read(f))).sort();
     expect(importers).toEqual([
       "src/app/h/chat/actions.test.ts",
       "src/app/h/chat/actions.ts",
+      "src/app/h/jobs/cover-letter-actions.test.ts",
+      "src/app/h/jobs/cover-letter-actions.ts",
       "src/app/h/jobs/draft-actions.test.ts",
       "src/app/h/jobs/draft-actions.ts",
       "src/app/h/jobs/notes-actions.test.ts",

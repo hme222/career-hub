@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FOLLOW_UP_DAYS } from "../jobs/pipeline";
 import { memoryStores } from "./memory";
-import { MAX_VOICE_CHARS } from "./types";
+import { MAX_COVER_LETTER_CHARS, MAX_VOICE_CHARS } from "./types";
 
 const job = { title: "UX Designer", company: "Acme", employerDomain: "acme.com", postingUrl: "https://acme.com/j/1", source: "manual" as const, stage: "saved" as const };
 
@@ -192,6 +192,62 @@ describe("memory drafts", () => {
     expect((err as Error).message).toMatch(/body/);
     expect((err as Error).message).not.toContain("secret");
     await expect(drafts.edit("a", d.id, "x".repeat(4001))).rejects.toThrow(/body/);
+  });
+});
+
+describe("memory cover letters", () => {
+  async function setup() {
+    const s = memoryStores();
+    const j = await s.pipeline.add("a", job);
+    return { ...s, j };
+  }
+  it("a new letter is draft, per user and per job, newest first; listAll is the user's own only", async () => {
+    const { coverLetters, pipeline, j } = await setup();
+    const j2 = await pipeline.add("a", { ...job, title: "Other", postingUrl: "https://acme.com/j/2" });
+    const first = await coverLetters.create("a", j.id, "one");
+    const second = await coverLetters.create("a", j.id, "two");
+    await coverLetters.create("a", j2.id, "elsewhere");
+    expect(first).toMatchObject({ pipelineId: j.id, body: "one", status: "draft" });
+    expect(first.approvedAt).toBeUndefined();
+    expect((await coverLetters.list("a", j.id)).map((d) => d.id)).toEqual([second.id, first.id]);
+    expect(await coverLetters.list("b", j.id)).toEqual([]);
+    expect(await coverLetters.listAll("a")).toHaveLength(3);
+    expect(await coverLetters.listAll("b")).toEqual([]);
+  });
+  it("approve fails on an empty body; approving twice keeps the first stamp", async () => {
+    const { coverLetters, j } = await setup();
+    const d = await coverLetters.create("a", j.id, "text");
+    const ok = await coverLetters.approve("a", d.id);
+    expect(ok.status).toBe("approved");
+    expect((await coverLetters.approve("a", d.id)).approvedAt).toBe(ok.approvedAt);
+    const e = await coverLetters.create("a", j.id, "x");
+    await coverLetters.edit("a", e.id, "   ");
+    await expect(coverLetters.approve("a", e.id)).rejects.toThrow(/body/);
+    expect((await coverLetters.list("a", j.id)).find((x) => x.id === e.id)?.status).toBe("draft");
+  });
+  it("editing an approved letter returns it to draft and clears approvedAt", async () => {
+    const { coverLetters, j } = await setup();
+    const d = await coverLetters.create("a", j.id, "text");
+    await coverLetters.approve("a", d.id);
+    const back = await coverLetters.edit("a", d.id, "new text");
+    expect(back).toMatchObject({ body: "new text", status: "draft" });
+    expect(back.approvedAt).toBeUndefined();
+  });
+  it("user B cannot read, edit or approve user A's letter, or add one on A's job; over-long bodies name the field only", async () => {
+    const { coverLetters, drafts, j } = await setup();
+    await expect(coverLetters.create("b", j.id, "x")).rejects.toThrow(/not found/i);
+    const d = await coverLetters.create("a", j.id, "mine");
+    expect(await coverLetters.list("b", j.id)).toEqual([]);
+    await expect(coverLetters.edit("b", d.id, "hijack")).rejects.toThrow(/Cover letter not found/);
+    await expect(coverLetters.approve("b", d.id)).rejects.toThrow(/Cover letter not found/);
+    expect((await coverLetters.list("a", j.id))[0]).toMatchObject({ body: "mine", status: "draft" });
+    const err = await coverLetters.create("a", j.id, "secret".repeat(MAX_COVER_LETTER_CHARS)).catch((e: Error) => e);
+    expect((err as Error).message).toMatch(/body/);
+    expect((err as Error).message).not.toContain("secret");
+    await expect(coverLetters.edit("a", d.id, "x".repeat(MAX_COVER_LETTER_CHARS + 1))).rejects.toThrow(/body/);
+    await expect(coverLetters.edit("a", d.id, "x".repeat(MAX_COVER_LETTER_CHARS))).resolves.toMatchObject({ status: "draft" });
+    // Letters and follow-up drafts are separate lists.
+    expect(await drafts.list("a", j.id)).toEqual([]);
   });
 });
 

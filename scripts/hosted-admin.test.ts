@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 type Res = { data: Row[] | null; error: { message: string } | null };
 
 function makeFake(opts: { users?: { id: string; email: string }[]; failOn?: string; failCode?: string; perPageCap?: number } = {}) {
-  const tables: Record<string, Row[]> = { invites: [], audit_log: [], ai_usage: [], profiles: [], pipeline_items: [], chats: [], job_notes: [], follow_up_drafts: [], voice_samples: [] };
+  const tables: Record<string, Row[]> = { invites: [], audit_log: [], ai_usage: [], profiles: [], pipeline_items: [], chats: [], job_notes: [], follow_up_drafts: [], voice_samples: [], cover_letters: [] };
   const users = [...(opts.users ?? [])];
   const calls: string[] = [];
   const fail = (key: string) => (opts.failOn === key ? { message: `boom ${KEY} ${URL_SENTINEL}`, ...(opts.failCode ? { code: opts.failCode } : {}) } : null);
@@ -180,7 +180,7 @@ describe("delete-user", () => {
 
   it("has no missing-table tolerance left", () => {
     expect("NOT_YET_CREATED_TABLES" in admin).toBe(false);
-    expect(USER_DATA_TABLES).toEqual(["profiles", "pipeline_items", "chats", "job_notes", "follow_up_drafts", "voice_samples"]);
+    expect(USER_DATA_TABLES).toEqual(["profiles", "pipeline_items", "chats", "job_notes", "follow_up_drafts", "voice_samples", "cover_letters"]);
   });
 
   it("a missing table (PGRST205 or 42P01) on any user-data table or ai_usage now fails the command loudly", async () => {
@@ -203,7 +203,7 @@ describe("delete-user", () => {
   });
 
   it("any error on any user-data table stops with the completed steps listed", async () => {
-    const cases: [string, string | undefined][] = [["delete:job_notes", undefined], ["delete:job_notes", "42501"], ["delete:follow_up_drafts", "PGRST205"], ["delete:chats", "PGRST205"], ["delete:ai_usage", "42P01"]];
+    const cases: [string, string | undefined][] = [["delete:job_notes", undefined], ["delete:job_notes", "42501"], ["delete:follow_up_drafts", "PGRST205"], ["delete:cover_letters", "PGRST205"], ["delete:chats", "PGRST205"], ["delete:ai_usage", "42P01"]];
     for (const [failOn, failCode] of cases) {
       const f = makeFake({ users: [{ id: "u1", email: "gone@x.co" }], failOn, failCode });
       outLines = [];
