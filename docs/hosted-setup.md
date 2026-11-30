@@ -80,7 +80,7 @@ bundle at build time; anything secret must never have a `NEXT_PUBLIC_` name
 
 | Name | Where | Notes |
 |---|---|---|
-| `HUB_MODE` | server | **Must be `hosted` on the deployed app.** Without it the proxy serves the owner routes instead of only `/h/*`, `/sign-in` and `/auth/*`. Read at request time; set it for build and runtime. |
+| `HUB_MODE` | server | **Must be `hosted` on the deployed app.** Without it the proxy serves the owner routes instead of only `/h/*`, `/sign-in` and `/auth/*`. Any other non-empty value (a typo such as `Hosted`) is treated as a misconfiguration and every page returns 404. Read at request time; set it for build and runtime. |
 | `NEXT_PUBLIC_SUPABASE_URL` | public | The Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | The anon key. Safe in the browser only because every table has row-level security. |
 | `NEXT_PUBLIC_SITE_URL` | public | The deployed origin (`https://<site>`). Inlined at build time, so set it before building. Sign-in link and callback redirects are built from it, never from request headers. |

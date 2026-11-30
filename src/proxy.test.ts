@@ -142,6 +142,45 @@ describe("proxy, local mode", () => {
   });
 });
 
+describe("proxy, HUB_MODE unset (the owner's local hub, unchanged)", () => {
+  it("serves owner routes and 404s the hosted-only paths, with or without Supabase env present", async () => {
+    vi.stubEnv("HUB_MODE", undefined);
+    for (const supabaseUrl of [undefined, "https://ref.supabase.example.test"]) {
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
+      for (const path of ["/", "/dashboard", "/packets", "/api/auth/google", "/jobs/x", "/favicon.ico"]) {
+        expect((await run(path)).status, path).toBe(200);
+      }
+      for (const path of ["/h", "/h/profile", "/sign-in", "/auth/callback"]) {
+        const f = factory(validUser);
+        expect((await run(path, SESSION, f)).status, path).toBe(404);
+        expect(f.calls, path).toBe(0);
+      }
+    }
+  });
+});
+
+describe("proxy, HUB_MODE set to anything but exactly hosted (misconfiguration)", () => {
+  for (const mode of ["Hosted", "HOSTED", "hosted ", " hosted", "local", "owner", "true", "1", " "]) {
+    it(`404s every non-asset path, owner and hosted alike, for ${JSON.stringify(mode)}`, async () => {
+      vi.stubEnv("HUB_MODE", mode);
+      vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://ref.supabase.example.test");
+      const f = factory(validUser);
+      for (const path of ["/", "/dashboard", "/packets", "/api/auth/google", "/jobs/x", "/h", "/h/profile", "/sign-in", "/auth/callback"]) {
+        expect((await run(path, SESSION, f)).status, path).toBe(404);
+        expect((await handleProxy(actionPost(path, SESSION), f)).status, `${path} POST`).toBe(404);
+      }
+      expect(f.calls).toBe(0);
+    });
+  }
+
+  it("still serves static assets so the 404 itself renders", async () => {
+    vi.stubEnv("HUB_MODE", "Hosted");
+    for (const path of ["/_next/static/chunk.js", "/favicon.ico", "/globe.svg"]) {
+      expect((await run(path)).status, path).toBe(200);
+    }
+  });
+});
+
 /**
  * Server Actions are not separate routes: Next sends them as a POST to the page that uses them, with a
  * `Next-Action` header (node_modules/next/dist/docs/01-app/02-guides/server-actions.md, proxy section). So the

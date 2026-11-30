@@ -1,12 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { isHosted } from "@/lib/hosted/mode";
+import { hubMode } from "@/lib/hosted/mode";
 
 /**
  * Request-layer gate. For /h/* it follows the standard @supabase/ssr pattern:
  * a client bound to the request and response cookies calls getUser(), so
  * rotated tokens are written onto the response (Server Components cannot
  * persist them). The invite/revocation check stays in requireUser().
+ *
+ * Modes (see hubMode): HUB_MODE unset or empty is the owner's local hub, served as before with the hosted-only
+ * paths returning 404. Exactly "hosted" serves only the hosted allow-list. Any other value is a misconfiguration:
+ * every path except static assets returns 404, so a typo never exposes the owner routes or the hosted ones.
  */
 
 const HOSTED_ONLY = ["/h", "/sign-in", "/auth"];
@@ -44,9 +48,11 @@ export async function handleProxy(
   const path = request.nextUrl.pathname;
   const hostedOnly = HOSTED_ONLY.some((base) => under(path, base));
 
-  if (!isHosted()) return hostedOnly ? notFound() : NextResponse.next();
+  const mode = hubMode();
+  if (mode === "owner") return hostedOnly ? notFound() : NextResponse.next();
 
   if (under(path, "/_next") || STATIC_FILE.test(path)) return NextResponse.next();
+  if (mode !== "hosted") return notFound();
   if (!hostedOnly) return notFound();
   if (!under(path, "/h")) return NextResponse.next();
 
