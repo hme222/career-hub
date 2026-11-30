@@ -1,0 +1,17 @@
+# Never upload these to Vercel. The hosted build (HUB_MODE=hosted) needs none of them, and they hold
+# personal data, secrets or local tooling. See docs/hosted-setup.md. Guarded by src/lib/security/vercelignore.test.ts.
+
+# Local owner data and application documents (personal information)
+.data/
+data/
+application-docs/
+mount-sinai-ai-audit-and-senior-review.md
+
+# Secrets and local config
+.env*
+.mcp.json
+*.pem
+
+# Agent scratch, skills and local editor config
+.superpowers/
+.claude/

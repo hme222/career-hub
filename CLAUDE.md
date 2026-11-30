@@ -9,3 +9,7 @@
 - Secrets are in `.env.local` and `.mcp.json`; never print or commit values.
 - Do not submit any application or send anything externally without Hillary's explicit approval.
 - Run `npm test` and `npm run lint` before calling a change done.
+- `HUB_MODE=hosted` serves only `/h/*`, `/sign-in` and `/auth/*` (setup: `docs/hosted-setup.md`).
+- The Claude call lives only in server code (`src/lib/ai/`, reached through Server Actions), and the API key never goes to the browser.
+- "Follow-up due", "stale" and AI allowance left are always derived and never stored.
+- Drafts (follow-ups, cover letters) are drafted only, and nothing is ever sent automatically.

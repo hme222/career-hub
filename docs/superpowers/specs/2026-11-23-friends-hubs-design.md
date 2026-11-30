@@ -48,7 +48,7 @@ Hillary picked approach 1 and said friends use her Anthropic key with a cap.
 
 ### Accounts and access
 - Supabase Auth with email sign-in links. Sign-up is closed except for emails on an `invites` allowlist that only Hillary can edit (my call: a small admin page behind her own login, or a script she runs; builder chooses).
-- Every data row carries `user_id` and has row-level security so a signed-in user only reaches their own rows. The server never uses the service-role key for ordinary page requests.
+- Every data row carries `user_id` and has row-level security so a signed-in user only reaches their own rows. The server never uses the service-role key to read or write friend data; its only use on the server is the two AI usage calls (see "Usage writes" below).
 - Hillary's existing Google owner session keeps working for the local hub unchanged.
 - Hillary can delete a user and all their rows. Users can export and delete their own data from their hub (my call: needed so "private" is a promise she can keep).
 
@@ -94,7 +94,7 @@ Hillary picked approach 1 and said friends use her Anthropic key with a cap.
 
 - **One repo, two modes.** The hosted build runs with `HUB_MODE=hosted`. In that mode the owner Google session, Gmail/LinkedIn/Vercel code, packets, `application-docs`, programs and the MCP server are not routed or imported, and the Supabase stores are selected. The local hub keeps the file stores. The hosted deployment never receives `.data/` or `application-docs/`.
 - **The chat is rebuilt for friends.** `src/lib/ai/snapshot.ts` today builds the data block from Gmail mail, LinkedIn applications, portfolio stats and discovery scores, all owner-only. Friends get a new, smaller data block built only from their own profile and pipeline rows. Nothing in it reads a shared file or cache.
-- **Usage writes.** `ai_usage` is written by a security-definer database function, not by the user's own session and not with the service-role key on ordinary requests, so a user cannot edit their own usage.
+- **Usage writes.** `ai_usage` is written by a security-definer database function, not by the user's own session, so a user cannot edit their own usage. Ruled 2026-11-24 (Task 2): the usage functions `reserve_ai_usage` and `settle_ai_usage` are executable by `service_role` only, not by authenticated users, so the deployed server calls them with the service-role key (`src/lib/hosted/usage-client.ts`) for those two calls and nothing else; friend data still goes through the user's own session.
 - **Cap semantics.** The cap is checked and reserved before the call (a worst-case estimate), then adjusted to actual tokens afterward. Month boundaries use UTC. A small overshoot from concurrent requests is acceptable; the global ceiling is the hard stop.
 - **No migration.** Hillary's local data is not imported into hosted accounts.
 - **Sign-in and invites.** Email sign-in links only. Adding someone to `invites` does not send anything; Hillary tells each friend herself, which keeps the "nothing sent without approval" rule intact.

@@ -60,3 +60,4 @@ forms while you keep every decision and every "send". Design: `docs/superpowers/
 - **Delete everything:** `npm run purge` (asks you to type PURGE).
 - **Tests:** `npm test`.
 - **Hosted mode:** `HUB_MODE=hosted` switches on per-user hosted storage; unset (the default) keeps the local owner hub on `.data/`. Hosted mode also reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `NEXT_PUBLIC_SITE_URL` (the hosted origin, used for sign-in link and callback redirects) (names only; set the values in the host's environment, never in git).
+- **Hosted friends' hubs:** setup (Supabase project, migrations, environment variable names, Vercel deploy, first invite) is in `docs/hosted-setup.md`.
