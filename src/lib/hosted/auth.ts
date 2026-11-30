@@ -4,8 +4,9 @@ import { createServerClient } from "@supabase/ssr";
 import type { UserId } from "@/lib/stores/types";
 
 /**
- * Hosted-mode auth. Anon key only: the hosted code never holds a service-role
- * key. Who may sign in is enforced by the database (invite trigger); who may
+ * Hosted-mode auth. Anon key only. The service-role key is used by the owner's admin
+ * script and, server-side only, by src/lib/hosted/usage-client.ts for the two usage
+ * RPCs; never here. Who may sign in is enforced by the database (invite trigger); who may
  * keep using the hub is enforced here by requireUser().
  */
 

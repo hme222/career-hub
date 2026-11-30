@@ -15,23 +15,19 @@ and in `.env.local`, never in git, chat, docs or memory.
 
 Known limit: an idle free-tier project pauses. That is acceptable for friends.
 
-## 2. Close sign-up, and set the Auth URLs
+## 2. Keep sign-up invite-only, and set the Auth URLs
 
-The app signs friends in with email links only. Sign-up is closed by the invite gate in `0001_hosted.sql`: a
-database trigger on `auth.users` (`enforce_invite_on_signup`) refuses any new account whose email is not in
-`invites`, and `requireUser()` refuses anyone whose invite is later removed.
-
-In **Authentication**:
+The app signs friends in with email links only. In **Authentication**:
 
 - **Sign-in providers:** keep Email on (sign-in links). Turn every other provider off: phone, every OAuth
   provider and anonymous sign-ins.
-- **Public sign-up: decide before turning it off.** The app creates a friend's account on their first sign-in
-  link (`signInWithOtp` with `shouldCreateUser: true` in `src/app/sign-in/actions.ts`), and
-  `npm run hosted-admin -- invite` only adds a row to `invites`; it does not create the account. If Supabase's
-  "Allow new users to sign up" switch is turned off, Supabase may refuse that first sign-in link for every
-  new friend, invited or not. **Open item:** until this is checked live, leave that switch on and rely on the
-  invite trigger, or change the code so the admin script creates the account. Check it on the first invite (section 7):
-  an invited email gets a link and an uninvited one does not.
+- **Sign-up: keep Supabase's "Allow new users to sign up" ON.** Accounts are created on a friend's first sign-in
+  link (`shouldCreateUser: true` in `src/app/sign-in/actions.ts`); `npm run hosted-admin -- invite` only adds a row
+  to `invites` and does not create the account. The `enforce_invite_on_signup` trigger (`0001_hosted.sql`) rejects
+  any new account whose email is not in `invites`, whatever the provider, so the trigger is the gate, and
+  `requireUser()` refuses anyone whose invite is later removed. Turning the switch off would likely refuse invited
+  friends too (not verified live). Verify on the first invite (section 7) that an invited email gets a link and an
+  uninvited one does not.
 - **URL configuration:**
   - **Site URL:** the deployed origin, for example `https://<site>` (the same value as `NEXT_PUBLIC_SITE_URL`).
   - **Redirect URLs (allow list):** add exactly `https://<site>/auth/callback`. Add nothing broader (no wildcards).
@@ -63,9 +59,12 @@ The deployed project must not include `.data/`, `data/`, `application-docs/`, `.
 `src/lib/security/vercelignore.test.ts` fails if any entry goes missing. No hosted code reads `data/` or `.data/`
 (`src/app/h/imports.test.ts` fails if hosted code reaches `node:fs`).
 
-`.vercelignore` applies to what the Vercel CLI uploads from this folder. `application-docs/` and `.mcp.json` are
-tracked in git, so if the Vercel project is connected to the Git repository instead, confirm in Vercel's current
-documentation that `.vercelignore` is honoured for Git deployments before the first deploy.
+**Deploy only with the Vercel CLI from this folder. Do not connect the Vercel project to the Git repository:**
+whether `.vercelignore` applies to Git deployments is unverified here, and the repository tracks personal files:
+`mount-sinai-ai-audit-and-senior-review.md` at the root, and in `application-docs/`: `README.md`,
+`archive/mount-sinai-application-draft.md`, `archive/mount-sinai-pushback-review.md`,
+`archive/portfolio-edit-proposals.md`, `archive/portfolio-push-review.md`, `build_accenture.py`,
+`build_application.py`, `build_role_resumes.py`, `build_rtx.py` and `lint_resume.py`.
 
 ## 5. Environment variables (names only)
 
@@ -95,9 +94,13 @@ models list in the Claude docs.
 
 ## 6. Deploy to Vercel
 
+**Blocker (2026-11-30):** `npm run build` exits 1 on Next.js 16.4.3 with SecurityFatalError (known vulnerability).
+Do not deploy until Task 20 (Next.js security upgrade) is done and the build passes.
+
 1. Check locally first: `npm test`, `npm run lint` and `npm run build` pass.
 2. Confirm section 3 is done for every migration the code uses.
-3. Deploy from this folder with the Vercel CLI (so `.vercelignore` applies), with the section 5 variables set.
+3. Deploy only with the Vercel CLI from this folder (so `.vercelignore` applies; never a Git-connected deploy, see
+   section 4), with the section 5 variables set.
 4. After deploy, check: `/` and any owner path return 404; `/sign-in` loads; `/h` without a session redirects to
    `/sign-in`.
 

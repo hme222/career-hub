@@ -38,7 +38,7 @@ export const TONE_INSTRUCTIONS: Record<DraftTone, string> = {
   friendly: "",
   firm: "Tone: firm. Be polite but more direct than a casual check-in: say plainly that you would like an update on where the application stands, without softening it away.",
   final:
-    "Tone: final check-in. Write a last, polite note: thank them, say you won't follow up again about this role, and that you'd still be glad to hear from them if anything changes, and leave the door open if things change. Keep it gracious, with no blame and no pressure.",
+    "Tone: final check-in. Write a last, polite note: thank them, say you won't follow up again about this role, and that you'd still be glad to hear from them if anything changes. Keep it gracious, with no blame and no pressure.",
 };
 
 export type DraftJob = { title: string; company: string; stage: string; appliedOn?: string; contactName?: string };

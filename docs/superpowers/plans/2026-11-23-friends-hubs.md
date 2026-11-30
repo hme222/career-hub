@@ -14,7 +14,7 @@
 
 - Read the relevant guide in `node_modules/next/dist/docs/` before writing Next.js code (AGENTS.md). Check how `proxy`, async `cookies()`, route handlers and Server Actions work in 16.4.
 - Invite-only: no open sign-up. Email sign-in links only. Adding to `invites` sends nothing; Hillary tells each friend herself.
-- Every friend data row has `user_id` and RLS; ordinary requests never use the service-role key. The service-role key is used only by `scripts/hosted-admin.ts` run locally.
+- Every friend data row has `user_id` and RLS; ordinary requests never use the service-role key. The service-role key is used by the owner's admin script (`scripts/hosted-admin.ts`, run locally) and, server-side only, by `src/lib/hosted/usage-client.ts` for the two usage RPCs.
 - Hosted profile stores the **standard tier only**. `owner` is always `{}`. Government IDs, financial identifiers and self-identification answers are never stored.
 - Friends add jobs by **pasting posting text only**. No server-side URL fetching in v1 (do not import `src/lib/discovery/page-reader.ts` from hosted code).
 - Friend chat data block contains only that user's own profile and pipeline rows.
@@ -257,7 +257,7 @@ Review focus: the version is a real patched release from a first-party source; v
 **Files:**
 - Create: `docs/hosted-setup.md`; Modify: `README.md` (short pointer), `CLAUDE.md` (one line naming `HUB_MODE=hosted` and `/h/*`)
 
-- [ ] **Step 1:** Write `docs/hosted-setup.md`: create the Supabase project, disable public sign-up, apply migrations, set env var names listed in Global Constraints, set `AI_CAP_PER_USER_CENTS` and `AI_CEILING_CENTS`, deploy to Vercel with `HUB_MODE=hosted`, first invite. State that the deployed project must not include `.data/`, `application-docs/` or `.mcp.json` (confirm via `.vercelignore`; create it if missing).
+- [ ] **Step 1:** Write `docs/hosted-setup.md`: create the Supabase project, keep Supabase sign-up on; the invite trigger is the gate (see docs/hosted-setup.md), apply migrations, set env var names listed in Global Constraints, set `AI_CAP_PER_USER_CENTS` and `AI_CEILING_CENTS`, deploy to Vercel with `HUB_MODE=hosted`, first invite. State that the deployed project must not include `.data/`, `application-docs/` or `.mcp.json` (confirm via `.vercelignore`; create it if missing).
 - [ ] **Step 2:** Run `npm test`, `npm run lint`, `npm run build` and `npm run test:rls`. Expected: all pass. Report real output.
 - [ ] **Step 3:** Run the Review Focus checks by hand with two test users on local Supabase and report each.
 - [ ] **Step 4: Stop for Hillary's approval** before creating the real Supabase project, deploying, or inviting anyone. Ask for the two cap amounts then.

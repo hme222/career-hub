@@ -94,7 +94,9 @@ describe("client components never reach the Claude call or the usage RPCs", () =
     // Proves the "use server" stop is what keeps clients clean: the notes action itself reaches friend-model.ts.
     const action = path.join(SRC, "app/h/jobs/notes-actions.ts");
     expect(directive(readFileSync(action, "utf8"))).toBe("use server");
-    expect(violations([action]).length).toBeGreaterThan(0);
+    // Transitive: notes-actions.ts, then src/lib/ai/summarize-notes.ts, then src/lib/ai/friend-model.ts.
+    const found = violations([action]);
+    expect(found.some((v) => v.endsWith("src/lib/ai/summarize-notes.ts -> src/lib/ai/friend-model.ts"))).toBe(true);
   });
 
   it("no client file, nor anything it imports within src/, imports the SDK, friend-model, cap or usage-client", () => {

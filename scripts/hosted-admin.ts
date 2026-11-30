@@ -2,7 +2,8 @@ import { createInterface } from "node:readline/promises";
 
 /**
  * Owner-only admin for the hosted hubs. Runs on the owner's machine, never in the deployed app.
- * This is the only place the service-role key is used. It sends nothing to anyone.
+ * The service-role key is used here (the owner's admin script) and, server-side only, by
+ * src/lib/hosted/usage-client.ts for the two usage RPCs. It sends nothing to anyone.
  */
 
 /** Tables holding a user_id column. Later tasks extend this one list. ai_usage is cleared separately. */

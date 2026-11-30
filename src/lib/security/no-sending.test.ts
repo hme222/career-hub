@@ -14,7 +14,8 @@ import { describe, expect, it } from "vitest";
 const SRC = path.resolve(__dirname, "../..");
 const ROOT = path.resolve(SRC, "..");
 const rel = (f: string) => path.relative(ROOT, f);
-const DIRS = ["app/h", "lib/hosted", "lib/ai"].map((d) => path.join(SRC, d));
+// sign-in and auth: the sign-in link goes out through the Supabase SDK (signInWithOtp), which is allowed.
+const DIRS = ["app/h", "app/sign-in", "app/auth", "lib/hosted", "lib/ai"].map((d) => path.join(SRC, d));
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -71,7 +72,7 @@ const files = DIRS.flatMap(walk);
 describe("hosted and AI code never sends anything", () => {
   it("covers the hosted pages, hosted lib and AI lib", () => {
     const names = files.map(rel);
-    for (const f of ["src/app/h/jobs/draft-actions.ts", "src/app/h/jobs/cover-letter-actions.ts", "src/lib/hosted/drafts.ts", "src/lib/ai/friend-model.ts", "src/lib/ai/draft-follow-up.ts"]) {
+    for (const f of ["src/app/h/jobs/draft-actions.ts", "src/app/h/jobs/cover-letter-actions.ts", "src/lib/hosted/drafts.ts", "src/lib/ai/friend-model.ts", "src/lib/ai/draft-follow-up.ts", "src/app/sign-in/actions.ts", "src/app/auth/callback/route.ts"]) {
       expect(names).toContain(f);
     }
   });
