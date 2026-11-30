@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FOLLOW_UP_DAYS } from "../jobs/pipeline";
 import { memoryStores } from "./memory";
-import { MAX_COVER_LETTER_CHARS, MAX_VOICE_CHARS } from "./types";
+import { INTERVIEW_CHANGED, INTERVIEW_FINISHED, MAX_ANSWER_CHARS, MAX_COVER_LETTER_CHARS, MAX_FEEDBACK_CHARS, MAX_TRANSCRIPT_TURNS, MAX_VOICE_CHARS, type InterviewTurn } from "./types";
 
 const job = { title: "UX Designer", company: "Acme", employerDomain: "acme.com", postingUrl: "https://acme.com/j/1", source: "manual" as const, stage: "saved" as const };
 
@@ -279,5 +279,85 @@ describe("memory voice", () => {
     const { voice } = memoryStores({ now: () => new Date("2026-11-24T10:00:00Z") });
     await voice.save("a", "mine");
     expect(await voice.getForExport("a")).toEqual({ sample: "mine", updatedAt: "2026-11-24T10:00:00.000Z" });
+  });
+});
+
+describe("memory interviews", () => {
+  const q: InterviewTurn = { role: "interviewer", text: "Why this role?" };
+  const a: InterviewTurn = { role: "candidate", text: "I like the users." };
+  async function setup() {
+    const s = memoryStores();
+    const j = await s.pipeline.add("a", job);
+    return { ...s, j };
+  }
+
+  it("start gives an empty, open interview on the user's own job; list is per user and per job, newest first", async () => {
+    const { interviews, pipeline, j } = await setup();
+    const j2 = await pipeline.add("a", { ...job, title: "Other", postingUrl: "https://acme.com/j/2" });
+    const first = await interviews.start("a", j.id);
+    expect(first).toMatchObject({ pipelineId: j.id, transcript: [], done: false });
+    expect(first.feedback).toBeUndefined();
+    const second = await interviews.start("a", j.id);
+    await interviews.start("a", j2.id);
+    expect((await interviews.list("a", j.id)).map((i) => i.id)).toEqual([second.id, first.id]);
+    expect(await interviews.list("b", j.id)).toEqual([]);
+    expect(await interviews.listAll("a")).toHaveLength(3);
+    expect(await interviews.listAll("b")).toEqual([]);
+  });
+
+  it("append adds turns when the transcript still has the expected length", async () => {
+    const { interviews, j } = await setup();
+    const i = await interviews.start("a", j.id);
+    const one = await interviews.append("a", i.id, 0, [q]);
+    expect(one.transcript).toEqual([q]);
+    const two = await interviews.append("a", i.id, 1, [a, q]);
+    expect(two.transcript).toEqual([q, a, q]);
+    expect(await interviews.get("a", i.id)).toEqual(two);
+  });
+
+  it("a stale expected length is refused and loses nothing: the race guard", async () => {
+    const { interviews, j } = await setup();
+    const i = await interviews.start("a", j.id);
+    await interviews.append("a", i.id, 0, [q]);
+    // Two tabs both read length 1; the first save wins, the second is refused instead of overwriting.
+    await interviews.append("a", i.id, 1, [{ role: "candidate", text: "tab one" }, q]);
+    await expect(interviews.append("a", i.id, 1, [{ role: "candidate", text: "tab two" }, q])).rejects.toThrow(INTERVIEW_CHANGED);
+    expect((await interviews.get("a", i.id))!.transcript.map((t) => t.text)).toEqual([q.text, "tab one", q.text]);
+    await expect(interviews.finish("a", i.id, 1, [a], "Feedback")).rejects.toThrow(INTERVIEW_CHANGED);
+  });
+
+  it("finish records the last turns and feedback; a finished interview refuses further appends", async () => {
+    const { interviews, j } = await setup();
+    const i = await interviews.start("a", j.id);
+    await interviews.append("a", i.id, 0, [q]);
+    const done = await interviews.finish("a", i.id, 1, [a], "Your answer named a real result.");
+    expect(done).toMatchObject({ done: true, feedback: "Your answer named a real result.", transcript: [q, a] });
+    await expect(interviews.append("a", i.id, 2, [q])).rejects.toThrow(INTERVIEW_FINISHED);
+    await expect(interviews.finish("a", i.id, 2, [], "again")).rejects.toThrow(INTERVIEW_FINISHED);
+  });
+
+  it("user B cannot read, append to or finish user A's interview, or start one on A's job", async () => {
+    const { interviews, j } = await setup();
+    await expect(interviews.start("b", j.id)).rejects.toThrow(/not found/i);
+    const i = await interviews.start("a", j.id);
+    expect(await interviews.get("b", i.id)).toBeNull();
+    await expect(interviews.append("b", i.id, 0, [q])).rejects.toThrow(/Interview not found/);
+    await expect(interviews.finish("b", i.id, 0, [], "x")).rejects.toThrow(/Interview not found/);
+    expect((await interviews.get("a", i.id))!.transcript).toEqual([]);
+  });
+
+  it("refuses over-long or empty turns, bad roles, over-long feedback and too many turns, naming the field only", async () => {
+    const { interviews, j } = await setup();
+    const i = await interviews.start("a", j.id);
+    const long = await interviews.append("a", i.id, 0, [{ role: "candidate", text: "secret".repeat(MAX_ANSWER_CHARS) }]).catch((e: Error) => e);
+    expect((long as Error).message).toMatch(/text/);
+    expect((long as Error).message).not.toContain("secret");
+    await expect(interviews.append("a", i.id, 0, [{ role: "candidate", text: "  " }])).rejects.toThrow(/text/);
+    await expect(interviews.append("a", i.id, 0, [{ role: "boss" as never, text: "x" }])).rejects.toThrow(/role/);
+    await expect(interviews.finish("a", i.id, 0, [], "f".repeat(MAX_FEEDBACK_CHARS + 1))).rejects.toThrow(/feedback/);
+    await expect(interviews.finish("a", i.id, 0, [], "  ")).rejects.toThrow(/feedback/);
+    const many = Array.from({ length: MAX_TRANSCRIPT_TURNS + 1 }, () => q);
+    await expect(interviews.append("a", i.id, 0, many)).rejects.toThrow(/transcript/);
+    expect((await interviews.get("a", i.id))!.transcript).toEqual([]);
   });
 });

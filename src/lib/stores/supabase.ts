@@ -8,7 +8,8 @@ import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import { ProfileSchema } from "../profile/schema";
 import { fetchAll } from "./paging";
 import { approveMove, checkBody, EDIT_STATUS } from "./approval";
-import { MAX_COVER_LETTER_CHARS, MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, MAX_VOICE_CHARS, type ApprovableText, type ApprovalStatus, type CoverLetterStore, type VoiceStore, type ChatStore, type DraftStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
+import { checkFeedback, checkLength, checkTurns, toTurns } from "./interview-rules";
+import { MAX_COVER_LETTER_CHARS, MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, MAX_VOICE_CHARS, INTERVIEW_CHANGED, INTERVIEW_FINISHED, type ApprovableText, type Interview, type InterviewStore, type InterviewTurn, type ApprovalStatus, type CoverLetterStore, type VoiceStore, type ChatStore, type DraftStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /**
  * Hosted stores on Supabase. They take the USER-SCOPED client (the signed-in friend's own
@@ -463,5 +464,94 @@ export function supabaseStores(client: SupabaseClient): Stores {
     },
   };
 
-  return { profile, pipeline, chats, notes, drafts, coverLetters, voice };
+  type InterviewRow = Row & { transcript: unknown; done: unknown };
+  const toInterview = (r: InterviewRow): Interview => ({
+    id: r.id as string,
+    pipelineId: r.pipeline_id as number,
+    transcript: toTurns(r.transcript),
+    done: r.done === true,
+    ...(r.feedback ? { feedback: r.feedback as string } : {}),
+    createdAt: iso(r.created_at),
+  });
+
+  /**
+   * Practice interviews (mock_interviews). Every write is guarded by turn_count, which the database keeps equal
+   * to the transcript's length: the update matches only while the row still has the length the caller read and
+   * is not done, so a racing tab gets INTERVIEW_CHANGED instead of silently overwriting the other tab's turn.
+   */
+  const interviewWrite = async (u: UserId, id: string, expected: number, turns: InterviewTurn[], finish?: { feedback: string }): Promise<Interview> => {
+    requireUser(u);
+    if (!UUID.test(id)) throw new Error("Interview not found.");
+    if (!Number.isSafeInteger(expected) || expected < 0) throw new Error(INTERVIEW_CHANGED);
+    if (finish) checkFeedback(finish.feedback);
+    checkTurns(turns);
+    const { data: cur, error: readError } = await client.from("mock_interviews").select("*").eq("user_id", u).eq("id", id).maybeSingle();
+    if (readError) throw fail("Interview read", readError);
+    if (!cur) throw new Error("Interview not found.");
+    const row = toInterview(cur as InterviewRow);
+    if (row.done) throw new Error(INTERVIEW_FINISHED);
+    if ((cur as Row).turn_count !== expected || row.transcript.length !== expected) throw new Error(INTERVIEW_CHANGED);
+    checkLength(expected + turns.length);
+    const transcript = [...row.transcript, ...turns.map((t) => ({ role: t.role, text: t.text }))];
+    const patch = { transcript, turn_count: transcript.length, ...(finish ? { done: true, feedback: finish.feedback } : {}) };
+    const { data, error } = await client
+      .from("mock_interviews")
+      .update(patch)
+      .eq("user_id", u)
+      .eq("id", id)
+      .eq("turn_count", expected)
+      .eq("done", false)
+      .select("*");
+    if (error) throw fail(finish ? "Interview finish" : "Interview append", error);
+    // No row matched: another tab saved a turn (or finished it) between our read and this write.
+    if (!data?.[0]) throw new Error(INTERVIEW_CHANGED);
+    return toInterview(data[0] as InterviewRow);
+  };
+
+  const interviews: InterviewStore = {
+    async start(u, pipelineId) {
+      requireUser(u);
+      requireId(pipelineId);
+      // transcript, turn_count, done and feedback take their column defaults: the grant lets a user insert no other value.
+      const { data, error } = await client.from("mock_interviews").insert({ user_id: u, pipeline_id: pipelineId }).select("*").single();
+      if (error) {
+        // The composite foreign key only matches this user's own job rows.
+        if (error.code === "23503") throw new Error(`Job ${pipelineId} not found.`);
+        throw fail("Interview start", error);
+      }
+      return toInterview(data as InterviewRow);
+    },
+    append(u, id, expected, turns) {
+      return interviewWrite(u, id, expected, turns);
+    },
+    finish(u, id, expected, turns, feedback) {
+      return interviewWrite(u, id, expected, turns, { feedback });
+    },
+    async get(u, id) {
+      requireUser(u);
+      if (!UUID.test(id)) return null;
+      const { data, error } = await client.from("mock_interviews").select("*").eq("user_id", u).eq("id", id).maybeSingle();
+      if (error) throw fail("Interview read", error);
+      return data ? toInterview(data as InterviewRow) : null;
+    },
+    async list(u, pipelineId) {
+      requireUser(u);
+      if (!Number.isSafeInteger(pipelineId) || pipelineId <= 0) return [];
+      const rows = await fetchAll<InterviewRow>(
+        (from, to) => client.from("mock_interviews").select("*").eq("user_id", u).eq("pipeline_id", pipelineId).order("created_at", { ascending: false }).order("id").range(from, to),
+        (e) => fail("Interview list", e),
+      );
+      return rows.map(toInterview);
+    },
+    async listAll(u) {
+      requireUser(u);
+      const rows = await fetchAll<InterviewRow>(
+        (from, to) => client.from("mock_interviews").select("*").eq("user_id", u).order("created_at").order("id").range(from, to),
+        (e) => fail("Interview list", e),
+      );
+      return rows.map(toInterview);
+    },
+  };
+
+  return { profile, pipeline, chats, notes, drafts, coverLetters, voice, interviews };
 }

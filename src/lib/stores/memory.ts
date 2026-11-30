@@ -7,7 +7,8 @@ import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import type { Profile } from "../profile/schema";
 import { approveMove, checkBody, createdText, editedText } from "./approval";
-import { MAX_COVER_LETTER_CHARS, MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, MAX_VOICE_CHARS, type ApprovableText, type CoverLetterStore, type VoiceExport, type VoiceStore, type ChatStore, type DraftStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
+import { checkFeedback, checkLength, checkTurns } from "./interview-rules";
+import { MAX_COVER_LETTER_CHARS, MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, MAX_VOICE_CHARS, INTERVIEW_CHANGED, INTERVIEW_FINISHED, type ApprovableText, type Interview, type InterviewStore, type InterviewTurn, type CoverLetterStore, type VoiceExport, type VoiceStore, type ChatStore, type DraftStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /** In-memory stores for tests: same per-user rules as the hosted database, nothing written to disk. */
 
@@ -202,5 +203,50 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
     },
   };
 
-  return { profile, pipeline, chats, notes, drafts, coverLetters, voice };
+  /** Practice interviews: the same expected-length guard as the database store, so a lost race is tested here too. */
+  const interviewRows = new Map<UserId, Interview[]>();
+  const interviewsOf = (u: UserId) => interviewRows.get(u) ?? [];
+  const copy = (i: Interview): Interview => ({ ...i, transcript: i.transcript.map((t) => ({ ...t })) });
+  const guarded = (u: UserId, id: string, expected: number, turns: InterviewTurn[]): Interview => {
+    checkTurns(turns);
+    const cur = interviewsOf(u).find((i) => i.id === id);
+    if (!cur) throw new Error("Interview not found.");
+    if (cur.done) throw new Error(INTERVIEW_FINISHED);
+    if (cur.transcript.length !== expected) throw new Error(INTERVIEW_CHANGED);
+    checkLength(expected + turns.length);
+    return cur;
+  };
+  const save = (u: UserId, next: Interview) => {
+    interviewRows.set(u, interviewsOf(u).map((i) => (i.id === next.id ? next : i)));
+    return copy(next);
+  };
+  const interviews: InterviewStore = {
+    async start(u, pipelineId) {
+      if (!(await pipeline.get(u, pipelineId))) throw new Error(`Job ${pipelineId} not found.`);
+      const i: Interview = { id: randomUUID(), pipelineId, transcript: [], done: false, createdAt: now().toISOString() };
+      interviewRows.set(u, [...interviewsOf(u), i]);
+      return copy(i);
+    },
+    async append(u, id, expected, turns) {
+      const cur = guarded(u, id, expected, turns);
+      return save(u, { ...cur, transcript: [...cur.transcript, ...turns.map((t) => ({ role: t.role, text: t.text }))] });
+    },
+    async finish(u, id, expected, turns, feedback) {
+      checkFeedback(feedback);
+      const cur = guarded(u, id, expected, turns);
+      return save(u, { ...cur, transcript: [...cur.transcript, ...turns.map((t) => ({ role: t.role, text: t.text }))], done: true, feedback });
+    },
+    async get(u, id) {
+      const i = interviewsOf(u).find((x) => x.id === id);
+      return i ? copy(i) : null;
+    },
+    async list(u, pipelineId) {
+      return interviewsOf(u).filter((i) => i.pipelineId === pipelineId).toReversed().toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map(copy);
+    },
+    async listAll(u) {
+      return interviewsOf(u).toSorted((a, b) => a.createdAt.localeCompare(b.createdAt)).map(copy);
+    },
+  };
+
+  return { profile, pipeline, chats, notes, drafts, coverLetters, voice, interviews };
 }

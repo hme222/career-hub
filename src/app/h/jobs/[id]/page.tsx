@@ -6,6 +6,7 @@ import { fitCheck } from "@/lib/fit/check";
 import { listingCheck } from "@/lib/fit/listing";
 import { coverLetterEligibility } from "@/lib/hosted/cover-letters";
 import { eligibleForDraft } from "@/lib/hosted/drafts";
+import { interviewEligibility } from "@/lib/hosted/interviews";
 import { closedReasonOf, CLOSED_REASONS, jobFlags } from "@/lib/hosted/jobs-view";
 import { emptyProfile } from "@/lib/hosted/profile";
 import { guardPostingText } from "@/lib/security/posting-guard";
@@ -14,6 +15,7 @@ import { FitPanel } from "../../fit-panel";
 import { FlagBadges, formatDate, Loading, StageBadge } from "../../ui";
 import { CoverLetterList, RequestCoverLetterForm } from "./cover-letters-ui";
 import { DraftList, RequestDraftForm } from "./drafts-ui";
+import { PracticeInterview } from "./interview-ui";
 import { NotesForm } from "./notes-form";
 
 /** One job, found by id among the signed-in user's own rows. An id that is not theirs is simply not found, and goes back to the list. */
@@ -35,6 +37,8 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
   const drafts = await stores.drafts.list(user.id, job.id);
   const letters = await stores.coverLetters.list(user.id, job.id);
   const letterGate = coverLetterEligibility(job, profile);
+  const interviews = await stores.interviews.list(user.id, job.id);
+  const interviewGate = interviewEligibility(job);
   const eligible = await eligibleForDraft(stores, user.id, job.id, today);
 
   return (
@@ -122,6 +126,11 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
         <p className="mt-2 text-sm text-[var(--muted)]">Every letter starts as a draft. Check it against your real experience, edit it, approve it, then copy it and send it yourself: this hub never sends anything.</p>
         <RequestCoverLetterForm jobId={job.id} eligible={letterGate.eligible} reason={letterGate.eligible ? undefined : letterGate.reason} />
         <CoverLetterList letters={letters} jobId={job.id} />
+      </section>
+
+      <section aria-labelledby="interview-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">
+        <h2 id="interview-h" className="font-display text-2xl font-medium">Practice interview</h2>
+        <PracticeInterview jobId={job.id} eligible={interviewGate.eligible} reason={interviewGate.eligible ? undefined : interviewGate.reason} interviews={interviews} />
       </section>
     </>
   );

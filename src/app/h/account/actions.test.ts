@@ -134,7 +134,7 @@ describe("exportMyData", () => {
 
     const text = await exportMyData();
     const data = JSON.parse(text) as Record<string, unknown>;
-    expect(Object.keys(data).sort()).toEqual(["chats", "coverLetters", "drafts", "exportedAt", "jobs", "notes", "profile", "voice"]);
+    expect(Object.keys(data).sort()).toEqual(["chats", "coverLetters", "drafts", "exportedAt", "interviews", "jobs", "notes", "profile", "voice"]);
     expect(text).toContain("Sam");
     expect(text).toContain("Acme");
     expect(text).toContain("what next?");
@@ -152,6 +152,7 @@ describe("exportMyData", () => {
     expect(data.notes).toEqual([]);
     expect(data.drafts).toEqual([]);
     expect(data.coverLetters).toEqual([]);
+    expect(data.interviews).toEqual([]);
   });
 
   it("includes the user's own notes and drafts and none of another user's, with no user_id keys", async () => {
@@ -208,6 +209,33 @@ describe("exportMyData voice section", () => {
     expect(typeof data.voice.updatedAt).toBe("string");
     expect(Object.keys(data.voice).sort()).toEqual(["sample", "updatedAt"]);
     expect(text).not.toContain("other-voice-sample");
+    for (const banned of ["user-1", "user-2", "user_id", "userId"]) expect(text).not.toContain(banned);
+  });
+});
+
+describe("exportMyData interviews section", () => {
+  it("holds the user's own interviews with transcript and feedback, never another user's, with no user_id keys", async () => {
+    const mine = await h.stores.pipeline.add("user-1", posting);
+    const i = await h.stores.interviews.start("user-1", mine.id);
+    await h.stores.interviews.append("user-1", i.id, 0, [{ role: "interviewer", text: "my-question" }]);
+    await h.stores.interviews.finish("user-1", i.id, 1, [{ role: "candidate", text: "my-answer" }], "my-feedback");
+    await h.stores.interviews.start("user-1", mine.id);
+    const theirs = await h.stores.pipeline.add("user-2", { ...posting, company: "OtherCo", postingUrl: "https://other.test/1" });
+    const o = await h.stores.interviews.start("user-2", theirs.id);
+    await h.stores.interviews.append("user-2", o.id, 0, [{ role: "interviewer", text: "other-question" }]);
+
+    const text = await exportMyData();
+    const data = JSON.parse(text) as { interviews: Record<string, unknown>[] };
+    expect(data.interviews).toHaveLength(2);
+    expect(data.interviews[0]).toMatchObject({
+      pipelineId: mine.id,
+      done: true,
+      feedback: "my-feedback",
+      transcript: [{ role: "interviewer", text: "my-question" }, { role: "candidate", text: "my-answer" }],
+    });
+    expect(typeof data.interviews[0].createdAt).toBe("string");
+    expect(data.interviews[1]).toMatchObject({ done: false, transcript: [] });
+    expect(text).not.toContain("other-question");
     for (const banned of ["user-1", "user-2", "user_id", "userId"]) expect(text).not.toContain(banned);
   });
 });

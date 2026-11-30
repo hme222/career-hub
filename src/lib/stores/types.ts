@@ -119,4 +119,43 @@ export interface VoiceStore {
   remove(u: UserId): Promise<void>;
 }
 
-export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore; drafts: DraftStore; coverLetters: CoverLetterStore; voice: VoiceStore };
+/** Questions in one practice interview; after the last one is answered, the next turn is the feedback. */
+export const MAX_QUESTIONS = 6;
+/** Longest answer kept (characters); longer answers are cut to this, never refused. */
+export const MAX_ANSWER_CHARS = 2000;
+/** Longest interviewer question kept (characters). */
+export const MAX_QUESTION_CHARS = 1000;
+/** Longest feedback kept (characters); the database enforces the same number. */
+export const MAX_FEEDBACK_CHARS = 4000;
+/** Most turns one transcript may hold; the database enforces the same number (2 * MAX_QUESTIONS + 2). */
+export const MAX_TRANSCRIPT_TURNS = 2 * MAX_QUESTIONS + 2;
+/** Thrown by append and finish when the transcript changed since it was read (another tab saved a turn first). */
+export const INTERVIEW_CHANGED = "This interview changed in another tab. Reload to continue.";
+/** Thrown by append and finish on an interview that already has its feedback. */
+export const INTERVIEW_FINISHED = "This interview is finished. Start a new one to practise again.";
+
+export type InterviewTurn = { role: "interviewer" | "candidate"; text: string };
+export type Interview = { id: string; pipelineId: number; transcript: InterviewTurn[]; done: boolean; feedback?: string; createdAt: string };
+
+/**
+ * Practice interviews on one job. Nothing is sent anywhere: the friend answers questions here and reads the feedback.
+ * append and finish take `expected`, the transcript length the caller read: the write happens only if the stored
+ * transcript still has exactly that many turns and is not finished, so two tabs racing can never silently drop a turn
+ * (the loser gets INTERVIEW_CHANGED). Turn and feedback errors name the field, never the text.
+ */
+export interface InterviewStore {
+  /** A new, empty, open interview on one of this user's own jobs; throws "Job N not found." for any other job id. */
+  start(u: UserId, pipelineId: number): Promise<Interview>;
+  /** Adds turns; throws "Interview not found." for another user's interview, INTERVIEW_FINISHED, or INTERVIEW_CHANGED. */
+  append(u: UserId, id: string, expected: number, turns: InterviewTurn[]): Promise<Interview>;
+  /** Adds the last turns and the feedback and marks it done, with the same guards as append. */
+  finish(u: UserId, id: string, expected: number, turns: InterviewTurn[], feedback: string): Promise<Interview>;
+  /** One of the user's own interviews, or null. */
+  get(u: UserId, id: string): Promise<Interview | null>;
+  /** The user's interviews on one job, newest first; empty for a job that is not theirs. */
+  list(u: UserId, pipelineId: number): Promise<Interview[]>;
+  /** Every interview the user has, oldest first (for the account export). */
+  listAll(u: UserId): Promise<Interview[]>;
+}
+
+export type Stores = { profile: ProfileStore; pipeline: PipelineStore; chats: ChatStore; notes: NoteStore; drafts: DraftStore; coverLetters: CoverLetterStore; voice: VoiceStore; interviews: InterviewStore };

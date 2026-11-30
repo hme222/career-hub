@@ -929,3 +929,112 @@ describe("cover_letters (0006_cover_letters.sql)", () => {
     expect((await G.client.from("cover_letters").select("id").eq("pipeline_id", gJobId)).data).toEqual([]);
   });
 });
+
+// Needs 0007_mock_interviews.sql applied. Until it is, these fail with PGRST205 (no such table).
+describe("mock_interviews (0007_mock_interviews.sql)", () => {
+  let G: Actor;
+  let H: Actor;
+  let gJobId: number;
+  let hJobId: number;
+  let hInterviewId: string;
+  const question = { role: "interviewer" as const, text: "Why this role?" };
+
+  beforeAll(async () => {
+    G = await makeActor("interview-g");
+    H = await makeActor("interview-h");
+    const gj = await G.client.from("pipeline_items").insert(job(G.id, "interview-g-1")).select("id").single();
+    expect(gj.error).toBeNull();
+    gJobId = gj.data!.id;
+    const hj = await H.client.from("pipeline_items").insert(job(H.id, "interview-h-1")).select("id").single();
+    expect(hj.error).toBeNull();
+    hJobId = hj.data!.id;
+    const sh = supabaseStores(H.client);
+    hInterviewId = (await sh.interviews.start(H.id, hJobId)).id;
+    await sh.interviews.append(H.id, hInterviewId, 0, [question]);
+  });
+
+  it("a user can start, append to, finish and list own interviews through the store; a new one is empty and open", async () => {
+    const sg = supabaseStores(G.client);
+    const started = await sg.interviews.start(G.id, gJobId);
+    expect(started).toMatchObject({ pipelineId: gJobId, transcript: [], done: false });
+    const one = await sg.interviews.append(G.id, started.id, 0, [{ role: "interviewer", text: "Q1" }]);
+    expect(one.transcript).toEqual([{ role: "interviewer", text: "Q1" }]);
+    // The race guard: a stale expected length is refused and changes nothing.
+    await expect(sg.interviews.append(G.id, started.id, 0, [{ role: "interviewer", text: "stale" }])).rejects.toThrow(/another tab/);
+    const done = await sg.interviews.finish(G.id, started.id, 1, [{ role: "candidate", text: "A1" }], "Feedback.");
+    expect(done).toMatchObject({ done: true, feedback: "Feedback.", transcript: [{ role: "interviewer", text: "Q1" }, { role: "candidate", text: "A1" }] });
+    await expect(sg.interviews.append(G.id, started.id, 2, [{ role: "interviewer", text: "Q2" }])).rejects.toThrow(/finished/);
+    expect((await sg.interviews.list(G.id, gJobId)).map((i) => i.id)).toContain(started.id);
+    expect((await sg.interviews.listAll(G.id)).map((i) => i.id)).toContain(started.id);
+  });
+
+  it("an authenticated user cannot insert an interview that is already done or has a transcript", async () => {
+    const done = await G.client.from("mock_interviews").insert({ user_id: G.id, pipeline_id: gJobId, done: true, feedback: "x" });
+    expect(done.error?.code).toBe("42501");
+    const filled = await G.client.from("mock_interviews").insert({ user_id: G.id, pipeline_id: gJobId, transcript: [question] });
+    expect(filled.error?.code).toBe("42501");
+  });
+
+  it("G cannot read H's interview", async () => {
+    const byUser = await G.client.from("mock_interviews").select("id").eq("user_id", H.id);
+    expect(byUser.error).toBeNull();
+    expect(byUser.data).toEqual([]);
+    expect((await G.client.from("mock_interviews").select("id").eq("id", hInterviewId)).data).toEqual([]);
+    const sg = supabaseStores(G.client);
+    expect(await sg.interviews.get(G.id, hInterviewId)).toBeNull();
+    expect(await sg.interviews.list(G.id, hJobId)).toEqual([]);
+  });
+
+  it("G cannot append to or finish H's interview, and H's interview is unchanged", async () => {
+    const upd = await G.client.from("mock_interviews").update({ transcript: [question, { role: "candidate", text: "hijack" }], turn_count: 2 }).eq("id", hInterviewId).select("id");
+    expect(upd.error).toBeNull();
+    expect(upd.data).toEqual([]);
+    const fin = await G.client.from("mock_interviews").update({ done: true, feedback: "hijack" }).eq("id", hInterviewId).select("id");
+    expect(fin.data).toEqual([]);
+    const sg = supabaseStores(G.client);
+    await expect(sg.interviews.append(G.id, hInterviewId, 1, [{ role: "candidate", text: "hijack" }])).rejects.toThrow(/not found/i);
+    await expect(sg.interviews.finish(G.id, hInterviewId, 1, [], "hijack")).rejects.toThrow(/not found/i);
+    const { data } = await H.client.from("mock_interviews").select("transcript,done,feedback").eq("id", hInterviewId);
+    expect(data).toEqual([{ transcript: [question], done: false, feedback: null }]);
+  });
+
+  it("G cannot start an interview on H's job, with either user_id", async () => {
+    const asSelf = await G.client.from("mock_interviews").insert({ user_id: G.id, pipeline_id: hJobId });
+    expect(asSelf.error?.code).toBe("23503");
+    const asOther = await G.client.from("mock_interviews").insert({ user_id: H.id, pipeline_id: hJobId });
+    expect(asOther.error).not.toBeNull();
+    await expect(supabaseStores(G.client).interviews.start(G.id, hJobId)).rejects.toThrow(/not found/i);
+  });
+
+  it("the database refuses feedback on an open interview, a wrong turn count, over-long feedback, too many turns, and any change once done", async () => {
+    const e = await H.client.from("mock_interviews").insert({ user_id: H.id, pipeline_id: hJobId }).select("id").single();
+    expect(e.error).toBeNull();
+    const id = e.data!.id;
+    expect((await H.client.from("mock_interviews").update({ feedback: "early" }).eq("id", id)).error?.code).toBe("23514");
+    expect((await H.client.from("mock_interviews").update({ transcript: [question] }).eq("id", id)).error?.code).toBe("23514");
+    expect((await H.client.from("mock_interviews").update({ done: true, feedback: "x".repeat(4001) }).eq("id", id)).error?.code).toBe("23514");
+    const many = Array.from({ length: 15 }, () => question);
+    expect((await H.client.from("mock_interviews").update({ transcript: many, turn_count: 15 }).eq("id", id)).error?.code).toBe("23514");
+    const huge = [{ role: "candidate", text: "x".repeat(300_000) }];
+    expect((await H.client.from("mock_interviews").update({ transcript: huge, turn_count: 1 }).eq("id", id)).error?.code).toBe("23514");
+    expect((await H.client.from("mock_interviews").update({ done: true, feedback: "Fine." }).eq("id", id)).error).toBeNull();
+    expect((await H.client.from("mock_interviews").update({ done: false, feedback: null }).eq("id", id)).error?.code).toBe("23514");
+    expect((await H.client.from("mock_interviews").update({ transcript: [question], turn_count: 1 }).eq("id", id)).error?.code).toBe("23514");
+  });
+
+  it("service_role can select and delete interviews; authenticated cannot delete", async () => {
+    const sel = await admin.from("mock_interviews").select("id").eq("user_id", H.id);
+    expect(sel.error).toBeNull();
+    expect(sel.data!.length).toBeGreaterThan(0);
+    const del = await H.client.from("mock_interviews").delete().eq("user_id", H.id);
+    expect(del.error?.code).toBe("42501");
+    expect((await admin.from("mock_interviews").delete().eq("user_id", H.id)).error).toBeNull();
+    expect((await admin.from("mock_interviews").select("id").eq("user_id", H.id)).data).toEqual([]);
+  });
+
+  it("deleting the pipeline row deletes its interviews", async () => {
+    expect((await G.client.from("mock_interviews").select("id").eq("pipeline_id", gJobId)).data!.length).toBeGreaterThan(0);
+    expect((await G.client.from("pipeline_items").delete().eq("id", gJobId)).error).toBeNull();
+    expect((await G.client.from("mock_interviews").select("id").eq("pipeline_id", gJobId)).data).toEqual([]);
+  });
+});
