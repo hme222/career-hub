@@ -166,7 +166,13 @@ export async function getPostings(
     }
   };
   if (todo.length) {
-    await Promise.all(Array.from({ length: concurrency }, worker));
+    // A posting read already under way when the budget runs out (an API try plus
+    // a page read with redirects can take most of a minute) is not waited for;
+    // that posting is read again on a later load.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const outOfTime = new Promise<void>((resolve) => (timer = setTimeout(resolve, budgetMs)));
+    await Promise.race([Promise.all(Array.from({ length: concurrency }, worker)), outOfTime]);
+    clearTimeout(timer);
     await savePostingCache(cache);
   }
   const out = new Map<string, string>();

@@ -46,10 +46,29 @@ async function readCache(): Promise<BoardResult | null> {
   }
 }
 
-/** Matching roles from the board: the cached copy if it is under six hours old, otherwise a fresh read. If every request fails, the older copy (or nothing). */
-export async function getBoardListings(now: Date = new Date()): Promise<BoardResult> {
+let reading: Promise<BoardResult> | null = null;
+
+/**
+ * Matching roles from the board: the cached copy if it is under six hours old,
+ * otherwise a fresh read. If every request fails, the older copy (or nothing).
+ * With `waitMs`, a fresh read that takes longer returns the older copy (or
+ * nothing) at that point and keeps going, so the next load finds it cached.
+ */
+export async function getBoardListings(now: Date = new Date(), opts: { waitMs?: number } = {}): Promise<BoardResult> {
   const cached = await readCache();
   if (cached && now.getTime() - Date.parse(cached.fetchedAt) < TTL_MS) return cached;
+  // One read at a time: a reload during a slow read waits for that read instead of asking the board again.
+  const read = (reading ??= readBoard(now, cached).finally(() => (reading = null)));
+  if (opts.waitMs === undefined) return read;
+  read.catch(() => {}); // finishes in the background; it saves its own cache
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const fallback = new Promise<BoardResult>((resolve) => {
+    timer = setTimeout(() => resolve(cached ?? { listings: [], suspicious: 0, fetchedAt: "", failed: 0 }), opts.waitMs);
+  });
+  return Promise.race([read, fallback]).finally(() => clearTimeout(timer));
+}
+
+async function readBoard(now: Date, cached: BoardResult | null): Promise<BoardResult> {
   const listings: Listing[] = [];
   let suspicious = 0;
   let failed = 0;

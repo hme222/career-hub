@@ -53,6 +53,10 @@ async function query(kind: string, extra: Record<string, string>) {
   const res = await fetch(`https://api.vercel.com/v1/query/web-analytics/${kind}?${p}`, {
     headers: { Authorization: `Bearer ${process.env.VERCEL_TOKEN}` },
     cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  }).catch((e: unknown) => {
+    if (e instanceof Error && e.name === "TimeoutError") throw new Error("Vercel Analytics did not answer within 10 seconds");
+    throw e;
   });
   if (!res.ok) throw new Error(`Vercel Analytics error ${res.status}`);
   return (await res.json()).data;

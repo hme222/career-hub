@@ -1,5 +1,5 @@
 import { loadDismissed, type Dismissed } from "./dismissed";
-import { accessToken, type MailItem, type MailStatus } from "./gmail";
+import { accessToken, GOOGLE_TIMEOUT_MS, type MailItem, type MailStatus } from "./gmail";
 
 /**
  * Decides whether a job email still needs an answer. An email leaves "Needs an
@@ -79,15 +79,27 @@ export function splitNeedsAnswer(items: MailItem[], states: Map<string, ThreadSt
   return { open: open.toSorted(byDate), hidden: hidden.toSorted((a, b) => byDate(a.m, b.m)) };
 }
 
-export async function getNeedsAnswer(items: MailItem[], fetchImpl: typeof fetch = fetch, dismissedFile?: string): Promise<NeedsAnswer> {
+/**
+ * Reads each offer or interview thread to see whether you answered. `token` is
+ * the access token the page already has; without one it asks for its own. A
+ * thread that fails or takes longer than `timeoutMs` stays open.
+ */
+export async function getNeedsAnswer(
+  items: MailItem[],
+  fetchImpl: typeof fetch = fetch,
+  dismissedFile?: string,
+  opts: { token?: string; timeoutMs?: number } = {},
+): Promise<NeedsAnswer> {
   const threadIds = [...new Set(items.filter((m) => NEEDS.includes(m.status)).map((m) => m.threadId))];
   const states = new Map<string, ThreadState | null>();
   if (threadIds.length) {
-    const headers = { Authorization: `Bearer ${await accessToken()}` };
+    const headers = { Authorization: `Bearer ${opts.token ?? (await accessToken())}` };
+    const timeoutMs = opts.timeoutMs ?? GOOGLE_TIMEOUT_MS;
     await Promise.all(
       threadIds.map(async (id) => {
         try {
-          const r = await fetchImpl(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}?format=minimal`, { headers, cache: "no-store" });
+          const signal = AbortSignal.timeout(timeoutMs);
+          const r = await fetchImpl(`https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(id)}?format=minimal`, { headers, cache: "no-store", signal });
           states.set(id, r.ok ? threadState((await r.json()).messages ?? []) : null);
         } catch {
           states.set(id, null);

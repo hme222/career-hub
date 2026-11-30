@@ -1,4 +1,4 @@
-import { accessToken } from "./gmail";
+import { accessToken, gmailJson, gmailJsonOrNull } from "./gmail";
 
 /**
  * Email with admissions offices for UX and design programs: the mail you sent
@@ -159,23 +159,22 @@ type GmailMsg = { snippet?: string; internalDate?: string; labelIds?: string[]; 
 
 /** Admissions threads from Gmail, newest first. Throws ReauthRequired through accessToken when Google needs a new sign-in. */
 export async function getAdmissions(today: string): Promise<AdmissionsThread[]> {
-  const headers = { Authorization: `Bearer ${await accessToken()}` };
+  const token = await accessToken();
   const lists = await Promise.all(
     QUERIES.map(async (q) => {
-      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/threads?${new URLSearchParams({ q, maxResults: "40" })}`, { headers, cache: "no-store" });
-      if (!r.ok) throw new Error(`Gmail admissions error ${r.status}`);
-      return ((await r.json()).threads ?? []) as { id: string }[];
+      const r = await gmailJson<{ threads?: { id: string }[] }>(`https://gmail.googleapis.com/gmail/v1/users/me/threads?${new URLSearchParams({ q, maxResults: "40" })}`, token, "Gmail admissions");
+      return r.threads ?? [];
     }),
   );
   const ids = [...new Set(lists.flat().map((t) => t.id))];
   const threads = await Promise.all(
     ids.map(async (id): Promise<AdmissionsThread | null> => {
-      const r = await fetch(
+      const r = await gmailJsonOrNull<{ messages?: GmailMsg[] }>(
         `https://gmail.googleapis.com/gmail/v1/users/me/threads/${id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=List-Unsubscribe`,
-        { headers, cache: "no-store" },
+        token,
       );
-      if (!r.ok) return null;
-      const msgs: AdmissionsMsg[] = (((await r.json()).messages ?? []) as GmailMsg[]).map((m) => {
+      if (!r) return null;
+      const msgs: AdmissionsMsg[] = (r.messages ?? []).map((m) => {
         const h = (n: string) => m.payload?.headers?.find((x) => x.name.toLowerCase() === n.toLowerCase())?.value ?? "";
         return {
           from: h("From"),

@@ -15,8 +15,10 @@ const ACCOUNT = "owner";
 const NOT_FOUND = 44;
 
 const execFileAsync = promisify(execFile);
+/** A Keychain that is locked or waiting on a permission prompt must not hold the dashboard. */
+export const KEYCHAIN_TIMEOUT_MS = 15_000;
 const defaultRunner: Runner = async (cmd, args) => {
-  const { stdout } = await execFileAsync(cmd, args);
+  const { stdout } = await execFileAsync(cmd, args, { timeout: KEYCHAIN_TIMEOUT_MS });
   return { stdout };
 };
 
