@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dismissThread, undoDismiss } from "@/lib/dashboard/dismissed";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { KNOWN_ATS_HOSTS } from "@/lib/security/domain";
@@ -54,4 +55,21 @@ export async function addToPipeline(formData: FormData): Promise<SaveResult> {
   }
   revalidatePath("/dashboard");
   return { ok: true, message: "Saved. It is in the Your jobs list on the dashboard as Saved, not applied." };
+}
+
+/**
+ * Marks a job email Done so it leaves "Needs an answer" until the company
+ * writes again. Saved only on this Mac; nothing changes in Gmail. The store
+ * refuses any id that is not a Gmail thread id.
+ */
+export async function markMailDone(formData: FormData): Promise<void> {
+  if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
+  await dismissThread(String(formData.get("threadId") ?? ""), new Date());
+  revalidatePath("/dashboard");
+}
+
+export async function undoMailDone(formData: FormData): Promise<void> {
+  if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
+  await undoDismiss(String(formData.get("threadId") ?? ""));
+  revalidatePath("/dashboard");
 }
