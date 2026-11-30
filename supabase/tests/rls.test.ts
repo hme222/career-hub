@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_CHATS, MAX_TURNS } from "../../src/lib/chats/limits";
 import { addDays, STALE_DAYS } from "../../src/lib/jobs/constants";
 import { supabaseStores } from "../../src/lib/stores/supabase";
+import { checkRlsTarget } from "../../scripts/rls-guard";
 
 /**
  * Integration tests for supabase/migrations/0001_hosted.sql against the hosted project.
@@ -14,6 +15,9 @@ import { supabaseStores } from "../../src/lib/stores/supabase";
 if (process.env.RLS_TEST_CONFIRM !== "yes") {
   throw new Error("Refusing to run: these tests create and delete users in a real Supabase project. Use `npm run test:rls`, which sets RLS_TEST_CONFIRM=yes.");
 }
+// Before anything is created: only the dev project named by RLS_TEST_ALLOWED_HOST, never production.
+const target = checkRlsTarget(process.env);
+if (!target.ok) throw new Error(target.message);
 const URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -210,6 +214,12 @@ describe("anon has no access", () => {
       { table: "invites", row: { email: emailOf("anon") }, patch: { email: emailOf("anon2") }, col: "email", val: emailOf("anon") },
       { table: "audit_log", row: { action: "anon-test", subject_id: "x" }, patch: { action: "y" }, col: "action", val: "anon-test" },
       { table: "ai_usage", row: { user_id: ghost, month, cents: 0 }, patch: { cents: 1 }, col: "user_id", val: ghost },
+      { table: "job_notes", row: { user_id: ghost, pipeline_id: 1, raw: "x", summary: "x", next_focus: "x" }, patch: { summary: "y" }, col: "user_id", val: ghost },
+      { table: "follow_up_drafts", row: { user_id: ghost, pipeline_id: 1, body: "x" }, patch: { body: "y" }, col: "user_id", val: ghost },
+      { table: "cover_letters", row: { user_id: ghost, pipeline_id: 1, body: "x" }, patch: { body: "y" }, col: "user_id", val: ghost },
+      { table: "mock_interviews", row: { user_id: ghost, pipeline_id: 1 }, patch: { done: false }, col: "user_id", val: ghost },
+      { table: "voice_samples", row: { user_id: ghost, sample: "x" }, patch: { sample: "y" }, col: "user_id", val: ghost },
+      { table: "voice_settings", row: { user_id: ghost, learn_from_approved: false }, patch: { learn_from_approved: true }, col: "user_id", val: ghost },
     ];
     for (const k of cases) {
       const sel = await c.from(k.table).select("*");

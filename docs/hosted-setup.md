@@ -52,6 +52,12 @@ Each file is idempotent, so running one again is safe. The usage functions (`res
 **Deploy order:** apply every migration *before* deploying code that reads its table. A later change follows the
 same rule: new migration first, then the code.
 
+**Row-level security tests (`npm run test:rls`) run against a dev project only.** They create and delete users
+and rows in whatever project the keys point at. Keep dev and production keys in separate env files, never both in
+`.env.local` at once. Set `RLS_TEST_ALLOWED_HOST` to the dev project's host, and only in the dev env file: the
+suite refuses to start unless it equals the host of `NEXT_PUBLIC_SUPABASE_URL`. Never run `npm run test:rls` with
+production keys loaded.
+
 ## 4. Check the deploy will not carry personal data
 
 The deployed project must not include `.data/`, `data/`, `application-docs/`, `.mcp.json`, `.env*` or
@@ -87,15 +93,16 @@ bundle at build time; anything secret must never have a `NEXT_PUBLIC_` name
 Read by the local owner hub or local scripts only. **Do not set these on the hosted deployment:**
 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OWNER_EMAIL`, `SESSION_SECRET`, `APP_URL`, `CAREER_HUB_PROFILE_PATH`,
 `PORTFOLIO_DIR`, `VERCEL_TOKEN`, `VERCEL_PROJECT_ID`, `VERCEL_TEAM_ID`, `VERCEL_TEAM_SLUG`,
-`SEED_DEMO_ALLOWED_HOST` (demo seeding against a dev project only) and `RLS_TEST_CONFIRM` (set by `npm run test:rls`).
+`SEED_DEMO_ALLOWED_HOST` (demo seeding against a dev project only), `RLS_TEST_ALLOWED_HOST` (the dev project's
+host, so `npm run test:rls` runs against dev only; never set it next to production keys) and `RLS_TEST_CONFIRM`
+(set by `npm run test:rls`).
 
 Before deploy, confirm the friend model id (`FRIEND_MODEL` in `src/lib/ai/friend-model.ts`) against the current
 models list in the Claude docs.
 
 ## 6. Deploy to Vercel
 
-**Blocker (2026-11-30):** `npm run build` exits 1 on Next.js 16.4.3 with SecurityFatalError (known vulnerability).
-Do not deploy until Task 20 (Next.js security upgrade) is done and the build passes.
+Resolved by Task 20 (next 16.4.5, d135f0a); the build must still pass locally before each deploy.
 
 1. Check locally first: `npm test`, `npm run lint` and `npm run build` pass.
 2. Confirm section 3 is done for every migration the code uses.
