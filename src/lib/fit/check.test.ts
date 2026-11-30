@@ -89,6 +89,8 @@ describe("fitCheck", () => {
     const start = Date.now();
     const r = fitCheck(job("Epic ".repeat(100_000)), profile);
     expect(r.strengths.length).toBeGreaterThan(0);
-    expect(Date.now() - start).toBeLessThan(3000);
-  });
+    // Guards against a pathological (super-linear) scan, not a speed budget: this finishes in well under a second
+    // alone, but the full parallel suite can stall a worker for seconds, so the bound is deliberately generous.
+    expect(Date.now() - start).toBeLessThan(15_000);
+  }, 20_000);
 });

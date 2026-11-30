@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 /**
  * The hosted pages must not reach owner-only code, even through another import. This walks every
- * import (direct and indirect) of every file under src/app/h/ and fails on the first path that
+ * import (direct and indirect) of every file under src/app/h/, src/lib/hosted/, src/app/sign-in/ and src/app/auth/,
+ * plus the root layout and the proxy, and fails on the first path that
  * touches the owner dashboard, the page reader, packets or programs, and fails if the hosted code itself
  * uses local files or SQLite.
  */
@@ -58,7 +59,16 @@ function violations(entries: string[]): string[] {
 }
 
 describe("hosted pages import boundary", () => {
-  const entries = [...walk(path.join(SRC, "app/h")), ...walk(path.join(SRC, "lib/hosted")), path.join(SRC, "lib/stores/supabase.ts")].filter((f) => !/\.test\.tsx?$/.test(f));
+  // The hosted deployment also serves sign-in, the auth callback, the root layout (with the site header) and the proxy.
+  const entries = [
+    ...walk(path.join(SRC, "app/h")),
+    ...walk(path.join(SRC, "lib/hosted")),
+    ...walk(path.join(SRC, "app/sign-in")),
+    ...walk(path.join(SRC, "app/auth")),
+    path.join(SRC, "app/layout.tsx"),
+    path.join(SRC, "proxy.ts"),
+    path.join(SRC, "lib/stores/supabase.ts"),
+  ].filter((f) => !/\.test\.tsx?$/.test(f));
 
   it("finds the hosted files", () => {
     expect(entries.length).toBeGreaterThan(10);
@@ -66,6 +76,12 @@ describe("hosted pages import boundary", () => {
 
   it("covers the Supabase stores, which must not reach node:fs or node:sqlite", () => {
     expect(entries.map(rel)).toContain("src/lib/stores/supabase.ts");
+  });
+
+  it("covers sign-in, the auth callback, the root layout and the proxy", () => {
+    const names = entries.map(rel);
+    for (const f of ["src/app/layout.tsx", "src/proxy.ts", "src/app/auth/callback/route.ts"]) expect(names).toContain(f);
+    expect(names.some((f) => f.startsWith("src/app/sign-in/"))).toBe(true);
   });
 
   it("no hosted page or action reaches owner-only code, directly or indirectly", () => {
