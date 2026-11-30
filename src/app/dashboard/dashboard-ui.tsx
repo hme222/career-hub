@@ -63,7 +63,7 @@ function NeedsAnswerList({ needs }: { needs: NeedsAnswer }) {
                 </a>
                 <span className="ml-2 text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
               </span>
-              <DoneButton threadId={m.threadId} label={`${m.company}: ${m.subject}`} />
+              <DoneButton threadId={m.threadId} seenAt={m.date} label={`${m.company}: ${m.subject}`} />
             </li>
           ))}
         </ul>

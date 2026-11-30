@@ -43,10 +43,17 @@ async function save(rows: Dismissed, file: string): Promise<void> {
   await chmod(file, 0o600);
 }
 
-export async function dismissThread(threadId: string, now: Date, file = defaultFile()): Promise<void> {
+/**
+ * Records Done against the message you were looking at (seenAt, its date as the
+ * row showed it), not the click time: a message that arrived after the page
+ * loaded must not be hidden unseen. Never later than now.
+ */
+export async function dismissThread(threadId: string, seenAt: string, now: Date, file = defaultFile()): Promise<void> {
   checkId(threadId);
+  if (!ISO.test(seenAt) || Number.isNaN(Date.parse(seenAt))) throw new Error("Unknown email.");
+  const seen = new Date(seenAt).toISOString();
   const rows = await loadDismissed(file);
-  rows[threadId] = now.toISOString();
+  rows[threadId] = seen < now.toISOString() ? seen : now.toISOString();
   await save(rows, file);
 }
 

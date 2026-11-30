@@ -15,6 +15,9 @@ export type ThreadState = { lastIncomingId: string | null; lastIncoming: string 
 
 export type HiddenReason = "replied" | "done";
 
+/** Not a message from them: your unsent drafts and messages scheduled to go later. */
+const NOT_SENT_YET = ["DRAFT", "SCHEDULED"];
+
 const iso = (ms: string): string => new Date(Number(ms)).toISOString();
 
 export function threadState(msgs: ThreadMsg[]): ThreadState {
@@ -22,8 +25,10 @@ export function threadState(msgs: ThreadMsg[]): ThreadState {
   let lastIncoming: string | null = null;
   let lastSent: string | null = null;
   for (const m of msgs) {
+    const labels = m.labelIds ?? [];
+    if (labels.some((l) => NOT_SENT_YET.includes(l))) continue;
     const date = iso(m.internalDate);
-    if ((m.labelIds ?? []).includes("SENT")) {
+    if (labels.includes("SENT")) {
       if (!lastSent || date > lastSent) lastSent = date;
     } else if (!lastIncoming || date > lastIncoming) {
       lastIncoming = date;
@@ -36,7 +41,8 @@ export function threadState(msgs: ThreadMsg[]): ThreadState {
 export function hiddenReason(s: ThreadState, dismissedAt?: string): HiddenReason | null {
   if (!s.lastIncoming) return null;
   if (s.lastSent && s.lastSent > s.lastIncoming) return "replied";
-  if (dismissedAt && dismissedAt > s.lastIncoming) return "done";
+  // dismissedAt is the date of the message the row showed when you clicked Done, so anything newer from them stays open.
+  if (dismissedAt && dismissedAt >= s.lastIncoming) return "done";
   return null;
 }
 

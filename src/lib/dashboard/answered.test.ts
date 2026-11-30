@@ -10,6 +10,7 @@ vi.mock("./gmail", async (orig) => ({ ...(await orig<typeof import("./gmail")>()
 const tmpFile = async () => path.join(await mkdtemp(path.join(os.tmpdir(), "answered-")), "dismissed-mail.json");
 
 const msg = (id: string, iso: string, sent = false) => ({ id, internalDate: String(Date.parse(iso)), labelIds: sent ? ["SENT"] : ["INBOX"] });
+const draft = (id: string, iso: string, label = "DRAFT") => ({ id, internalDate: String(Date.parse(iso)), labelIds: [label] });
 
 describe("answered rule", () => {
   it("finds the newest incoming and newest sent message", () => {
@@ -37,6 +38,27 @@ describe("answered rule", () => {
 
 const item = (id: string, threadId: string, date: string, status: MailStatus = "interview"): MailItem =>
   ({ id, threadId, from: "Ana <ana@acme.com>", company: "Acme", subject: "Interview", snippet: "", date, status });
+
+describe("done is tied to the message you saw", () => {
+  it("hides when Done was recorded against their newest message", () => {
+    expect(hiddenReason(threadState([msg("a", "2026-11-01T10:00:00Z")]), "2026-11-01T10:00:00.000Z")).toBe("done");
+  });
+  it("keeps a message that arrived after the one you marked done open", () => {
+    const s = threadState([msg("a", "2026-11-01T09:00:00Z"), msg("b", "2026-11-01T11:00:00Z")]);
+    expect(hiddenReason(s, "2026-11-01T09:00:00.000Z")).toBeNull();
+  });
+});
+
+describe("drafts are not company messages", () => {
+  it("a draft after your reply does not bring the thread back", () => {
+    const s = threadState([msg("a", "2026-11-01T10:00:00Z"), msg("s", "2026-11-02T10:00:00Z", true), draft("d", "2026-11-03T10:00:00Z")]);
+    expect(hiddenReason(s)).toBe("replied");
+  });
+  it("a draft or scheduled message never becomes the row's newest incoming message", () => {
+    const s = threadState([msg("a", "2026-11-01T10:00:00Z"), draft("d", "2026-11-03T10:00:00Z"), draft("q", "2026-11-04T10:00:00Z", "SCHEDULED")]);
+    expect(s.lastIncomingId).toBe("a");
+  });
+});
 
 describe("needs an answer split", () => {
   it("keeps an email open when its thread could not be read", () => {

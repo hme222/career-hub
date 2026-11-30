@@ -66,7 +66,7 @@ export async function addToPipeline(formData: FormData): Promise<SaveResult> {
  */
 export async function markMailDone(formData: FormData): Promise<void> {
   if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
-  await dismissThread(String(formData.get("threadId") ?? ""), new Date());
+  await dismissThread(String(formData.get("threadId") ?? ""), String(formData.get("seenAt") ?? ""), new Date());
 }
 
 export async function undoMailDone(formData: FormData): Promise<void> {

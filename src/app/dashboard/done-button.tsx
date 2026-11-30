@@ -11,7 +11,7 @@ type State = "saved" | "error" | null;
  * changes in Gmail. It confirms as soon as the save lands, then refreshes the
  * dashboard in the background, because a full render reads Gmail and is slow.
  */
-export function DoneButton({ threadId, label, undo = false }: { threadId: string; label: string; undo?: boolean }) {
+export function DoneButton({ threadId, seenAt, label, undo = false }: { threadId: string; seenAt?: string; label: string; undo?: boolean }) {
   const router = useRouter();
   const [state, action, pending] = useActionState<State, FormData>(async (_prev, fd) => {
     try {
@@ -30,6 +30,7 @@ export function DoneButton({ threadId, label, undo = false }: { threadId: string
   return (
     <form action={action} className="inline-flex items-center gap-2">
       <input type="hidden" name="threadId" value={threadId} />
+      {undo ? null : <input type="hidden" name="seenAt" value={seenAt ?? ""} />}
       <button
         className={saved ? "badge badge-mint !px-3 !py-1.5 text-xs" : "btn btn-ghost !px-3 !py-1 text-xs"}
         disabled={pending || saved}
