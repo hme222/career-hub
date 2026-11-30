@@ -36,7 +36,7 @@ const SUPABASE_IMPORT_ALLOWED: Record<string, string> = {
 
 /** Files outside src/lib/stores/ that may use .from() on database tables, and why. */
 const TABLE_ALLOWED: Record<string, string> = {
-  "scripts/hosted-admin.ts": "owner-run admin CLI reads and writes invites and audit_log with the service-role client",
+  "scripts/hosted-admin.ts": "owner-run admin CLI reads and writes invites and audit_log, and reads ai_usage and ai_usage_retired, with the service-role client",
   "scripts/seed-hosted-demo.ts": "owner-run dev seed inserts a test invite, profile and four pipeline rows (with backdated updated_at, which the stores cannot do)",
 };
 
@@ -54,7 +54,7 @@ const SERVICE_ROLE_ALLOWED: Record<string, string> = {
 
 /** Friend tables (job_notes, follow_up_drafts, cover_letters and mock_interviews included) are only reached through the stores. */
 const SUPABASE_IMPORT = /["'`]@supabase\/[^"'`]+["'`]/;
-const TABLES = "pipeline_items|profiles|chats|job_notes|follow_up_drafts|cover_letters|voice_samples|voice_settings|mock_interviews|ai_usage|invites|audit_log";
+const TABLES = "pipeline_items|profiles|chats|job_notes|follow_up_drafts|cover_letters|voice_samples|voice_settings|mock_interviews|ai_usage_retired|ai_usage|invites|audit_log";
 const FRIEND_TABLE = new RegExp(`\\.from\\(\\s*["'\`](${TABLES})["'\`]`);
 const SERVICE_ROLE = /SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE|\b(reserve_ai_usage|settle_ai_usage)\b/;
 

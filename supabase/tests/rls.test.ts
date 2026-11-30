@@ -73,14 +73,35 @@ async function usageCents(userId: string): Promise<number> {
 const resetUsage = async (userId: string) => {
   await admin.from("ai_usage").delete().eq("user_id", userId);
 };
+/** This month's spend from deleted ai_usage rows (0009_retired_usage.sql). Every delete above adds to it. */
+async function retiredCents(): Promise<number> {
+  const { data, error } = await admin.from("ai_usage_retired").select("cents").eq("month", month);
+  if (error) throw new Error(error.message);
+  return Number(data?.[0]?.cents ?? 0);
+}
+/** Live usage plus retired spend: what reserve_ai_usage compares against the ceiling. */
+async function monthTotal(): Promise<number> {
+  const { data, error } = await admin.from("ai_usage").select("cents").eq("month", month);
+  if (error) throw new Error(error.message);
+  return (data ?? []).reduce((n, r) => n + r.cents, 0) + (await retiredCents());
+}
+// The suite's own deletes fold its test spend into the dev project's retired total; afterAll puts it back.
+// null until read: if the read fails, afterAll leaves the total alone rather than overwrite real spend.
+let retiredAtStart: number | null = null;
 
 beforeAll(async () => {
+  retiredAtStart = await retiredCents();
   A = await makeActor("a");
   B = await makeActor("b");
 });
 
 afterAll(async () => {
   for (const id of userIds) await admin.from("ai_usage").delete().eq("user_id", id);
+  // Put the month's retired total back to what it was before the suite (0 if the suite created the row).
+  if (retiredAtStart !== null) {
+    const restored = await admin.from("ai_usage_retired").update({ cents: retiredAtStart }).eq("month", month);
+    if (restored.error) throw new Error(`could not restore ai_usage_retired: ${restored.error.message}`);
+  }
   for (const id of userIds) {
     await admin.from("profiles").delete().eq("user_id", id);
     await admin.from("pipeline_items").delete().eq("user_id", id);
@@ -314,8 +335,7 @@ describe("reserve_ai_usage and settle_ai_usage", () => {
     await resetUsage(A.id);
     await resetUsage(B.id);
     expect((await reserve(A, 10, 100, 1_000_000)).data).toBe(true);
-    const total = await admin.from("ai_usage").select("cents").eq("month", month);
-    const sum = (total.data ?? []).reduce((n, r) => n + r.cents, 0);
+    const sum = await monthTotal();
     expect((await reserve(B, 10, 100, sum + 5)).data).toBe(false);
     expect(await usageCents(B.id)).toBe(0);
     expect((await reserve(B, 10, 100, sum + 10)).data).toBe(true);
@@ -336,6 +356,30 @@ describe("reserve_ai_usage and settle_ai_usage", () => {
     expect((await reserve(A, 10, -5, 1_000_000)).data).toBe(false);
     expect((await reserve(A, -10, 100, 1_000_000)).data).toBe(false);
     expect(await usageCents(A.id)).toBe(0);
+  });
+
+  it("a deleted user's spend stays in the ceiling: it moves to the month's retired total, not away", async () => {
+    await resetUsage(A.id);
+    await resetUsage(B.id);
+    expect((await reserve(A, 30, 100, 1_000_000)).data).toBe(true);
+    const before = await monthTotal();
+    const retiredBefore = await retiredCents();
+    await resetUsage(A.id); // the same delete the account-delete paths and the cascade perform
+    expect(await usageCents(A.id)).toBe(0);
+    expect(await retiredCents()).toBe(retiredBefore + 30);
+    expect(await monthTotal()).toBe(before);
+    // The ceiling still sees those 30 cents: B cannot spend them again.
+    expect((await reserve(B, 10, 100, before + 5)).data).toBe(false);
+    expect((await reserve(B, 10, 100, before + 10)).data).toBe(true);
+    await resetUsage(B.id);
+  });
+
+  it("friends cannot read or change the retired totals (42501)", async () => {
+    for (const c of [A.client, anon()]) {
+      expect((await c.from("ai_usage_retired").select("cents")).error?.code).toBe("42501");
+      expect((await c.from("ai_usage_retired").update({ cents: 0 }).eq("month", month)).error?.code).toBe("42501");
+      expect((await c.from("ai_usage_retired").insert({ month: "2000-01", cents: 1 })).error?.code).toBe("42501");
+    }
   });
 
   it("settle returns the unused part and can never increase usage or go negative", async () => {
@@ -586,8 +630,13 @@ describe("delete_self (0002_account_delete.sql)", () => {
   });
 
   it("a user deletes only themselves: rows, usage, invite and sign-in are gone, an id-only audit row exists, the other user is untouched", async () => {
+    const retiredBefore = await retiredCents();
+    const totalBefore = await monthTotal();
     const r = await S.client.rpc("delete_self");
     expect(r.error, r.error?.message).toBeNull();
+    // S's 5 cents leave ai_usage but stay in the month's ceiling total (0009).
+    expect(await retiredCents()).toBe(retiredBefore + 5);
+    expect(await monthTotal()).toBe(totalBefore);
 
     for (const t of ["profiles", "pipeline_items", "chats", "ai_usage", ...CASCADE_TABLES]) {
       const { data, error } = await admin.from(t).select("user_id").eq("user_id", S.id);

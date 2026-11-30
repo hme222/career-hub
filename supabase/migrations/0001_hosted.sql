@@ -147,6 +147,8 @@ drop function if exists public.settle_ai_usage(int, int);
 
 -- Atomic: a transaction-level advisory lock per month serializes reservations, so the
 -- per-user cap and the all-user ceiling are both checked against current totals.
+-- REPLACED by 0009_retired_usage.sql (the ceiling also counts deleted accounts' spend). If you re-run
+-- this file, run 0009 again right after it.
 create or replace function public.reserve_ai_usage(p_user_id uuid, est_cents int, per_user_cap int, ceiling int)
 returns boolean
 language plpgsql

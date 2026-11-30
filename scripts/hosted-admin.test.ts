@@ -9,7 +9,7 @@ type Row = Record<string, unknown>;
 type Res = { data: Row[] | null; error: { message: string } | null };
 
 function makeFake(opts: { users?: { id: string; email: string }[]; failOn?: string; failCode?: string; perPageCap?: number } = {}) {
-  const tables: Record<string, Row[]> = { invites: [], audit_log: [], ai_usage: [], profiles: [], pipeline_items: [], chats: [], job_notes: [], follow_up_drafts: [], voice_samples: [], cover_letters: [], mock_interviews: [], voice_settings: [] };
+  const tables: Record<string, Row[]> = { invites: [], audit_log: [], ai_usage: [], profiles: [], pipeline_items: [], chats: [], job_notes: [], follow_up_drafts: [], voice_samples: [], cover_letters: [], mock_interviews: [], voice_settings: [], ai_usage_retired: [] };
   const users = [...(opts.users ?? [])];
   const calls: string[] = [];
   const fail = (key: string) => (opts.failOn === key ? { message: `boom ${KEY} ${URL_SENTINEL}`, ...(opts.failCode ? { code: opts.failCode } : {}) } : null);
@@ -124,6 +124,18 @@ describe("list and usage", () => {
     expect(text).toMatch(/b@x\.co.*30/);
     expect(text).toMatch(/total.*150/i);
     expect(text).not.toContain("999");
+    expect(text).not.toContain("deleted accounts");
+  });
+
+  it("usage adds this month's spend from deleted accounts to the total", async () => {
+    const f = makeFake({ users: [{ id: "u1", email: "a@x.co" }] });
+    f.tables.ai_usage.push({ user_id: "u1", month: "2026-11", cents: 120 });
+    f.tables.ai_usage_retired.push({ month: "2026-11", cents: 45 }, { month: "2026-10", cents: 700 });
+    await run(["usage"], deps(f.client, "", new Date("2026-11-30T23:59:00Z")));
+    const text = outLines.join("\n");
+    expect(text).toMatch(/deleted accounts.*45/);
+    expect(text).toMatch(/total.*165/i);
+    expect(text).not.toContain("700");
   });
 });
 

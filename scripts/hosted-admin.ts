@@ -131,12 +131,17 @@ async function usage(d: Deps): Promise<number> {
     const label = emailById.get(String(r.user_id)) ?? "(unknown user)";
     perUser.set(label, (perUser.get(label) ?? 0) + Number(r.cents ?? 0));
   }
+  // Spend of accounts deleted this month (0009_retired_usage.sql): still counts toward the ceiling.
+  const { data: retired } = await step("read retired ai usage", d.client.from("ai_usage_retired").select("month, cents").eq("month", month));
+  const retiredCents = (retired ?? []).reduce((n, r) => n + Number(r.cents ?? 0), 0);
   d.out(`AI usage for ${month} (UTC), in cents:`);
   let total = 0;
   for (const [label, cents] of [...perUser].sort()) {
     d.out(`${label}  ${cents}`);
     total += cents;
   }
+  if (retiredCents > 0) d.out(`(deleted accounts)  ${retiredCents}`);
+  total += retiredCents;
   d.out(`Total  ${total}`);
   return 0;
 }

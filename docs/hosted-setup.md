@@ -45,8 +45,11 @@ whole file:
 6. `0006_cover_letters.sql`
 7. `0007_mock_interviews.sql`
 8. `0008_voice_learning.sql`
+9. `0009_retired_usage.sql` (after 0001: keeps a deleted account's spend in the monthly ceiling)
 
-Each file is idempotent, so running one again is safe. The usage functions (`reserve_ai_usage`,
+Each file is idempotent, so running one again is safe, with one exception: if you re-run `0001`, run
+`0009` again right after it, because `0001` restores an older `reserve_ai_usage` that ignores deleted
+accounts' spend. The usage functions (`reserve_ai_usage`,
 `settle_ai_usage`) are executable by `service_role` only.
 
 **Deploy order:** apply every migration *before* deploying code that reads its table. A later change follows the
