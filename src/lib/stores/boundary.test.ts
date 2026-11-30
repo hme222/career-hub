@@ -81,7 +81,7 @@ describe("storage boundary", () => {
     expect(offenders, `service-role access belongs in src/lib/hosted/usage-client.ts, src/lib/hosted/cap.ts or the owner-run scripts: ${offenders.join(", ")}`).toEqual([]);
   });
 
-  it("only the chat, notes, draft, cover letter and interview actions import the usage client, and no client component does", () => {
+  it("only the chat, notes, draft, cover letter, interview and negotiation actions import the usage client, and no client component does", () => {
     const importers = files.filter((f) => /["'`][^"'`]*\/usage-client["'`]/.test(read(f))).sort();
     expect(importers).toEqual([
       "src/app/h/chat/actions.test.ts",
@@ -92,6 +92,8 @@ describe("storage boundary", () => {
       "src/app/h/jobs/draft-actions.ts",
       "src/app/h/jobs/interview-actions.test.ts",
       "src/app/h/jobs/interview-actions.ts",
+      "src/app/h/jobs/negotiation-actions.test.ts",
+      "src/app/h/jobs/negotiation-actions.ts",
       "src/app/h/jobs/notes-actions.test.ts",
       "src/app/h/jobs/notes-actions.ts",
     ]);

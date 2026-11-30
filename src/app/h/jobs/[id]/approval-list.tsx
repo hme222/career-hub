@@ -12,7 +12,7 @@ import type { ApprovalFormState } from "../action-helpers";
  * she has agreed to and sends it herself.
  */
 
-function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text }: { text: string }) {
   const [done, setDone] = useState<"copied" | "failed" | null>(null);
   const copy = async () => {
     try {
