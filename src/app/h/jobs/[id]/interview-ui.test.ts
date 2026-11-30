@@ -26,7 +26,8 @@ describe("practice interview section", () => {
   it("with no interviews: a start button, what Claude sees, and that nothing is sent", () => {
     const html = render({});
     expect(html).toContain("Start a practice interview");
-    expect(html).toMatch(/Nothing is sent/);
+    expect(html).toContain("Nothing is sent to the employer or anyone else.");
+    expect(html).not.toContain("Nothing is sent anywhere");
     expect(html).toContain(String(MAX_QUESTIONS));
     expect(html).not.toMatch(/disabled=""[^>]*>Start a practice interview</);
     expect(html).toContain("No practice interviews yet.");

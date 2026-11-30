@@ -8,7 +8,7 @@ import { formatDate } from "../../ui";
 
 /**
  * Practice interviews on one job: start one, answer the questions one at a time, read the feedback, and look
- * back at past interviews. Nothing is sent anywhere. While an interview is open, no second one can be started.
+ * back at past interviews. Nothing is sent to the employer or anyone else. While an interview is open, no second one can be started.
  * The start button is disabled, with the reason shown, until the job has posting text.
  */
 
@@ -55,7 +55,7 @@ function StartForm({ jobId, eligible, reason }: { jobId: number; eligible: boole
       <input type="hidden" name="id" value={jobId} />
       <p id="iv-start-d" className="text-sm text-[var(--muted)]">
         {eligible
-          ? `Claude plays the interviewer for this job and asks ${MAX_QUESTIONS} questions, one at a time, then gives feedback based only on your answers and your profile. It sees this job's title, company and posting text, plus your first name, headline, skills and past roles. Each question uses some of your AI allowance. Nothing is sent anywhere.`
+          ? `Claude plays the interviewer for this job and asks ${MAX_QUESTIONS} questions, one at a time, then gives feedback based only on your answers and your profile. It sees this job's title, company and posting text, plus your first name, headline, skills and past roles. Each question uses some of your AI allowance. Nothing is sent to the employer or anyone else.`
           : reason}
       </p>
       <Status message={state?.message} />

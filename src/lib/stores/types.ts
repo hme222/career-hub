@@ -145,7 +145,7 @@ export type InterviewTurn = { role: "interviewer" | "candidate"; text: string };
 export type Interview = { id: string; pipelineId: number; transcript: InterviewTurn[]; done: boolean; feedback?: string; createdAt: string };
 
 /**
- * Practice interviews on one job. Nothing is sent anywhere: the friend answers questions here and reads the feedback.
+ * Practice interviews on one job. Nothing is sent to the employer or anyone else: the friend answers questions here and reads the feedback.
  * append and finish take `expected`, the transcript length the caller read: the write happens only if the stored
  * transcript still has exactly that many turns and is not finished, so two tabs racing can never silently drop a turn
  * (the loser gets INTERVIEW_CHANGED). Turn and feedback errors name the field, never the text.
