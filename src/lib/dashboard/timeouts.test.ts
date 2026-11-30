@@ -21,7 +21,7 @@ const hang = (_url: unknown, init?: RequestInit) =>
   });
 
 /** What fetch throws when AbortSignal.timeout fires, without waiting the real 10 seconds. */
-const timedOut = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+const timedOut = (): Promise<Response> => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 const token = () => json({ access_token: "tok", expires_in: 3600 });
@@ -35,7 +35,7 @@ describe("withDeadline", () => {
     await expect(withDeadline(Promise.resolve(7), 1000)).resolves.toBe(7);
   });
   it("gives up on work that hangs, with a readable message", async () => {
-    const err = await withDeadline(new Promise(() => {}), 20).catch((e) => e);
+    const err = (await withDeadline(new Promise(() => {}), 20).catch((e: Error) => e)) as Error;
     expect(err).toBeInstanceOf(DeadlineExceeded);
     expect(err.message).toMatch(/longer than 0 seconds|Reload/);
   });
@@ -45,7 +45,7 @@ describe("Gmail requests have a time limit", () => {
   it("cuts off a hung request and says so", async () => {
     vi.stubGlobal("fetch", vi.fn(hang));
     const start = Date.now();
-    const err = await gmail.gmailJson("https://gmail.googleapis.com/x", "tok", "Gmail list", 30).catch((e) => e);
+    const err = (await gmail.gmailJson("https://gmail.googleapis.com/x", "tok", "Gmail list", 30).catch((e: Error) => e)) as Error;
     expect(Date.now() - start).toBeLessThan(2000);
     expect(err.message).toBe("Gmail list did not answer within 0 seconds");
   });
