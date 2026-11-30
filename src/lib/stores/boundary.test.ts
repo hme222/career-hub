@@ -49,6 +49,7 @@ const SERVICE_ROLE_ALLOWED: Record<string, string> = {
   "src/lib/hosted/usage-client.ts": "the one server-only module that reads the service-role key and builds the client handed to the spend cap",
   "scripts/seed-hosted-demo.ts": "owner-run dev seed reads the service-role key from the environment",
   "scripts/seed-hosted-demo.test.ts": "tests for the seed guard, which names the key variable",
+  "src/lib/security/public-env.test.ts": "guard test that fails if the service-role key ever gets a NEXT_PUBLIC_ name; names the key to forbid it",
 };
 
 /** Friend tables (job_notes, follow_up_drafts, cover_letters and mock_interviews included) are only reached through the stores. */

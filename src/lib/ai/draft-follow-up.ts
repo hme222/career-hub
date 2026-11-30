@@ -24,21 +24,21 @@ Rules:
 ${VOICE_EXAMPLES_RULE}
 - You can only write the text of a message. You cannot send, apply, edit, or contact anyone.
 - Reply with the message text only: a greeting, 2 to 4 short sentences that politely ask for an update, and a sign-off with the sender's first name. No subject line, no preface, no notes about the draft.
-- Be short, warm and plain. No hype, no emoji, no em dashes.
+- Be short, polite and plain. Be warm unless the message asks for a firm or final tone. No hype, no emoji, no em dashes.
 - Never threaten, pressure or make promises, whatever tone is asked for. A firm or final note is still polite: no ultimatums, no deadlines, no guilt.`;
 
 /**
  * The one warmth line each tone adds. Server-chosen static text keyed by the closed DraftTone enum (never user
  * text), so it goes in the instruction line after the <data> block, not in the system prompt: the system prompt,
  * with its no-invention and no-threat rules, is the same for every tone. Friendly adds nothing, so a friendly
- * request is exactly the request from before tones existed (the system prompt's "short, warm and plain" is the
- * friendly default).
+ * request is exactly the request from before tones existed (the system prompt's "be warm unless ... firm or final"
+ * is the friendly default).
  */
 export const TONE_INSTRUCTIONS: Record<DraftTone, string> = {
   friendly: "",
   firm: "Tone: firm. Be polite but more direct than a casual check-in: say plainly that you would like an update on where the application stands, without softening it away.",
   final:
-    "Tone: final check-in. Write a last, polite note: thank them, say this is your last check-in about this role, and leave the door open if things change. Keep it gracious, with no blame and no pressure.",
+    "Tone: final check-in. Write a last, polite note: thank them, say you won't follow up again about this role, and that you'd still be glad to hear from them if anything changes, and leave the door open if things change. Keep it gracious, with no blame and no pressure.",
 };
 
 export type DraftJob = { title: string; company: string; stage: string; appliedOn?: string; contactName?: string };

@@ -529,6 +529,10 @@ describe("delete_self (0002_account_delete.sql)", () => {
   let S: Actor;
   let T: Actor;
   let tPipelineId: number;
+  let sPipelineId: number;
+  // Tables added after 0002 (0003 to 0008). delete_self does not name them: their rows go by cascade from
+  // auth.users (and from pipeline_items), so this test seeds one row in each and checks the cascade for real.
+  const CASCADE_TABLES = ["job_notes", "follow_up_drafts", "cover_letters", "mock_interviews", "voice_samples", "voice_settings"] as const;
 
   beforeAll(async () => {
     S = await makeActor("self");
@@ -538,8 +542,23 @@ describe("delete_self (0002_account_delete.sql)", () => {
       const j = await admin.from("pipeline_items").insert(job(a.id, `self-${a.id.slice(0, 6)}`)).select("id").single();
       expect(j.error).toBeNull();
       if (a === T) tPipelineId = j.data!.id;
+      if (a === S) sPipelineId = j.data!.id;
       expect((await admin.from("chats").insert({ user_id: a.id, title: "chat", turns: [] })).error).toBeNull();
       expect((await admin.from("ai_usage").insert({ user_id: a.id, month, cents: 5 })).error).toBeNull();
+    }
+    // Through S's own session: service_role has no insert grant on these tables by design.
+    const seeds: Record<(typeof CASCADE_TABLES)[number], Record<string, unknown>> = {
+      job_notes: { user_id: S.id, pipeline_id: sPipelineId, raw: "S raw", summary: "S sum", next_focus: "S focus" },
+      follow_up_drafts: { user_id: S.id, pipeline_id: sPipelineId, body: "S draft" },
+      cover_letters: { user_id: S.id, pipeline_id: sPipelineId, body: "S letter" },
+      mock_interviews: { user_id: S.id, pipeline_id: sPipelineId },
+      voice_samples: { user_id: S.id, sample: "S voice" },
+      voice_settings: { user_id: S.id, learn_from_approved: true },
+    };
+    for (const t of CASCADE_TABLES) {
+      const ins = await S.client.from(t).insert(seeds[t]);
+      expect(ins.error, `${t}: ${ins.error?.message}`).toBeNull();
+      expect((await admin.from(t).select("user_id").eq("user_id", S.id)).data, t).toHaveLength(1);
     }
   });
 
@@ -560,7 +579,7 @@ describe("delete_self (0002_account_delete.sql)", () => {
     const r = await S.client.rpc("delete_self");
     expect(r.error, r.error?.message).toBeNull();
 
-    for (const t of ["profiles", "pipeline_items", "chats", "ai_usage"]) {
+    for (const t of ["profiles", "pipeline_items", "chats", "ai_usage", ...CASCADE_TABLES]) {
       const { data, error } = await admin.from(t).select("user_id").eq("user_id", S.id);
       expect(error).toBeNull();
       expect(data, t).toEqual([]);

@@ -141,3 +141,62 @@ describe("proxy, local mode", () => {
     }
   });
 });
+
+/**
+ * Server Actions are not separate routes: Next sends them as a POST to the page that uses them, with a
+ * `Next-Action` header (node_modules/next/dist/docs/01-app/02-guides/server-actions.md, proxy section). So the
+ * proxy sees them like any other request to that path: an /h/* action needs a session, and an owner path stays a
+ * 404 for POST just as for GET, whatever headers the caller adds.
+ */
+function actionPost(path: string, cookie?: string): NextRequest {
+  return new NextRequest(`https://hub.example.test${path}`, {
+    method: "POST",
+    headers: {
+      "next-action": "7f00000000000000000000000000000000000000",
+      "content-type": "text/plain;charset=UTF-8",
+      origin: "https://hub.example.test",
+      accept: "text/x-component",
+      ...(cookie ? { cookie } : {}),
+    },
+    body: JSON.stringify(["$K1"]),
+  });
+}
+
+describe("proxy, hosted mode, Server Action POSTs", () => {
+  it("lets a Server Action POST to /h/* through for a valid session, and checks the session", async () => {
+    vi.stubEnv("HUB_MODE", "hosted");
+    for (const path of ["/h/jobs/123", "/h/profile", "/h/account", "/h/chat"]) {
+      const f = factory(validUser);
+      const res = await handleProxy(actionPost(path, SESSION), f);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get("location"), path).toBeNull();
+      expect(f.calls, path).toBe(1);
+    }
+  });
+
+  it("redirects a Server Action POST to /h/* with no session or no user to /sign-in", async () => {
+    vi.stubEnv("HUB_MODE", "hosted");
+    const none = await handleProxy(actionPost("/h/jobs/123"), factory(validUser));
+    expect(none.status).toBe(307);
+    expect(new URL(none.headers.get("location")!).pathname).toBe("/sign-in");
+    const noUser = await handleProxy(actionPost("/h/jobs/123", SESSION), factory(async () => ({ data: { user: null }, error: null })));
+    expect(noUser.status).toBe(307);
+  });
+
+  it("lets the sign-in action POST through without a session", async () => {
+    vi.stubEnv("HUB_MODE", "hosted");
+    expect((await handleProxy(actionPost("/sign-in"), factory(validUser))).status).toBe(200);
+  });
+
+  it("404s owner paths for POST, with or without an action header, as for GET", async () => {
+    vi.stubEnv("HUB_MODE", "hosted");
+    for (const path of ["/", "/dashboard", "/packets", "/jobs", "/jobs/some-role", "/check", "/profile", "/api/auth/google/callback", "/api/auth/signout"]) {
+      const f = factory(validUser);
+      expect((await handleProxy(actionPost(path, SESSION), f)).status, `${path} action`).toBe(404);
+      const plain = new NextRequest(`https://hub.example.test${path}`, { method: "POST", headers: { cookie: SESSION }, body: "x" });
+      expect((await handleProxy(plain, f)).status, `${path} plain POST`).toBe(404);
+      expect((await run(path, SESSION)).status, `${path} GET`).toBe(404);
+      expect(f.calls, path).toBe(0);
+    }
+  });
+});
