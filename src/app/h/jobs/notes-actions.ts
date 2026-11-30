@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { MAX_NOTES_OUTPUT_TOKENS, NOTES_SYSTEM, summarizeNotes } from "@/lib/ai/summarize-notes";
+import { MAX_NOTES_OUTPUT_TOKENS, NOTES_SYSTEM, notesRequestText, summarizeNotes } from "@/lib/ai/summarize-notes";
 import { capDeps, estimateCents, withAiBudget } from "@/lib/hosted/cap";
 import { field } from "@/lib/hosted/form";
 import { usageClient } from "@/lib/hosted/usage-client";
@@ -35,13 +35,12 @@ export async function addNote(_prev: NoteFormState, formData: FormData): Promise
   const job = await stores.pipeline.get(user.id, pipelineId);
   if (!job) redirect("/h/jobs");
 
-  // "<" is counted as the six characters it becomes when escaped inside the data block.
-  const inputChars =
-    NOTES_SYSTEM.length + job.title.length + job.company.length + job.stage.length + notes.length + 5 * (notes.match(/</g)?.length ?? 0);
-  const estimate = estimateCents(inputChars, MAX_NOTES_OUTPUT_TOKENS);
+  const request = { notes, job: { title: job.title, company: job.company, stage: job.stage } };
+  // Sized from the exact (escaped) message that will be sent, plus the system prompt.
+  const estimate = estimateCents(NOTES_SYSTEM + notesRequestText(request), MAX_NOTES_OUTPUT_TOKENS);
 
-  const budget = await withAiBudget(capDeps(usageClient(), user.id), estimate, async () => {
-    const r = await summarizeNotes({ notes, job: { title: job.title, company: job.company, stage: job.stage } });
+  const budget = await withAiBudget(() => capDeps(usageClient(), user.id), estimate, async () => {
+    const r = await summarizeNotes(request);
     return { result: r, actualCents: settleCents(r, estimate) };
   });
   if (!budget.ok) return { message: budget.message };

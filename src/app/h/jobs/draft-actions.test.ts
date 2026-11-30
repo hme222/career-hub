@@ -258,7 +258,7 @@ describe("draft tone", () => {
       expect(arg.tone).toBe(tone);
       const text = followUpRequestText(arg);
       expect(text).toContain(TONE_INSTRUCTIONS[tone]);
-      expect(h.rpc.mock.calls[0][1].est_cents).toBe(estimateCents(DRAFT_SYSTEM.length + text.length, MAX_DRAFT_OUTPUT_TOKENS));
+      expect(h.rpc.mock.calls[0][1].est_cents).toBe(estimateCents(DRAFT_SYSTEM + text, MAX_DRAFT_OUTPUT_TOKENS));
     }
   });
 

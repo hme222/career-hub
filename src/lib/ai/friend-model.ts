@@ -25,8 +25,13 @@ export type FriendModelResult =
   | { ok: false; kind: "empty"; actualCents: number | undefined; billed: true }
   | { ok: false; kind: "error"; message: string };
 
+/**
+ * No retries: the cap reserves one worst-case request, so the SDK must never send a second one. No
+ * server-side fallback model either: a refusal comes back as the billed refusal result, never as a
+ * second model's (separately billed) answer.
+ */
 export function newFriendClient(): FriendClient {
-  return new Anthropic({ maxRetries: 1, timeout: 60_000 });
+  return new Anthropic({ maxRetries: 0, timeout: 60_000 });
 }
 
 export async function callFriendModel(
@@ -37,8 +42,6 @@ export async function callFriendModel(
     const response = await client.beta.messages.create({
       model: FRIEND_MODEL,
       max_tokens: opts.maxTokens,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low" },
       system: opts.system,
       messages: opts.messages,

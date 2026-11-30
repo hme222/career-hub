@@ -64,9 +64,9 @@ export async function requestDraft(_prev: DraftFormState, formData: FormData): P
   };
 
   // Sized from the exact (escaped) message that will be sent, examples and tone line included, plus the system prompt.
-  const estimate = estimateCents(DRAFT_SYSTEM.length + followUpRequestText(input).length, MAX_DRAFT_OUTPUT_TOKENS);
+  const estimate = estimateCents(DRAFT_SYSTEM + followUpRequestText(input), MAX_DRAFT_OUTPUT_TOKENS);
 
-  const budget = await withAiBudget(capDeps(usageClient(), user.id), estimate, async () => {
+  const budget = await withAiBudget(() => capDeps(usageClient(), user.id), estimate, async () => {
     const r = await draftFollowUp(input);
     return { result: r, actualCents: settleCents(r, estimate) };
   });

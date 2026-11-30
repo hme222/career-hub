@@ -24,11 +24,13 @@ export function capConfig(): CapConfig {
 }
 
 /**
- * Worst-case cost in whole cents, rounded up. Input is counted as one token per
- * character, which is never fewer tokens than the real count, and output at the max.
+ * Worst-case cost in whole cents, rounded up. `text` is the exact input sent (system prompt plus the exact
+ * messages, escaped as sent). Input is counted as one token per UTF-8 byte: a token is never shorter than one
+ * byte, so this is never fewer tokens than the real count, whatever the script (emoji, CJK). Output is counted
+ * at the max.
  */
-export function estimateCents(inputChars: number, maxOutputTokens: number): number {
-  const inTokens = Number.isFinite(inputChars) ? Math.max(0, inputChars) : 0;
+export function estimateCents(text: string, maxOutputTokens: number): number {
+  const inTokens = typeof text === "string" ? Buffer.byteLength(text, "utf8") : 0;
   const outTokens = Number.isFinite(maxOutputTokens) ? Math.max(0, maxOutputTokens) : 0;
   const dollars = (inTokens * INPUT_PER_M + outTokens * OUTPUT_PER_M) / 1_000_000;
   return Math.max(1, Math.ceil(dollars * 100));
@@ -43,8 +45,13 @@ export type BudgetResult<T> = { ok: true; value: T } | { ok: false; message: str
 
 export const CAP_REFUSAL = "AI answers are not available for your hub right now. Everything else in the hub still works.";
 
+/**
+ * `deps` may be a factory, so a server that cannot build the usage client (for example a missing
+ * service-role key) fails closed to the refusal instead of crashing the page. Any failure to reserve
+ * (factory or RPC) is the refusal too, and the model is never called. Logs are fixed text, never values.
+ */
 export async function withAiBudget<T>(
-  deps: CapDeps,
+  deps: CapDeps | (() => CapDeps),
   estimate: number,
   run: () => Promise<{ result: T; actualCents: number }>,
 ): Promise<BudgetResult<T>> {
@@ -52,14 +59,23 @@ export async function withAiBudget<T>(
   // SQL takes whole cents: round the reservation up once and use that same number for reserve and settle.
   const est = Number.isFinite(estimate) ? Math.max(0, Math.ceil(estimate)) : 0;
   if (est <= 0 || perUserCents <= 0 || ceilingCents <= 0) return { ok: false, message: CAP_REFUSAL };
-  if (!(await deps.reserve(est, perUserCents, ceilingCents))) return { ok: false, message: CAP_REFUSAL };
+  let d: CapDeps;
+  let reserved: boolean;
+  try {
+    d = typeof deps === "function" ? deps() : deps;
+    reserved = await d.reserve(est, perUserCents, ceilingCents);
+  } catch {
+    console.error("ai cap: could not reserve; AI refused for this request");
+    return { ok: false, message: CAP_REFUSAL };
+  }
+  if (!reserved) return { ok: false, message: CAP_REFUSAL };
 
   let out: { result: T; actualCents: number };
   try {
     out = await run();
   } catch (err) {
     try {
-      await deps.settle(est, 0);
+      await d.settle(est, 0);
     } catch {
       console.error("ai cap: could not release reservation after a failed call");
     }
@@ -69,7 +85,7 @@ export async function withAiBudget<T>(
     // Whole cents, rounded up. Non-finite falls back to the reservation (never toward free); negative is 0.
     const a = out.actualCents;
     const actual = Number.isFinite(a) ? Math.max(0, Math.ceil(a)) : est;
-    await deps.settle(est, actual);
+    await d.settle(est, actual);
   } catch {
     // The answer was already paid for; keep it. The reservation stays held, which errs toward the cap.
     console.error("ai cap: could not settle reservation");

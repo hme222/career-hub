@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Turn } from "@/lib/ai/ask-claude";
-import { askFriend, FRIEND_SYSTEM } from "@/lib/ai/ask-friend";
+import { askFriend, FRIEND_SYSTEM, friendRequestText, MAX_FRIEND_OUTPUT_TOKENS } from "@/lib/ai/ask-friend";
 import { AI_OFF_MESSAGE } from "@/lib/hosted/chat-copy";
 import { capConfig, capDeps, estimateCents, withAiBudget } from "@/lib/hosted/cap";
 import { field } from "@/lib/hosted/form";
@@ -20,8 +20,6 @@ import { hostedContext, todayIso } from "../deps";
  */
 
 export type ChatState = { message?: string } | null;
-
-const MAX_OUTPUT_TOKENS = 4000;
 
 export async function askHub(_prev: ChatState, formData: FormData): Promise<ChatState> {
   const { user, stores } = await hostedContext();
@@ -41,11 +39,12 @@ export async function askHub(_prev: ChatState, formData: FormData): Promise<Chat
     buildFriendSnapshot({ today: todayIso(), pipeline, missingProfileFields: missingProfileFields(profile ?? emptyProfile(user.email)) }),
   );
   const history: Turn[] = (chat?.turns ?? []).map((t) => ({ q: t.question, a: t.lines.join("\n") }));
-  const historyChars = history.slice(-4).reduce((n, t) => n + t.q.length + t.a.length, 0);
-  const estimate = estimateCents(FRIEND_SYSTEM.length + snapshotJson.length + question.length + historyChars, MAX_OUTPUT_TOKENS);
+  const request = { question, history, snapshotJson };
+  // Sized from the exact (escaped, cut) messages that will be sent, plus the system prompt.
+  const estimate = estimateCents(FRIEND_SYSTEM + friendRequestText(request), MAX_FRIEND_OUTPUT_TOKENS);
 
-  const budget = await withAiBudget(capDeps(usageClient(), user.id), estimate, async () => {
-    const r = await askFriend({ question, history, snapshotJson });
+  const budget = await withAiBudget(() => capDeps(usageClient(), user.id), estimate, async () => {
+    const r = await askFriend(request);
     // Any response Anthropic returned is billed, refusals and empty replies included: settle to its cost (or the
     // reservation if usage is unknown). Release in full (0) only when no response arrived (thrown or connection error).
     return { result: r, actualCents: r.actualCents ?? (r.ok || r.billed ? estimate : 0) };

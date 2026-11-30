@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   rpc: vi.fn(),
   ask: vi.fn(),
   usageClientCalls: 0,
+  usageClientThrows: false,
 }));
 vi.mock("@/lib/hosted/auth", () => ({
   requireUser: async () => {
@@ -20,6 +21,7 @@ vi.mock("@/lib/stores/supabase", () => ({ supabaseStores: () => h.stores }));
 vi.mock("@/lib/hosted/usage-client", () => ({
   usageClient: () => {
     h.usageClientCalls++;
+    if (h.usageClientThrows) throw new Error("The AI usage client is not configured on the server.");
     return { rpc: h.rpc };
   },
 }));
@@ -37,6 +39,8 @@ vi.mock("next/navigation", () => ({
 import { saveJob } from "../jobs/actions";
 import { saveProfile } from "../profile/actions";
 import { askHub } from "./actions";
+import { FRIEND_SYSTEM, friendRequestText, MAX_FRIEND_OUTPUT_TOKENS } from "@/lib/ai/ask-friend";
+import { estimateCents } from "@/lib/hosted/cap";
 
 const form = (entries: Record<string, string>) => {
   const fd = new FormData();
@@ -50,8 +54,12 @@ beforeEach(() => {
   h.rpc.mockReset();
   h.ask.mockReset();
   h.usageClientCalls = 0;
+  h.usageClientThrows = false;
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("hosted chat action with the cap at 0 (the default)", () => {
   it("answers with the plain AI-off message and calls nothing", async () => {
@@ -116,6 +124,30 @@ describe("hosted chat action with a budget", () => {
     await askHub(null, form({ question: "second?", chatId: id })).catch(() => undefined);
     expect(h.ask.mock.calls[0][0].history).toEqual([{ q: "first?", a: "one" }]);
     expect((await h.stores.chats.get("user-1", id))!.turns).toHaveLength(2);
+  });
+
+  it("reserves at the escaped size of the exact message sent: a snapshot full of < is not under-counted", async () => {
+    h.rpc.mockResolvedValue({ data: true, error: null });
+    h.ask.mockResolvedValue({ ok: true, text: "ok", costLabel: "about $0.01", actualCents: 1 });
+    for (let i = 0; i < 20; i++) {
+      await saveJob(null, form({ title: `Role ${i}`, company: "Acme", description: "<".repeat(200) })).catch(() => undefined);
+    }
+    await askHub(null, form({ question: "What is <due>?" })).catch(() => undefined);
+    const sent = h.ask.mock.calls[0][0];
+    const reserved = h.rpc.mock.calls[0][1].est_cents as number;
+    expect(reserved).toBe(estimateCents(FRIEND_SYSTEM + friendRequestText(sent), MAX_FRIEND_OUTPUT_TOKENS));
+    // Each "<" goes out as the six bytes of \u003c: the reservation covers that, not the raw snapshot length.
+    const rawSized = estimateCents(FRIEND_SYSTEM + sent.snapshotJson + sent.question, MAX_FRIEND_OUTPUT_TOKENS);
+    expect(reserved).toBeGreaterThan(rawSized);
+  });
+
+  it("refuses with the cap message, asks nothing and saves nothing when the usage client cannot be built", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    h.usageClientThrows = true;
+    const r = await askHub(null, form({ question: "hi" }));
+    expect(r?.message).toMatch(/not available/);
+    expect(h.ask).not.toHaveBeenCalled();
+    expect(await h.stores.chats.list("user-1")).toEqual([]);
   });
 
   it("does not ask or save when the reservation is refused", async () => {

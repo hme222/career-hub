@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { callFriendModel, escapeData, FRIEND_MODEL, type FriendClient } from "./friend-model";
+import { callFriendModel, escapeData, FRIEND_MODEL, newFriendClient, type FriendClient } from "./friend-model";
 
 const throwing = (err: unknown) => ({ beta: { messages: { create: async () => { throw err; } } } }) as unknown as FriendClient;
 const returning = (response: unknown, calls: Record<string, unknown>[] = []) =>
@@ -12,6 +12,24 @@ describe("callFriendModel", () => {
     const calls: Record<string, unknown>[] = [];
     await call(returning({ stop_reason: "end_turn", content: [{ type: "text", text: "a" }], usage: { input_tokens: 1, output_tokens: 1 } }, calls));
     expect(calls[0]).toMatchObject({ model: FRIEND_MODEL, max_tokens: 123, system: "S", messages: [{ role: "user", content: "hi" }] });
+  });
+
+  it("asks for no server-side fallback model, so a refusal stays a billed refusal", async () => {
+    const calls: Record<string, unknown>[] = [];
+    await call(returning({ stop_reason: "end_turn", content: [{ type: "text", text: "a" }], usage: { input_tokens: 1, output_tokens: 1 } }, calls));
+    expect("fallbacks" in calls[0]).toBe(false);
+    expect(JSON.stringify(calls[0].betas ?? [])).not.toMatch(/fallback/);
+  });
+
+  it("builds a client that never retries, so one reservation covers exactly one request", () => {
+    const prev = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = "test-key-not-real";
+    try {
+      expect((newFriendClient() as unknown as { maxRetries: number }).maxRetries).toBe(0);
+    } finally {
+      if (prev === undefined) delete process.env.ANTHROPIC_API_KEY;
+      else process.env.ANTHROPIC_API_KEY = prev;
+    }
   });
 
   it("joins text blocks, trims, and ignores other blocks", async () => {

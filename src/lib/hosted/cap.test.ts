@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { capConfig, capDeps, estimateCents, withAiBudget } from "./cap";
+import { CAP_REFUSAL, capConfig, capDeps, estimateCents, withAiBudget } from "./cap";
 import { INPUT_PER_M, OUTPUT_PER_M } from "../ai/ask-claude";
 
 const KEYS = ["AI_CAP_PER_USER_CENTS", "AI_CEILING_CENTS"] as const;
@@ -39,29 +39,43 @@ describe("capConfig", () => {
 });
 
 describe("estimateCents", () => {
+  const cost = (inTokens: number, outTokens: number) => ((inTokens * INPUT_PER_M + outTokens * OUTPUT_PER_M) / 1_000_000) * 100;
+
   it("grows with input size", () => {
-    expect(estimateCents(4_000_000, 1000)).toBeGreaterThan(estimateCents(1000, 1000));
+    expect(estimateCents("x".repeat(4_000_000), 1000)).toBeGreaterThan(estimateCents("x".repeat(1000), 1000));
   });
 
-  it("is never below the actual cost at max output when each token is at least one character", () => {
-    for (const chars of [0, 10, 5000, 120_000]) {
+  it("counts UTF-8 bytes, not UTF-16 characters, as the input-token upper bound", () => {
+    // Emoji are 2 UTF-16 units and 4 bytes; CJK characters are 1 unit and 3 bytes. A tokenizer can spend a
+    // token per byte on text like this, so the estimate must cover the byte count.
+    const emoji = "😀".repeat(50_000);
+    const cjk = "職務経歴".repeat(25_000);
+    for (const text of [emoji, cjk, emoji + cjk]) {
+      const bytes = Buffer.byteLength(text, "utf8");
+      expect(bytes).toBeGreaterThan(text.length);
+      expect(estimateCents(text, 4000)).toBeGreaterThanOrEqual(cost(bytes, 4000));
+      expect(estimateCents(text, 4000)).toBe(estimateCents("a".repeat(bytes), 4000));
+    }
+  });
+
+  it("is never below the actual cost at max output when each token is at least one byte", () => {
+    for (const text of ["", "hello", "x".repeat(5000), "é".repeat(120_000)]) {
       const maxOut = 4000;
-      const tokens = Math.ceil(chars / 3.5);
-      const actual = ((tokens * INPUT_PER_M + maxOut * OUTPUT_PER_M) / 1_000_000) * 100;
-      expect(estimateCents(chars, maxOut)).toBeGreaterThanOrEqual(actual);
+      const tokens = Buffer.byteLength(text, "utf8");
+      expect(estimateCents(text, maxOut)).toBeGreaterThanOrEqual(cost(tokens, maxOut));
     }
   });
 
   it("always returns a whole number, rounding up", () => {
-    for (const [c, o] of [[1, 1], [333, 7], [12345.6, 999.9], [Number.NaN, 10], [100, Number.NaN]]) {
-      const e = estimateCents(c, o);
+    for (const [t, o] of [["a", 1], ["b".repeat(333), 7], ["c".repeat(12345), 999.9], ["", 10], ["x".repeat(100), Number.NaN]] as const) {
+      const e = estimateCents(t, o);
       expect(Number.isInteger(e)).toBe(true);
       expect(e).toBeGreaterThanOrEqual(1);
     }
   });
 
   it("is a whole number of cents and at least 1 for any real call", () => {
-    const e = estimateCents(10, 10);
+    const e = estimateCents("0123456789", 10);
     expect(Number.isInteger(e)).toBe(true);
     expect(e).toBeGreaterThanOrEqual(1);
   });
@@ -107,6 +121,28 @@ describe("withAiBudget", () => {
       expect(r.message.length).toBeGreaterThan(0);
       expect(r.message).not.toMatch(/\$|\d|cents|other (users|people)|everyone|ceiling/i);
     }
+  });
+
+  it("fails closed with the cap refusal, and never runs the call, when reserve throws", async () => {
+    setCaps("150", "5000");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const d = { reserve: vi.fn(async () => { throw new Error("reserve_ai_usage failed"); }), settle: vi.fn(async () => {}) };
+    const run = vi.fn();
+    const r = await withAiBudget(d, 7, run);
+    expect(r).toEqual({ ok: false, message: CAP_REFUSAL });
+    expect(run).not.toHaveBeenCalled();
+    expect(d.settle).not.toHaveBeenCalled();
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(spy.mock.calls)).not.toMatch(/\b150\b|\b5000\b|\b7\b/);
+  });
+
+  it("fails closed with the cap refusal when the usage client cannot be built (no service-role key)", async () => {
+    setCaps("150", "5000");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const run = vi.fn();
+    const r = await withAiBudget(() => { throw new Error("The AI usage client is not configured on the server."); }, 7, run);
+    expect(r).toEqual({ ok: false, message: CAP_REFUSAL });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it("runs after reserving, then settles with the actual cents", async () => {

@@ -58,9 +58,9 @@ export async function requestCoverLetter(_prev: CoverLetterFormState, formData: 
   };
 
   // Sized from the exact (capped, escaped) message that will be sent, examples included, plus the system prompt.
-  const estimate = estimateCents(COVER_LETTER_SYSTEM.length + coverLetterRequestText(input).length, MAX_COVER_OUTPUT_TOKENS);
+  const estimate = estimateCents(COVER_LETTER_SYSTEM + coverLetterRequestText(input), MAX_COVER_OUTPUT_TOKENS);
 
-  const budget = await budgetedCall(capDeps(usageClient(), user.id), estimate, () => draftCoverLetter(input));
+  const budget = await budgetedCall(() => capDeps(usageClient(), user.id), estimate, () => draftCoverLetter(input));
   if (!budget.ok) return { message: budget.message };
   if (!budget.value.ok) return { message: budget.value.message };
 

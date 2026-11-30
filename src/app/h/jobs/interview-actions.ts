@@ -47,8 +47,8 @@ async function interviewInput(stores: Stores, user: { id: UserId; email: string 
 /** One model turn through the cap: reserve, ask, settle with settleCents. */
 async function askOnce(userId: UserId, input: InterviewOptions) {
   // Sized from the exact (capped, escaped) message that will be sent, plus the system prompt.
-  const estimate = estimateCents(INTERVIEW_SYSTEM.length + interviewRequestText(input).length, MAX_INTERVIEW_OUTPUT_TOKENS);
-  return budgetedCall(capDeps(usageClient(), userId), estimate, () => nextInterviewTurn(input));
+  const estimate = estimateCents(INTERVIEW_SYSTEM + interviewRequestText(input), MAX_INTERVIEW_OUTPUT_TOKENS);
+  return budgetedCall(() => capDeps(usageClient(), userId), estimate, () => nextInterviewTurn(input));
 }
 
 /** Store errors that are safe and useful to show as they are; anything else is rethrown. */

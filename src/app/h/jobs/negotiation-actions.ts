@@ -48,8 +48,8 @@ export async function requestNegotiationAdvice(_prev: NegotiationFormState, form
   };
 
   // Sized from the exact (capped, escaped) message that will be sent, plus the system prompt.
-  const estimate = estimateCents(NEGOTIATION_SYSTEM.length + negotiationRequestText(input).length, MAX_NEGOTIATION_OUTPUT_TOKENS);
-  const budget = await budgetedCall(capDeps(usageClient(), user.id), estimate, () => adviseNegotiation(input));
+  const estimate = estimateCents(NEGOTIATION_SYSTEM + negotiationRequestText(input), MAX_NEGOTIATION_OUTPUT_TOKENS);
+  const budget = await budgetedCall(() => capDeps(usageClient(), user.id), estimate, () => adviseNegotiation(input));
   if (!budget.ok) return { message: budget.message };
   if (!budget.value.ok) return { message: budget.value.message };
   return { status: "advised", advice: budget.value.advice };

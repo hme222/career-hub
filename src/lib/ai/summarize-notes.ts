@@ -50,18 +50,22 @@ function parseReply(text: string): z.infer<typeof Reply> | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-export async function summarizeNotes(
-  opts: { notes: string; job: { title: string; company: string; stage: string } },
-  client?: NotesClient,
-): Promise<SummarizeResult> {
+type NotesOptions = { notes: string; job: { title: string; company: string; stage: string } };
+
+/** The exact user message sent to the model; the action sizes its cost reservation from it. */
+export function notesRequestText(opts: NotesOptions): string {
   const payload = JSON.stringify({
     job: { title: opts.job.title, company: opts.job.company, stage: opts.job.stage },
     notes: opts.notes.slice(0, MAX_NOTES_CHARS),
   });
+  return `<data>\n${escapeData(payload)}\n</data>\n\nSummarize these notes and suggest what to focus on next.`;
+}
+
+export async function summarizeNotes(opts: NotesOptions, client?: NotesClient): Promise<SummarizeResult> {
   const r = await callFriendModel(
     {
       system: NOTES_SYSTEM,
-      messages: [{ role: "user", content: `<data>\n${escapeData(payload)}\n</data>\n\nSummarize these notes and suggest what to focus on next.` }],
+      messages: [{ role: "user", content: notesRequestText(opts) }],
       maxTokens: MAX_NOTES_OUTPUT_TOKENS,
     },
     client,

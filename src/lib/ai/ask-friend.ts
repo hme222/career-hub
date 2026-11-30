@@ -30,19 +30,31 @@ const noDataTags = (s: string): string => s.replace(/<\s*\/?\s*data/gi, "(data")
 /** `billed` is true whenever Anthropic returned a response (even a refusal or empty one), so the cap must settle to its cost, not to 0. */
 export type FriendResult = AiResult & { actualCents?: number; billed?: boolean };
 
-export async function askFriend(
-  opts: { question: string; history: Turn[]; snapshotJson: string },
-  client?: FriendClient,
-): Promise<FriendResult> {
+type FriendOptions = { question: string; history: Turn[]; snapshotJson: string };
+
+/** The exact messages sent: the last four turns (cut, data tags neutralised) and the escaped data block with the question. */
+export function friendMessages(opts: FriendOptions): Anthropic.Beta.BetaMessageParam[] {
   const earlier = opts.history.slice(-4).flatMap((t): Anthropic.Beta.BetaMessageParam[] => [
     { role: "user", content: noDataTags(t.q.slice(0, MAX_TURN_TEXT)) },
     { role: "assistant", content: noDataTags(t.a.slice(0, MAX_TURN_TEXT)) },
   ]);
-  const messages: Anthropic.Beta.BetaMessageParam[] = [
+  return [
     ...earlier,
     { role: "user", content: `<data>\n${escapeData(opts.snapshotJson)}\n</data>\n\nQuestion: ${noDataTags(opts.question.slice(0, MAX_QUESTION))}` },
   ];
-  const r = await callFriendModel({ system: FRIEND_SYSTEM, messages, maxTokens: 4000 }, client);
+}
+
+/** The text of every message sent, joined: the chat action sizes its cost reservation from it (plus the system prompt). */
+export function friendRequestText(opts: FriendOptions): string {
+  return friendMessages(opts)
+    .map((m) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
+    .join("\n");
+}
+
+export const MAX_FRIEND_OUTPUT_TOKENS = 4000;
+
+export async function askFriend(opts: FriendOptions, client?: FriendClient): Promise<FriendResult> {
+  const r = await callFriendModel({ system: FRIEND_SYSTEM, messages: friendMessages(opts), maxTokens: MAX_FRIEND_OUTPUT_TOKENS }, client);
   if (r.ok) {
     return {
       ok: true,
