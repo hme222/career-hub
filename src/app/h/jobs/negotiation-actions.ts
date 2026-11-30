@@ -2,11 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { adviseNegotiation, MAX_NEGOTIATION_OUTPUT_TOKENS, NEGOTIATION_SYSTEM, negotiationRequestText, type NegotiationOptions } from "@/lib/ai/negotiation-advice";
-import { capDeps, estimateCents, withAiBudget } from "@/lib/hosted/cap";
+import { capDeps, estimateCents } from "@/lib/hosted/cap";
 import { MAX_NEGOTIATION_BASE_CHARS, MAX_NEGOTIATION_GOALS_CHARS, MAX_NEGOTIATION_OTHER_CHARS, negotiationEligibility } from "@/lib/hosted/negotiation";
 import { usageClient } from "@/lib/hosted/usage-client";
 import { hostedContext } from "../deps";
-import { aiOffMessage, parseJobId, settleCents } from "./action-helpers";
+import { aiOffMessage, budgetedCall, parseJobId } from "./action-helpers";
 
 /**
  * Negotiation advice for one saved job. The user id always comes from the session (requireUser, via
@@ -49,10 +49,7 @@ export async function requestNegotiationAdvice(_prev: NegotiationFormState, form
 
   // Sized from the exact (capped, escaped) message that will be sent, plus the system prompt.
   const estimate = estimateCents(NEGOTIATION_SYSTEM.length + negotiationRequestText(input).length, MAX_NEGOTIATION_OUTPUT_TOKENS);
-  const budget = await withAiBudget(capDeps(usageClient(), user.id), estimate, async () => {
-    const r = await adviseNegotiation(input);
-    return { result: r, actualCents: settleCents(r, estimate) };
-  });
+  const budget = await budgetedCall(capDeps(usageClient(), user.id), estimate, () => adviseNegotiation(input));
   if (!budget.ok) return { message: budget.message };
   if (!budget.value.ok) return { message: budget.value.message };
   return { status: "advised", advice: budget.value.advice };

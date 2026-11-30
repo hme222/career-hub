@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { INTERVIEW_SYSTEM, interviewRequestText, MAX_INTERVIEW_OUTPUT_TOKENS, nextInterviewTurn, type InterviewOptions } from "@/lib/ai/mock-interview";
-import { capDeps, estimateCents, withAiBudget } from "@/lib/hosted/cap";
+import { capDeps, estimateCents } from "@/lib/hosted/cap";
 import { interviewEligibility, interviewProgress } from "@/lib/hosted/interviews";
 import { emptyProfile } from "@/lib/hosted/profile";
 import { usageClient } from "@/lib/hosted/usage-client";
 import { INTERVIEW_CHANGED, INTERVIEW_FINISHED, MAX_ANSWER_CHARS, type InterviewTurn, type Stores, type UserId } from "@/lib/stores/types";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { hostedContext } from "../deps";
-import { aiOffMessage, parseJobId, parseUuidField, settleCents } from "./action-helpers";
+import { aiOffMessage, budgetedCall, parseJobId, parseUuidField } from "./action-helpers";
 
 /**
  * Practice interviews on one saved job. The user id always comes from the session (requireUser, via
@@ -48,10 +48,7 @@ async function interviewInput(stores: Stores, user: { id: UserId; email: string 
 async function askOnce(userId: UserId, input: InterviewOptions) {
   // Sized from the exact (capped, escaped) message that will be sent, plus the system prompt.
   const estimate = estimateCents(INTERVIEW_SYSTEM.length + interviewRequestText(input).length, MAX_INTERVIEW_OUTPUT_TOKENS);
-  return withAiBudget(capDeps(usageClient(), userId), estimate, async () => {
-    const r = await nextInterviewTurn(input);
-    return { result: r, actualCents: settleCents(r, estimate) };
-  });
+  return budgetedCall(capDeps(usageClient(), userId), estimate, () => nextInterviewTurn(input));
 }
 
 /** Store errors that are safe and useful to show as they are; anything else is rethrown. */

@@ -20,6 +20,8 @@ describe("negotiation help section", () => {
     expect(html).toMatch(/title and company/);
     expect(html).toMatch(/not your profile/i);
     expect(html).toMatch(/Nothing is sent/);
+    expect(html).toContain("It is told not to make up pay figures");
+    expect(html).not.toMatch(/It will not make up/);
   });
 
   it("with every field empty, the button is disabled and the reason is shown", () => {
@@ -34,6 +36,7 @@ describe("negotiation help section", () => {
     expect(html).not.toContain("<textarea");
     expect(html).toContain(">Copy<");
     expect(html).toMatch(/not saved/i);
+    expect(html).toMatch(/class="[^"]*break-words[^"]*">Ask about PTO/);
   });
 
   it("the client file imports no SDK and no model module", () => {

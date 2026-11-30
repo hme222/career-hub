@@ -4,7 +4,8 @@ vi.mock("@/lib/hosted/auth", () => ({ requireUser: async () => ({ id: "user-1", 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 import { AI_OFF_MESSAGE } from "@/lib/hosted/chat-copy";
-import { aiOffMessage, parseJobId, parseUuidField, settleCents } from "./action-helpers";
+import { CAP_REFUSAL, type CapDeps } from "@/lib/hosted/cap";
+import { aiOffMessage, budgetedCall, parseJobId, parseUuidField, settleCents } from "./action-helpers";
 
 const form = (entries: Record<string, string>) => {
   const fd = new FormData();
@@ -54,5 +55,48 @@ describe("aiOffMessage", () => {
     expect(aiOffMessage()).toBe(AI_OFF_MESSAGE);
     vi.stubEnv("AI_CEILING_CENTS", "5000");
     expect(aiOffMessage()).toBeUndefined();
+  });
+});
+
+describe("budgetedCall", () => {
+  const caps = () => {
+    vi.stubEnv("AI_CAP_PER_USER_CENTS", "100");
+    vi.stubEnv("AI_CEILING_CENTS", "1000");
+  };
+  const deps = (reserveOk = true) => {
+    const d = { reserve: vi.fn(async () => reserveOk), settle: vi.fn(async () => {}) } satisfies CapDeps;
+    return d;
+  };
+
+  it("reserves the estimate, then settles a usable reply at its cost", async () => {
+    caps();
+    const d = deps();
+    const r = await budgetedCall(d, 9, async () => ({ ok: true as const, actualCents: 1.7, body: "x" }));
+    expect(r).toEqual({ ok: true, value: { ok: true, actualCents: 1.7, body: "x" } });
+    expect(d.reserve).toHaveBeenCalledWith(9, 100, 1000);
+    expect(d.settle.mock.calls).toEqual([[9, 2]]);
+  });
+
+  it("settles a billed failure at its cost when known, and at the reservation when not", async () => {
+    caps();
+    const d = deps();
+    await budgetedCall(d, 9, async () => ({ ok: false as const, billed: true, actualCents: 2.4 }));
+    await budgetedCall(d, 9, async () => ({ ok: false as const, billed: true }));
+    expect(d.settle.mock.calls).toEqual([[9, 3], [9, 9]]);
+  });
+
+  it("releases the whole reservation for an unbilled error", async () => {
+    caps();
+    const d = deps();
+    const r = await budgetedCall(d, 9, async () => ({ ok: false as const, message: "No response." }));
+    expect(r).toEqual({ ok: true, value: { ok: false, message: "No response." } });
+    expect(d.settle.mock.calls).toEqual([[9, 0]]);
+  });
+
+  it("never calls the model when the reservation is refused", async () => {
+    caps();
+    const call = vi.fn();
+    expect(await budgetedCall(deps(false), 9, call)).toEqual({ ok: false, message: CAP_REFUSAL });
+    expect(call).not.toHaveBeenCalled();
   });
 });

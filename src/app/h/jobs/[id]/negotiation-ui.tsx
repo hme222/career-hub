@@ -35,7 +35,7 @@ export function NegotiationAdvice({ advice }: { advice: string }) {
   return (
     <div className="mt-6 rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--butter) 18%, transparent)" }}>
       <h3 className="text-sm font-medium">Claude&apos;s suggestions</h3>
-      <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed">{advice}</p>
+      <p className="mt-1 max-w-prose whitespace-pre-wrap break-words text-sm leading-relaxed">{advice}</p>
       <p className="mt-3 text-xs text-[var(--muted)]">This advice is not saved. Copy it now if you want to keep it. It is general preparation help, not legal or financial advice: check any number against sources you trust.</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <CopyButton text={advice} />
@@ -60,7 +60,7 @@ export function NegotiationHelp({ jobId }: { jobId: number }) {
       <form onSubmit={submit} className="mt-4 grid gap-4">
         <input type="hidden" name="id" value={jobId} />
         <p id="ng-d" className="text-sm text-[var(--muted)]">
-          Claude sees only this job&apos;s title and company and what you type below, not your profile. It will not make up pay figures: where you give no number, it tells you what to look up. It uses some of your AI allowance. Nothing is sent anywhere.
+          Claude sees only this job&apos;s title and company and what you type below, not your profile. It is told not to make up pay figures and, where you give no number, to tell you what to look up. It uses some of your AI allowance. Nothing is sent anywhere.
         </p>
         <Field id="ng-base" name="base" label="Base offer" hint="The base pay they offered, if you know it." max={MAX_NEGOTIATION_BASE_CHARS} rows={1} value={base} onChange={setBase} />
         <Field id="ng-other" name="other" label="Other parts of the offer" hint="For example bonus, time off, start date, remote days or benefits." max={MAX_NEGOTIATION_OTHER_CHARS} rows={4} value={other} onChange={setOther} />

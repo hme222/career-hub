@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { AI_OFF_MESSAGE } from "@/lib/hosted/chat-copy";
-import { capConfig } from "@/lib/hosted/cap";
+import { capConfig, withAiBudget, type BudgetResult, type CapDeps } from "@/lib/hosted/cap";
 import { field } from "@/lib/hosted/form";
 import type { ApprovableText, Stores, UserId } from "@/lib/stores/types";
 import { hostedContext } from "../deps";
@@ -43,6 +43,20 @@ export function aiOffMessage(): string | undefined {
  */
 export function settleCents(r: { ok: true; actualCents: number } | { ok: false; actualCents?: number; billed?: boolean }, estimate: number): number {
   return r.ok ? r.actualCents : (r.actualCents ?? (r.billed ? estimate : 0));
+}
+
+type ModelReply = { ok: true; actualCents: number } | { ok: false; actualCents?: number; billed?: boolean };
+
+/**
+ * One model call through the AI cap: reserve `estimate`, make the call, settle with settleCents. Nothing is sent
+ * unless the reservation succeeds; the reply is returned as the model module gave it. The caller passes
+ * `capDeps(usageClient(), user.id)`, so only the action files themselves import the usage client.
+ */
+export function budgetedCall<R extends ModelReply>(deps: CapDeps, estimate: number, call: () => Promise<R>): Promise<BudgetResult<R>> {
+  return withAiBudget(deps, estimate, async () => {
+    const r = await call();
+    return { result: r, actualCents: settleCents(r, estimate) };
+  });
 }
 
 type ApprovalOps = {
