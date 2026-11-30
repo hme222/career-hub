@@ -462,6 +462,33 @@ export function supabaseStores(client: SupabaseClient): Stores {
       const { error } = await client.from("voice_samples").delete().eq("user_id", u);
       if (error) throw fail("Voice remove", error);
     },
+    async getLearn(u) {
+      requireUser(u);
+      const { data, error } = await client.from("voice_settings").select("learn_from_approved").eq("user_id", u).maybeSingle();
+      if (error) throw fail("Voice setting read", error);
+      // No row means never set: off.
+      return data ? (data as { learn_from_approved: unknown }).learn_from_approved === true : false;
+    },
+    async setLearn(u, on) {
+      requireUser(u);
+      const learn_from_approved = on === true;
+      // Update first, then insert, like save: an upsert would need update on user_id, which the grant withholds.
+      const upd = await client.from("voice_settings").update({ learn_from_approved }).eq("user_id", u).select("user_id");
+      if (upd.error) throw fail("Voice setting save", upd.error);
+      if (upd.data?.length) return;
+      const ins = await client.from("voice_settings").insert({ user_id: u, learn_from_approved });
+      if (!ins.error) return;
+      if (ins.error.code !== "23505") throw fail("Voice setting save", ins.error);
+      // Another tab inserted between our update and insert: update again.
+      const again = await client.from("voice_settings").update({ learn_from_approved }).eq("user_id", u);
+      if (again.error) throw fail("Voice setting save", again.error);
+    },
+    async getSettingsForExport(u) {
+      requireUser(u);
+      const { data, error } = await client.from("voice_settings").select("learn_from_approved,updated_at").eq("user_id", u).maybeSingle();
+      if (error) throw fail("Voice setting read", error);
+      return data ? { learnFromApproved: (data as { learn_from_approved: unknown }).learn_from_approved === true, updatedAt: iso((data as Row).updated_at) } : null;
+    },
   };
 
   type InterviewRow = Row & { transcript: unknown; done: unknown };

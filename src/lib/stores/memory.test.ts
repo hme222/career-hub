@@ -361,3 +361,23 @@ describe("memory interviews", () => {
     expect((await interviews.get("a", i.id))!.transcript).toEqual([]);
   });
 });
+
+describe("memory voice learning setting", () => {
+  it("is off by default, persists on and off per user, and leaves the sample alone", async () => {
+    const { voice } = memoryStores({ now: () => new Date("2026-11-30T10:00:00Z") });
+    expect(await voice.getLearn("a")).toBe(false);
+    expect(await voice.getSettingsForExport("a")).toBeNull();
+    await voice.save("a", "mine");
+    await voice.setLearn("a", true);
+    expect(await voice.getLearn("a")).toBe(true);
+    expect(await voice.getLearn("b")).toBe(false);
+    expect(await voice.getSettingsForExport("a")).toEqual({ learnFromApproved: true, updatedAt: "2026-11-30T10:00:00.000Z" });
+    await voice.setLearn("a", false);
+    expect(await voice.getLearn("a")).toBe(false);
+    expect(await voice.get("a")).toBe("mine");
+    // Removing the sample does not touch the setting.
+    await voice.setLearn("a", true);
+    await voice.remove("a");
+    expect(await voice.getLearn("a")).toBe(true);
+  });
+});

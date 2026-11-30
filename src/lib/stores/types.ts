@@ -107,6 +107,7 @@ export interface CoverLetterStore {
 export const MAX_VOICE_CHARS = 3000;
 
 export type VoiceExport = { sample: string; updatedAt: string };
+export type VoiceSettingsExport = { learnFromApproved: boolean; updatedAt: string };
 
 export interface VoiceStore {
   /** The user's own writing sample, or null when there is none. */
@@ -115,8 +116,14 @@ export interface VoiceStore {
   getForExport(u: UserId): Promise<VoiceExport | null>;
   /** Replaces the user's sample. Throws naming the field (never the text) when it is empty or over MAX_VOICE_CHARS. */
   save(u: UserId, sample: string): Promise<void>;
-  /** Removes the user's sample; nothing to remove is not an error. */
+  /** Removes the user's sample; nothing to remove is not an error. The learning setting is separate and stays. */
   remove(u: UserId): Promise<void>;
+  /** Whether the user turned on learning from their approved drafts and letters; false when never set. */
+  getLearn(u: UserId): Promise<boolean>;
+  /** Turns learning from approved drafts and letters on or off for the user. */
+  setLearn(u: UserId, on: boolean): Promise<void>;
+  /** The learning setting and when it was last changed (for the account export), or null when never set. */
+  getSettingsForExport(u: UserId): Promise<VoiceSettingsExport | null>;
 }
 
 /** Questions in one practice interview; after the last one is answered, the next turn is the feedback. */

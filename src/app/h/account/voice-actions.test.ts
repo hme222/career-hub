@@ -25,7 +25,7 @@ vi.mock("@/lib/hosted/cap", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-import { removeVoice, saveVoice } from "./voice-actions";
+import { removeVoice, saveVoice, setLearnFromApproved } from "./voice-actions";
 
 const form = (entries: Record<string, string>) => {
   const fd = new FormData();
@@ -96,6 +96,47 @@ describe("removeVoice", () => {
 
   it("with nothing saved is not an error", async () => {
     expect(await removeVoice(null, form({}))).toMatchObject({ status: "removed" });
+  });
+});
+
+describe("setLearnFromApproved", () => {
+  it("requires a signed-in user first", async () => {
+    h.user = null;
+    await expect(setLearnFromApproved(null, form({ learn: "on" }))).rejects.toThrow(/REDIRECT \/sign-in/);
+  });
+
+  it("is off by default", async () => {
+    expect(await h.stores.voice.getLearn("user-1")).toBe(false);
+  });
+
+  it("turning it on and off persists for the session user", async () => {
+    expect(await setLearnFromApproved(null, form({ learn: "on" }))).toMatchObject({ status: "learn-on" });
+    expect(await h.stores.voice.getLearn("user-1")).toBe(true);
+    expect(await setLearnFromApproved(null, form({ learn: "off" }))).toMatchObject({ status: "learn-off" });
+    expect(await h.stores.voice.getLearn("user-1")).toBe(false);
+    // A missing or unknown value means off: only the exact "on" turns it on.
+    await setLearnFromApproved(null, form({ learn: "on" }));
+    await setLearnFromApproved(null, form({}));
+    expect(await h.stores.voice.getLearn("user-1")).toBe(false);
+    await setLearnFromApproved(null, form({ learn: "yes please" }));
+    expect(await h.stores.voice.getLearn("user-1")).toBe(false);
+  });
+
+  it("ignores any user id in the form: a forged id never changes another user's setting", async () => {
+    await setLearnFromApproved(null, form({ learn: "on", user_id: "user-2", userId: "user-2" }));
+    expect(await h.stores.voice.getLearn("user-1")).toBe(true);
+    expect(await h.stores.voice.getLearn("user-2")).toBe(false);
+    await h.stores.voice.setLearn("user-2", true);
+    await setLearnFromApproved(null, form({ learn: "off", user_id: "user-2" }));
+    expect(await h.stores.voice.getLearn("user-2")).toBe(true);
+  });
+
+  it("leaves the writing sample alone and calls no AI and no cap", async () => {
+    await h.stores.voice.save("user-1", "mine");
+    await setLearnFromApproved(null, form({ learn: "on" }));
+    await setLearnFromApproved(null, form({ learn: "off" }));
+    expect(await h.stores.voice.get("user-1")).toBe("mine");
+    expect(h.capUsed).not.toHaveBeenCalled();
   });
 });
 

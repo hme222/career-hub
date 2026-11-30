@@ -134,7 +134,7 @@ describe("exportMyData", () => {
 
     const text = await exportMyData();
     const data = JSON.parse(text) as Record<string, unknown>;
-    expect(Object.keys(data).sort()).toEqual(["chats", "coverLetters", "drafts", "exportedAt", "interviews", "jobs", "notes", "profile", "voice"]);
+    expect(Object.keys(data).sort()).toEqual(["chats", "coverLetters", "drafts", "exportedAt", "interviews", "jobs", "notes", "profile", "voice", "voiceSettings"]);
     expect(text).toContain("Sam");
     expect(text).toContain("Acme");
     expect(text).toContain("what next?");
@@ -247,5 +247,22 @@ describe("signOutAction", () => {
     h.signOutThrows = true;
     await expect(signOutAction()).rejects.toThrow("REDIRECT /sign-in");
     expect(h.calls).toEqual(["signOut", "redirect:/sign-in"]);
+  });
+});
+
+describe("exportMyData voiceSettings section", () => {
+  it("is null until set, then holds the user's own setting and time, and never another user's", async () => {
+    await h.stores.voice.setLearn("user-2", true);
+    const before = JSON.parse(await exportMyData()) as { voiceSettings: unknown };
+    expect(before.voiceSettings).toBeNull();
+    await h.stores.voice.setLearn("user-1", false);
+    expect((JSON.parse(await exportMyData()) as { voiceSettings: unknown }).voiceSettings).toMatchObject({ learnFromApproved: false });
+    await h.stores.voice.setLearn("user-1", true);
+    const text = await exportMyData();
+    const data = JSON.parse(text) as { voiceSettings: Record<string, unknown> };
+    expect(data.voiceSettings).toMatchObject({ learnFromApproved: true });
+    expect(typeof data.voiceSettings.updatedAt).toBe("string");
+    expect(Object.keys(data.voiceSettings).sort()).toEqual(["learnFromApproved", "updatedAt"]);
+    for (const banned of ["user-1", "user-2", "user_id", "userId"]) expect(text).not.toContain(banned);
   });
 });

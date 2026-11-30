@@ -8,7 +8,7 @@ import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import type { Profile } from "../profile/schema";
 import { approveMove, checkBody, createdText, editedText } from "./approval";
 import { checkFeedback, checkLength, checkTurns } from "./interview-rules";
-import { MAX_COVER_LETTER_CHARS, MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, MAX_VOICE_CHARS, INTERVIEW_CHANGED, INTERVIEW_FINISHED, type ApprovableText, type Interview, type InterviewStore, type InterviewTurn, type CoverLetterStore, type VoiceExport, type VoiceStore, type ChatStore, type DraftStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
+import { MAX_COVER_LETTER_CHARS, MAX_DRAFT_CHARS, MAX_NEXT_FOCUS_CHARS, MAX_NOTES_CHARS, MAX_SUMMARY_CHARS, MAX_VOICE_CHARS, INTERVIEW_CHANGED, INTERVIEW_FINISHED, type ApprovableText, type Interview, type InterviewStore, type InterviewTurn, type CoverLetterStore, type VoiceExport, type VoiceSettingsExport, type VoiceStore, type ChatStore, type DraftStore, type JobNote, type NoteStore, type PipelineStore, type ProfileStore, type Stores, type UserId } from "./types";
 
 /** In-memory stores for tests: same per-user rules as the hosted database, nothing written to disk. */
 
@@ -185,6 +185,7 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
   const coverLetters: CoverLetterStore = approvalStore(MAX_COVER_LETTER_CHARS, "Cover letter not found.");
 
   const voiceRows = new Map<UserId, VoiceExport>();
+  const voiceSettingRows = new Map<UserId, VoiceSettingsExport>();
   const voice: VoiceStore = {
     async get(u) {
       return voiceRows.get(u)?.sample ?? null;
@@ -200,6 +201,16 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
     },
     async remove(u) {
       voiceRows.delete(u);
+    },
+    async getLearn(u) {
+      return voiceSettingRows.get(u)?.learnFromApproved ?? false;
+    },
+    async setLearn(u, on) {
+      voiceSettingRows.set(u, { learnFromApproved: on === true, updatedAt: now().toISOString() });
+    },
+    async getSettingsForExport(u) {
+      const v = voiceSettingRows.get(u);
+      return v ? { ...v } : null;
     },
   };
 

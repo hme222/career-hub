@@ -2,11 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DRAFT_SYSTEM, draftFollowUp, MAX_DRAFT_OUTPUT_TOKENS } from "@/lib/ai/draft-follow-up";
+import { DRAFT_SYSTEM, draftFollowUp, followUpRequestText, MAX_DRAFT_OUTPUT_TOKENS, type FollowUpOptions } from "@/lib/ai/draft-follow-up";
 import { capDeps, estimateCents, withAiBudget } from "@/lib/hosted/cap";
 import { daysSince, eligibleForDraft } from "@/lib/hosted/drafts";
 import { emptyProfile } from "@/lib/hosted/profile";
 import { usageClient } from "@/lib/hosted/usage-client";
+import { voiceContext } from "@/lib/hosted/voice-context";
 import { MAX_DRAFT_CHARS } from "@/lib/stores/types";
 import { hostedContext, todayIso } from "../deps";
 import { aiOffMessage, approvalHandlers, parseJobId, settleCents, type ApprovalFormState } from "./action-helpers";
@@ -44,20 +45,19 @@ export async function requestDraft(_prev: DraftFormState, formData: FormData): P
   const identity = ((await stores.profile.get(user.id)) ?? emptyProfile(user.email)).identity;
   const senderFirstName = identity.firstName ?? "";
   const senderHeadline = identity.headline || undefined;
-  // The user's own saved writing sample, if any: read for the session user only, never from the form.
-  const voiceSample = (await stores.voice.get(user.id)) ?? undefined;
-  const input = {
+  // The user's own writing sample and, only when she turned learning on, her own approved texts: read for the
+  // session user only, never from the form.
+  const voice = await voiceContext(user.id, stores);
+  const input: FollowUpOptions = {
     job: { title: job.title, company: job.company, stage: job.stage, appliedOn: job.appliedOn, contactName: job.contactName },
     senderFirstName,
     senderHeadline,
     daysSince: daysSince(job, today),
-    ...(voiceSample ? { voiceSample } : {}),
+    voice,
   };
 
-  // "<" is counted as the six characters it becomes when escaped inside the data block.
-  const text = [job.title, job.company, job.stage, job.appliedOn, job.contactName, senderFirstName, senderHeadline, voiceSample].join("");
-  const inputChars = DRAFT_SYSTEM.length + text.length + 400 + 5 * (text.match(/</g)?.length ?? 0);
-  const estimate = estimateCents(inputChars, MAX_DRAFT_OUTPUT_TOKENS);
+  // Sized from the exact (escaped) message that will be sent, examples included, plus the system prompt.
+  const estimate = estimateCents(DRAFT_SYSTEM.length + followUpRequestText(input).length, MAX_DRAFT_OUTPUT_TOKENS);
 
   const budget = await withAiBudget(capDeps(usageClient(), user.id), estimate, async () => {
     const r = await draftFollowUp(input);

@@ -7,6 +7,7 @@ import { capDeps, estimateCents } from "@/lib/hosted/cap";
 import { coverLetterEligibility } from "@/lib/hosted/cover-letters";
 import { emptyProfile } from "@/lib/hosted/profile";
 import { usageClient } from "@/lib/hosted/usage-client";
+import { voiceContext } from "@/lib/hosted/voice-context";
 import { MAX_COVER_LETTER_CHARS } from "@/lib/stores/types";
 import { hostedContext } from "../deps";
 import { aiOffMessage, approvalHandlers, budgetedCall, parseJobId, type ApprovalFormState } from "./action-helpers";
@@ -41,8 +42,9 @@ export async function requestCoverLetter(_prev: CoverLetterFormState, formData: 
   const gate = coverLetterEligibility(job, profile);
   if (!gate.eligible) return { message: gate.reason };
 
-  // The user's own saved writing sample, if any: read for the session user only, never from the form.
-  const voiceSample = (await stores.voice.get(user.id)) ?? undefined;
+  // The user's own writing sample and, only when she turned learning on, her own approved texts: read for the
+  // session user only, never from the form.
+  const voice = await voiceContext(user.id, stores);
   // Only the listed fields: no email, phone, city, last name, education, location or owner-only answers.
   const input: CoverLetterOptions = {
     job: { title: job.title, company: job.company, description: job.description ?? "", stage: job.stage },
@@ -52,10 +54,10 @@ export async function requestCoverLetter(_prev: CoverLetterFormState, formData: 
       experience: profile.experience.map((e) => ({ employer: e.employer, title: e.title, start: e.start, ...(e.end ? { end: e.end } : {}) })),
       skills: profile.skills ?? [],
     },
-    ...(voiceSample ? { voiceSample } : {}),
+    voice,
   };
 
-  // Sized from the exact (capped, escaped) message that will be sent, plus the system prompt.
+  // Sized from the exact (capped, escaped) message that will be sent, examples included, plus the system prompt.
   const estimate = estimateCents(COVER_LETTER_SYSTEM.length + coverLetterRequestText(input).length, MAX_COVER_OUTPUT_TOKENS);
 
   const budget = await budgetedCall(capDeps(usageClient(), user.id), estimate, () => draftCoverLetter(input));

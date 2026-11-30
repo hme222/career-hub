@@ -142,6 +142,7 @@ describe("cover letter request with a budget", () => {
     expect(arg).toEqual({
       job: { title: "UX", company: "Acme", description: "Design tools for nurses.", stage: "saved" },
       profile: { firstName: "Ada", headline: "Product designer", experience: [{ employer: "Clinic Co", title: "UX Designer", start: "2021", end: "2024" }], skills: ["Figma"] },
+      voice: { examples: [] },
     });
     for (const secret of ["ada@example.test", "555-0100", "Lovelace-secret", "Queens-secret", "Secret U", "Secret City", "private-note", "Sam Rivera"]) {
       expect(JSON.stringify(arg)).not.toContain(secret);
@@ -159,9 +160,34 @@ describe("cover letter request with a budget", () => {
     h.letter.mockResolvedValue({ ok: true, body: "Dear team", actualCents: 1 });
     await requestCoverLetter(null, form({ id: String(id), voiceSample: "from-the-form" }));
     const arg = h.letter.mock.calls[0][0];
-    expect(arg.voiceSample).toBe("Warm and plain.");
+    expect(arg.voice).toEqual({ sample: "Warm and plain.", examples: [] });
     expect(JSON.stringify(arg)).not.toContain("other-user-voice");
     expect(JSON.stringify(arg)).not.toContain("from-the-form");
+  });
+
+  it("passes the user's own approved letters as examples only when learning is on, and they raise the estimate", async () => {
+    const id = await ownJob();
+    const mine = await h.stores.coverLetters.create("user-1", id, "<".repeat(800));
+    await h.stores.coverLetters.approve("user-1", mine.id);
+    await h.stores.coverLetters.create("user-1", id, "my-unapproved-letter");
+    const other = await ownJob("user-2");
+    const theirs = await h.stores.coverLetters.create("user-2", other, "other-user-approved");
+    await h.stores.coverLetters.approve("user-2", theirs.id);
+    await h.stores.voice.setLearn("user-2", true);
+    h.letter.mockResolvedValue({ ok: true, body: "Dear team", actualCents: 1 });
+
+    await requestCoverLetter(null, form({ id: String(id), learn: "on" }));
+    expect(h.letter.mock.calls[0][0].voice).toEqual({ examples: [] });
+    const off = h.rpc.mock.calls[0][1].est_cents as number;
+
+    await h.stores.voice.setLearn("user-1", true);
+    h.rpc.mockClear();
+    h.letter.mockClear();
+    await requestCoverLetter(null, form({ id: String(id) }));
+    const arg = h.letter.mock.calls[0][0];
+    expect(arg.voice).toEqual({ examples: ["<".repeat(800)] });
+    for (const leak of ["other-user-approved", "my-unapproved-letter"]) expect(JSON.stringify(arg)).not.toContain(leak);
+    expect(h.rpc.mock.calls[0][1].est_cents as number).toBeGreaterThan(off);
   });
 
   it("sizes the reservation from the actual input: a long posting reserves more than a short one", async () => {

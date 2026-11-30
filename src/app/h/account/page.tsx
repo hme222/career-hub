@@ -5,12 +5,14 @@ import { hostedContext } from "../deps";
 import { Loading } from "../ui";
 import { signOutAction } from "@/lib/hosted/sign-out";
 import { DeleteForm } from "./delete-form";
+import { LearnForm } from "./learn-form";
 import { VoiceForm } from "./voice-form";
 
 async function AccountView() {
   await connection(); // request-time page: the session decides what it shows
   const { user, stores } = await hostedContext();
   const voiceSample = (await stores.voice.get(user.id)) ?? "";
+  const learnFromApproved = await stores.voice.getLearn(user.id);
   return (
     <>
       <section aria-labelledby="signed-in-h" className="glass mt-8 rounded-3xl p-6 sm:p-8">
@@ -25,6 +27,7 @@ async function AccountView() {
         <h2 id="voice-h" className="font-display text-xl font-medium">Your writing voice</h2>
         <p className="mt-2 max-w-prose text-[var(--muted)]">Used only to match the tone of your drafts.</p>
         <VoiceForm initial={voiceSample} />
+        <LearnForm initial={learnFromApproved} />
       </section>
 
       <section aria-labelledby="export-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">

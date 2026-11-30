@@ -828,6 +828,87 @@ describe("voice_samples (0005_voice_samples.sql)", () => {
   });
 });
 
+// Needs 0008_voice_learning.sql applied. Until it is, these fail with PGRST205 (no such table).
+describe("voice_settings (0008_voice_learning.sql)", () => {
+  let G: Actor;
+  let H: Actor;
+
+  beforeAll(async () => {
+    G = await makeActor("vset-g");
+    H = await makeActor("vset-h");
+    const ins = await H.client.from("voice_settings").insert({ user_id: H.id, learn_from_approved: true });
+    expect(ins.error).toBeNull();
+  });
+
+  it("off by default; a user can turn their own setting on and off, through the store too", async () => {
+    const sg = supabaseStores(G.client);
+    expect(await sg.voice.getLearn(G.id)).toBe(false);
+    expect(await sg.voice.getSettingsForExport(G.id)).toBeNull();
+    await sg.voice.setLearn(G.id, true);
+    expect(await sg.voice.getLearn(G.id)).toBe(true);
+    await sg.voice.setLearn(G.id, false);
+    expect(await sg.voice.getLearn(G.id)).toBe(false);
+    const exp = await sg.voice.getSettingsForExport(G.id);
+    expect(exp!.learnFromApproved).toBe(false);
+    expect(typeof exp!.updatedAt).toBe("string");
+  });
+
+  it("G cannot read H's setting", async () => {
+    const byUser = await G.client.from("voice_settings").select("learn_from_approved").eq("user_id", H.id);
+    expect(byUser.error).toBeNull();
+    expect(byUser.data).toEqual([]);
+    expect(await supabaseStores(G.client).voice.getLearn(H.id)).toBe(false);
+  });
+
+  it("G cannot upsert, update or insert H's setting, and H's setting is unchanged", async () => {
+    const up = await G.client.from("voice_settings").upsert({ user_id: H.id, learn_from_approved: false });
+    expect(up.error).not.toBeNull();
+    const upd = await G.client.from("voice_settings").update({ learn_from_approved: false }).eq("user_id", H.id).select("user_id");
+    expect(upd.error).toBeNull();
+    expect(upd.data).toEqual([]);
+    const asOther = await G.client.from("voice_settings").insert({ user_id: H.id, learn_from_approved: false });
+    expect(asOther.error).not.toBeNull();
+    expect((await H.client.from("voice_settings").select("learn_from_approved").eq("user_id", H.id)).data).toEqual([{ learn_from_approved: true }]);
+  });
+
+  it("G cannot delete H's setting", async () => {
+    const del = await G.client.from("voice_settings").delete().eq("user_id", H.id).select("user_id");
+    expect(del.error).toBeNull();
+    expect(del.data).toEqual([]);
+    expect((await H.client.from("voice_settings").select("learn_from_approved").eq("user_id", H.id)).data).toEqual([{ learn_from_approved: true }]);
+  });
+
+  it("a user cannot move their row to another user id", async () => {
+    const moved = await H.client.from("voice_settings").update({ user_id: G.id }).eq("user_id", H.id);
+    expect(moved.error).not.toBeNull();
+  });
+
+  it("an authenticated user can delete their own setting", async () => {
+    const sg = supabaseStores(G.client);
+    await sg.voice.setLearn(G.id, true);
+    const del = await G.client.from("voice_settings").delete().eq("user_id", G.id).select("user_id");
+    expect(del.error).toBeNull();
+    expect(del.data).toEqual([{ user_id: G.id }]);
+    expect(await sg.voice.getLearn(G.id)).toBe(false);
+  });
+
+  it("service_role can select and delete a setting", async () => {
+    const sel = await admin.from("voice_settings").select("user_id").eq("user_id", H.id);
+    expect(sel.error).toBeNull();
+    expect(sel.data!.length).toBe(1);
+    expect((await admin.from("voice_settings").delete().eq("user_id", H.id)).error).toBeNull();
+    expect((await admin.from("voice_settings").select("user_id").eq("user_id", H.id)).data).toEqual([]);
+  });
+
+  it("deleting the user deletes the setting (cascade from auth.users)", async () => {
+    const T = await makeActor("vset-t");
+    await supabaseStores(T.client).voice.setLearn(T.id, true);
+    expect((await admin.from("voice_settings").select("user_id").eq("user_id", T.id)).data).toEqual([{ user_id: T.id }]);
+    expect((await admin.auth.admin.deleteUser(T.id)).error).toBeNull();
+    expect((await admin.from("voice_settings").select("user_id").eq("user_id", T.id)).data).toEqual([]);
+  });
+});
+
 // Needs 0006_cover_letters.sql applied. Until it is, these fail with PGRST205 (no such table).
 describe("cover_letters (0006_cover_letters.sql)", () => {
   let G: Actor;

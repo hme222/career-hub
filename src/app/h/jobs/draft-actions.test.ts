@@ -117,16 +117,16 @@ describe("draft request with a budget", () => {
     h.draft.mockResolvedValue({ ok: true, body: "Hi Sam", actualCents: 1 });
     await requestDraft(null, form({ id: String(id), voiceSample: "from-the-form" }));
     const arg = h.draft.mock.calls[0][0];
-    expect(arg.voiceSample).toBe("Hey, short and warm.");
+    expect(arg.voice).toEqual({ sample: "Hey, short and warm.", examples: [] });
     expect(JSON.stringify(arg)).not.toContain("other-user-voice");
     expect(JSON.stringify(arg)).not.toContain("from-the-form");
   });
 
-  it("with no sample the call carries no voiceSample, and a long sample raises the reserved estimate", async () => {
+  it("with no sample the call carries an empty voice, and a long sample raises the reserved estimate", async () => {
     const id = await dueJob();
     h.draft.mockResolvedValue({ ok: true, body: "Hi Sam", actualCents: 1 });
     await requestDraft(null, form({ id: String(id) }));
-    expect(h.draft.mock.calls[0][0].voiceSample).toBeUndefined();
+    expect(h.draft.mock.calls[0][0].voice).toEqual({ examples: [] });
     const without = h.rpc.mock.calls[0][1].est_cents as number;
 
     h.rpc.mockClear();
@@ -134,8 +134,33 @@ describe("draft request with a budget", () => {
     const id2 = await dueJob();
     await h.stores.voice.save("user-1", "<".repeat(3000));
     await requestDraft(null, form({ id: String(id2) }));
-    expect(h.draft.mock.calls[0][0].voiceSample).toBe("<".repeat(3000));
+    expect(h.draft.mock.calls[0][0].voice.sample).toBe("<".repeat(3000));
     expect(h.rpc.mock.calls[0][1].est_cents as number).toBeGreaterThan(without);
+  });
+
+  it("passes the user's own approved texts as examples only when learning is on, and they raise the estimate", async () => {
+    const id = await dueJob();
+    const mine = await h.stores.drafts.create("user-1", id, "<".repeat(800));
+    await h.stores.drafts.approve("user-1", mine.id);
+    await h.stores.drafts.create("user-1", id, "my-unapproved-draft");
+    const other = await dueJob("user-2");
+    const theirs = await h.stores.drafts.create("user-2", other, "other-user-approved");
+    await h.stores.drafts.approve("user-2", theirs.id);
+    await h.stores.voice.setLearn("user-2", true);
+    h.draft.mockResolvedValue({ ok: true, body: "Hi Sam", actualCents: 1 });
+
+    await requestDraft(null, form({ id: String(id), learn: "on", examples: "from-the-form" }));
+    expect(h.draft.mock.calls[0][0].voice).toEqual({ examples: [] });
+    const off = h.rpc.mock.calls[0][1].est_cents as number;
+
+    await h.stores.voice.setLearn("user-1", true);
+    h.rpc.mockClear();
+    h.draft.mockClear();
+    await requestDraft(null, form({ id: String(id) }));
+    const arg = h.draft.mock.calls[0][0];
+    expect(arg.voice).toEqual({ examples: ["<".repeat(800)] });
+    for (const leak of ["other-user-approved", "my-unapproved-draft", "from-the-form"]) expect(JSON.stringify(arg)).not.toContain(leak);
+    expect(h.rpc.mock.calls[0][1].est_cents as number).toBeGreaterThan(off);
   });
 
   it("works for a stale job that has no follow-up date", async () => {
