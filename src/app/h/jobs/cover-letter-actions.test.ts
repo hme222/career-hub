@@ -85,16 +85,49 @@ describe("cover letter request with the cap at 0 (the default)", () => {
 });
 
 describe("cover letter request with a budget", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.stubEnv("AI_CAP_PER_USER_CENTS", "500");
     vi.stubEnv("AI_CEILING_CENTS", "5000");
     h.rpc.mockResolvedValue({ data: true, error: null });
+    // The eligibility gate needs at least one past role or skill on the profile.
+    await saveProfile();
   });
 
   it("requires a signed-in user first", async () => {
     h.user = null;
     await expect(requestCoverLetter(null, form({ id: "1" }))).rejects.toThrow(/REDIRECT \/sign-in/);
     expect(h.usageClientCalls).toBe(0);
+  });
+
+  it("refuses a job with blank posting text before reserving anything, and creates nothing", async () => {
+    const id = await ownJob("user-1", "   ");
+    const r = await requestCoverLetter(null, form({ id: String(id) }));
+    expect(r?.message).toBe("Add the posting text to this job first.");
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.usageClientCalls).toBe(0);
+    expect(h.letter).not.toHaveBeenCalled();
+    expect(await h.stores.coverLetters.list("user-1", id)).toEqual([]);
+  });
+
+  it("refuses when the profile has no past roles and no skills before reserving anything, and creates nothing", async () => {
+    const id = await ownJob();
+    const p = (await h.stores.profile.get("user-1"))!;
+    await h.stores.profile.save("user-1", { ...p, experience: [], skills: [] });
+    const r = await requestCoverLetter(null, form({ id: String(id) }));
+    expect(r?.message).toBe("Add at least one past role or skill to your profile first.");
+    expect(h.rpc).not.toHaveBeenCalled();
+    expect(h.usageClientCalls).toBe(0);
+    expect(h.letter).not.toHaveBeenCalled();
+    expect(await h.stores.coverLetters.list("user-1", id)).toEqual([]);
+  });
+
+  it("refuses a user with no saved profile at all, naming both things to add", async () => {
+    // Fresh stores: no profile saved for this user.
+    h.stores = memoryStores();
+    const id = await ownJob("user-1", "");
+    const r = await requestCoverLetter(null, form({ id: String(id) }));
+    expect(r?.message).toBe("Add the posting text and at least one past role or skill to your profile first.");
+    expect(h.rpc).not.toHaveBeenCalled();
   });
 
   it("reserves for the session user, settles, and saves a new letter with status draft from only the listed fields", async () => {

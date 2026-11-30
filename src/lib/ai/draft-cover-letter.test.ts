@@ -4,9 +4,15 @@ import {
   COVER_LETTER_SYSTEM,
   coverLetterRequestText,
   draftCoverLetter,
+  MAX_COVER_COMPANY_CHARS,
   MAX_COVER_DESCRIPTION_CHARS,
   MAX_COVER_EXPERIENCE,
+  MAX_COVER_FIRST_NAME_CHARS,
+  MAX_COVER_HEADLINE_CHARS,
+  MAX_COVER_ROLE_FIELD_CHARS,
+  MAX_COVER_SKILL_CHARS,
   MAX_COVER_SKILLS,
+  MAX_COVER_TITLE_CHARS,
 } from "./draft-cover-letter";
 import type { FriendClient } from "./friend-model";
 
@@ -85,6 +91,47 @@ describe("draftCoverLetter request", () => {
     expect(p.job.description).toHaveLength(MAX_COVER_DESCRIPTION_CHARS);
     expect(p.applicant.experience).toHaveLength(MAX_COVER_EXPERIENCE);
     expect(p.applicant.skills).toHaveLength(MAX_COVER_SKILLS);
+  });
+
+  it("caps each short field (title, company, headline, each skill, each experience field) with named constants", async () => {
+    const { client, calls } = fake(reply("ok"));
+    const long = (n: number) => "x".repeat(n + 50);
+    await draftCoverLetter(
+      {
+        job: { ...job, title: long(MAX_COVER_TITLE_CHARS), company: long(MAX_COVER_COMPANY_CHARS) },
+        profile: {
+          firstName: long(MAX_COVER_FIRST_NAME_CHARS),
+          headline: long(MAX_COVER_HEADLINE_CHARS),
+          experience: [{ employer: long(MAX_COVER_ROLE_FIELD_CHARS), title: long(MAX_COVER_ROLE_FIELD_CHARS), start: long(MAX_COVER_ROLE_FIELD_CHARS), end: long(MAX_COVER_ROLE_FIELD_CHARS) }],
+          skills: [long(MAX_COVER_SKILL_CHARS)],
+        },
+      },
+      client,
+    );
+    const p = dataBlock(calls);
+    expect(p.job.title).toHaveLength(MAX_COVER_TITLE_CHARS);
+    expect(p.job.company).toHaveLength(MAX_COVER_COMPANY_CHARS);
+    expect(p.applicant.firstName).toHaveLength(MAX_COVER_FIRST_NAME_CHARS);
+    expect(p.applicant.headline).toHaveLength(MAX_COVER_HEADLINE_CHARS);
+    for (const k of ["employer", "title", "start", "end"]) expect(p.applicant.experience[0][k]).toHaveLength(MAX_COVER_ROLE_FIELD_CHARS);
+    expect(p.applicant.skills[0]).toHaveLength(MAX_COVER_SKILL_CHARS);
+  });
+
+  it("keeps the most recent roles: sorted by start, newest first, before the row cap", async () => {
+    const { client, calls } = fake(reply("ok"));
+    // Saved in the order the friend typed them, oldest first, with mixed date styles and one blank start.
+    const starts = ["2008", "2010-02", "Mar 2012", "2014", "06/2016", "2018", "Jan 2020", "2022-09", ""];
+    await draftCoverLetter({ job, profile: { ...profile, experience: starts.map((start, i) => ({ employer: `E${i}`, title: "T", start })) } }, client);
+    const kept = (dataBlock(calls).applicant.experience as { start: string }[]).map((e) => e.start);
+    expect(kept).toHaveLength(MAX_COVER_EXPERIENCE);
+    expect(kept).toEqual(["2022-09", "Jan 2020", "2018", "06/2016", "2014", "Mar 2012"]);
+  });
+
+  it("orders roles by month within a year, and keeps typed order for starts it cannot read", async () => {
+    const { client, calls } = fake(reply("ok"));
+    const rows = [{ start: "Feb 2020" }, { start: "2020-11" }, { start: "someday" }, { start: "December 2020" }, { start: "" }].map((r, i) => ({ employer: `E${i}`, title: "T", ...r }));
+    await draftCoverLetter({ job, profile: { ...profile, experience: rows } }, client);
+    expect((dataBlock(calls).applicant.experience as { employer: string }[]).map((e) => e.employer)).toEqual(["E3", "E1", "E0", "E2", "E4"]);
   });
 
   it("the request text helper is exactly what is sent, so the cost estimate can be sized from it", async () => {

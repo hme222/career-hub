@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { fitCheck } from "@/lib/fit/check";
 import { listingCheck } from "@/lib/fit/listing";
+import { coverLetterEligibility } from "@/lib/hosted/cover-letters";
 import { eligibleForDraft } from "@/lib/hosted/drafts";
 import { closedReasonOf, CLOSED_REASONS, jobFlags } from "@/lib/hosted/jobs-view";
 import { emptyProfile } from "@/lib/hosted/profile";
@@ -33,6 +34,7 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
   const notes = await stores.notes.list(user.id, job.id);
   const drafts = await stores.drafts.list(user.id, job.id);
   const letters = await stores.coverLetters.list(user.id, job.id);
+  const letterGate = coverLetterEligibility(job, profile);
   const eligible = await eligibleForDraft(stores, user.id, job.id, today);
 
   return (
@@ -118,7 +120,7 @@ async function JobView({ params }: { params: Promise<{ id: string }> }) {
       <section aria-labelledby="letters-h" className="glass mt-6 rounded-3xl p-6 sm:p-8">
         <h2 id="letters-h" className="font-display text-2xl font-medium">Cover letters</h2>
         <p className="mt-2 text-sm text-[var(--muted)]">Every letter starts as a draft. Check it against your real experience, edit it, approve it, then copy it and send it yourself: this hub never sends anything.</p>
-        <RequestCoverLetterForm jobId={job.id} />
+        <RequestCoverLetterForm jobId={job.id} eligible={letterGate.eligible} reason={letterGate.eligible ? undefined : letterGate.reason} />
         <CoverLetterList letters={letters} jobId={job.id} />
       </section>
     </>

@@ -35,9 +35,17 @@ describe("cover letters list", () => {
   });
 
   it("the request form names what Claude sees and says nothing is sent", () => {
-    const html = renderToStaticMarkup(createElement(RequestCoverLetterForm, { jobId: 1 }));
+    const html = renderToStaticMarkup(createElement(RequestCoverLetterForm, { jobId: 1, eligible: true }));
     expect(html).toContain("Write a cover letter draft");
     expect(html).toMatch(/Nothing is sent/);
     expect(html).not.toMatch(/email address|phone/i);
+    expect(html).not.toMatch(/disabled=""[^>]*>Write a cover letter draft</);
+  });
+
+  it("when not eligible the button is disabled and the reason is shown", () => {
+    const reason = "Add the posting text to this job first.";
+    const html = renderToStaticMarkup(createElement(RequestCoverLetterForm, { jobId: 1, eligible: false, reason }));
+    expect(html).toContain(reason);
+    expect(html).toMatch(/disabled=""[^>]*>Write a cover letter draft</);
   });
 });
