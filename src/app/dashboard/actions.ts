@@ -60,16 +60,16 @@ export async function addToPipeline(formData: FormData): Promise<SaveResult> {
 /**
  * Marks a job email Done so it leaves "Needs an answer" until the company
  * writes again. Saved only on this Mac; nothing changes in Gmail. The store
- * refuses any id that is not a Gmail thread id.
+ * refuses any id that is not a Gmail thread id. No revalidatePath here: a
+ * dashboard render reads Gmail and takes up to a minute, so the button
+ * confirms at once and refreshes the page in the background instead.
  */
 export async function markMailDone(formData: FormData): Promise<void> {
   if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
   await dismissThread(String(formData.get("threadId") ?? ""), new Date());
-  revalidatePath("/dashboard");
 }
 
 export async function undoMailDone(formData: FormData): Promise<void> {
   if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
   await undoDismiss(String(formData.get("threadId") ?? ""));
-  revalidatePath("/dashboard");
 }

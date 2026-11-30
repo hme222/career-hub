@@ -8,6 +8,8 @@ import { funnel, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/o
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus } from "@/lib/dashboard/gmail";
+import type { NeedsAnswer } from "@/lib/dashboard/answered";
+import { DoneButton } from "./done-button";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import { jobKey } from "@/lib/jobs/job-key";
@@ -45,6 +47,48 @@ function MailRow({ m }: { m: MailItem }) {
       </a>
       <span className="ml-2 text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
     </li>
+  );
+}
+
+function NeedsAnswerList({ needs }: { needs: NeedsAnswer }) {
+  return (
+    <>
+      {needs.open.length ? (
+        <ul className="divide-y divide-[var(--glass-border)]">
+          {needs.open.map((m) => (
+            <li key={m.threadId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span>
+                <a href={`https://mail.google.com/mail/u/0/#all/${m.id}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                  {m.company}: {m.subject}
+                </a>
+                <span className="ml-2 text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
+              </span>
+              <DoneButton threadId={m.threadId} label={`${m.company}: ${m.subject}`} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Note>Nothing waiting on you.</Note>
+      )}
+      {needs.hidden.length ? (
+        <Fold label="Hidden" count={needs.hidden.length}>
+          <ul className="divide-y divide-[var(--glass-border)]">
+            {needs.hidden.map(({ m, reason }) => (
+              <li key={m.threadId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>
+                  <a href={`https://mail.google.com/mail/u/0/#all/${m.id}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                    {m.company}: {m.subject}
+                  </a>
+                  <span className="ml-2 text-xs text-[var(--muted)]">{m.date.slice(0, 10)}</span>
+                  <span className="badge badge-neutral ml-2 text-xs">{reason === "replied" ? "You replied" : "Marked done"}</span>
+                </span>
+                {reason === "done" ? <DoneButton threadId={m.threadId} label={`${m.company}: ${m.subject}`} undo /> : null}
+              </li>
+            ))}
+          </ul>
+        </Fold>
+      ) : null}
+    </>
   );
 }
 
@@ -752,6 +796,8 @@ function KeyDates({ dates, programs, today }: { dates: KeyDate[]; programs: Prog
 
 export type DashboardProps = {
   mail: Loaded<MailItem[]>;
+  /** Offer and interview emails still waiting on you, and the ones you answered or marked Done. */
+  needs: NeedsAnswer;
   admissions: Loaded<AdmissionsThread[]>;
   programs: ProgramView[];
   /** Schools you have emailed that are not on your program list yet. */
@@ -777,9 +823,8 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, admissions, programs, unlistedSchools, keyDates, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools, keyDates, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
-  const needsYou = (mail.data ?? []).filter((m) => m.status === "offer" || m.status === "interview");
   const tracked = new Set(all.map((j) => j.jobKey));
   const newest = (dates: (string | undefined)[]) => dates.filter((d): d is string => Boolean(d)).toSorted().at(-1);
   const lastChange = newest(all.map((j) => j.updatedAt));
@@ -790,7 +835,7 @@ export function DashboardUI({ mail, admissions, programs, unlistedSchools, keyDa
   const newestLi = liMail.data?.[0]?.date;
 
   const f = funnel(all, today);
-  const queue = todayQueue({ answers: needsYou.length, programsWaitingOnYou: programs.filter((p) => p.mail?.yourMove).map((p) => p.school), keyDates, quiet: stale.length, today });
+  const queue = todayQueue({ answers: needs.open.length, programsWaitingOnYou: programs.filter((p) => p.mail?.yourMove).map((p) => p.school), keyDates, quiet: stale.length, today });
   const soon = keyDates.filter((k) => k.daysLeft >= 0 && k.daysLeft <= 14).length;
   const menu: SideMenuItem[] = [
     { target: "overview", label: "Today", emoji: "☀️", count: queue.length },
@@ -834,9 +879,9 @@ export function DashboardUI({ mail, admissions, programs, unlistedSchools, keyDa
         <Kpis f={f} applicationsOnLinkedIn={liApps?.length ?? null} />
       </div>
 
-      {needsYou.length ? (
-        <Card id="needs-answer" title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer." stamp={[["Checked", checkedAt]]} className="mt-8">
-          <ul className="divide-y divide-[var(--glass-border)]">{needsYou.map((m) => <MailRow key={m.id} m={m} />)}</ul>
+      {needs.open.length || needs.hidden.length ? (
+        <Card id="needs-answer" title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer. Ones you replied to in Gmail, or marked Done, move to Hidden until they write again." stamp={[["Checked", checkedAt]]} className="mt-8">
+          <NeedsAnswerList needs={needs} />
         </Card>
       ) : null}
       {stale.length ? (

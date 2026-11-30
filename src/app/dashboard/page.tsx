@@ -5,6 +5,7 @@ import { SectionHeading } from "@/components/section-heading";
 import type { ProgramView } from "./programs-ui";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
 import { getAdmissions } from "@/lib/dashboard/admissions";
+import { getNeedsAnswer, splitNeedsAnswer } from "@/lib/dashboard/answered";
 import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
@@ -95,6 +96,9 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   const all = pipeline.data?.all ?? [];
   const toRank = dedupeListings([...(alerts.data?.jobs ?? []), ...savedListings(all)]);
   const ranked = toRank.length ? await rankWithPostings(toRank, (postings) => buildContext(all, mail.data ?? [], postings)) : null;
+  const jobMail = mail.data ?? [];
+  // If Gmail threads can't be read (signed out, offline), every offer and interview stays visible.
+  const needs = await getNeedsAnswer(jobMail).catch(() => splitNeedsAnswer(jobMail, new Map(), {}));
   const programList = await loadPrograms();
   const threads = (admissions.data ?? []).filter((t) => t.status !== "marketing");
   const programs: ProgramView[] = programList
@@ -115,6 +119,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   return (
     <DashboardUI
       mail={mail}
+      needs={needs}
       admissions={admissions}
       programs={programs}
       unlistedSchools={unlistedSchools}
