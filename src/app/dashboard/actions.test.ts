@@ -47,3 +47,71 @@ describe("Done and Undo actions", () => {
     expect(await loadDismissed(file)).toEqual({});
   });
 });
+
+describe("changeJobStage", () => {
+  let jobsFile: string;
+  let pipeline: typeof import("@/lib/jobs/pipeline");
+  const withDb = <T,>(fn: (db: ReturnType<typeof pipeline.openPipeline>) => T): T => {
+    const db = pipeline.openPipeline(jobsFile);
+    try {
+      return fn(db);
+    } finally {
+      db.close();
+    }
+  };
+  const seed = (notes?: string) =>
+    withDb((db) => db.add({ title: "Product Designer", company: "Acme", employerDomain: "acme.test", postingUrl: "https://acme.test/jobs/1", source: "manual", stage: "applied", appliedOn: "2026-11-01", notes }).id);
+  const read = (id: number) => withDb((db) => db.list().find((j) => j.id === id)!);
+
+  beforeEach(async () => {
+    jobsFile = path.join(await mkdtemp(path.join(tmpdir(), "stage-actions-")), "jobs.sqlite");
+    vi.doMock("@/lib/jobs/pipeline", async () => {
+      const real = await vi.importActual<typeof import("@/lib/jobs/pipeline")>("@/lib/jobs/pipeline");
+      return { ...real, openPipeline: () => real.openPipeline(jobsFile) };
+    });
+    vi.resetModules();
+    actions = await import("./actions");
+    pipeline = await vi.importActual<typeof import("@/lib/jobs/pipeline")>("@/lib/jobs/pipeline");
+  });
+
+  it("refuses when not signed in and changes nothing", async () => {
+    const id = seed();
+    signedIn.mockResolvedValue(false);
+    await expect(actions.changeJobStage(form({ id: String(id), stage: "interview" }))).rejects.toThrow("Not authorized.");
+    expect(read(id).stage).toBe("applied");
+  });
+
+  it("moves a job to a new stage and returns the old one for Undo", async () => {
+    const id = seed("Saved from LinkedIn.");
+    signedIn.mockResolvedValue(true);
+    expect(await actions.changeJobStage(form({ id: String(id), stage: "interview" }))).toEqual({ stage: "interview", previous: "applied", previousReason: undefined });
+    expect(read(id)).toMatchObject({ stage: "interview", notes: "Saved from LinkedIn." });
+  });
+
+  it("closing with a reason keeps the notes; Undo reopens and drops only the reason line", async () => {
+    const id = seed("Saved from LinkedIn.");
+    signedIn.mockResolvedValue(true);
+    await actions.changeJobStage(form({ id: String(id), stage: "closed", closedReason: "rejected" }));
+    expect(read(id)).toMatchObject({ stage: "closed", notes: "Closed reason: Rejected\nSaved from LinkedIn." });
+    expect(await actions.changeJobStage(form({ id: String(id), stage: "applied" }))).toEqual({ stage: "applied", previous: "closed", previousReason: "rejected" });
+    expect(read(id)).toMatchObject({ stage: "applied", notes: "Saved from LinkedIn." });
+  });
+
+  it("rejects forged ids, stages and reasons without writing", async () => {
+    const id = seed();
+    signedIn.mockResolvedValue(true);
+    const bads: Record<string, string>[] = [{ id: "0", stage: "interview" }, { id: "x", stage: "interview" }, { id: "999", stage: "interview" }, { id: String(id), stage: "deleted" }, { id: String(id), stage: "closed", closedReason: "toString" }];
+    for (const bad of bads) {
+      await expect(actions.changeJobStage(form(bad))).rejects.toThrow(/Unknown/);
+    }
+    expect(read(id).stage).toBe("applied");
+  });
+
+  it("ignores a closed reason when the new stage is not Closed", async () => {
+    const id = seed();
+    signedIn.mockResolvedValue(true);
+    await actions.changeJobStage(form({ id: String(id), stage: "offer", closedReason: "rejected" }));
+    expect(read(id).stage).toBe("offer");
+    expect(read(id).notes ?? "").not.toContain("Closed reason");
+  });
+});

@@ -2,7 +2,8 @@ import { SectionHeading } from "@/components/section-heading";
 import { AskDock } from "./ask-dock";
 import { STAGE_LABEL } from "@/lib/programs/types";
 import { ProgramList, type ProgramView } from "./programs-ui";
-import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBadge, StageBar, StatTile } from "./visuals";
+import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBar, StatTile } from "./visuals";
+import { StageControl } from "./stage-control";
 import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/admissions-rules";
 import { funnel, paceSummary, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
@@ -130,7 +131,7 @@ function JobRow({ j, score }: { j: PipelineRecord; score?: Scored }) {
           )
         ) : null}
       </span>
-      <StageBadge stage={j.stage} />
+      <StageControl id={j.id} stage={j.stage} title={j.title} />
     </li>
   );
 }
@@ -924,13 +925,16 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
         </Card>
       ) : null}
       {stale.length ? (
-        <Card title="Gone quiet" emoji="🌙" subtitle={`${stale.length} application${stale.length === 1 ? "" : "s"} with no change for 60 days or more. Close the ones you have moved on from.`} className="mt-8">
+        <Card title="Gone quiet" emoji="🌙" subtitle={`${stale.length} application${stale.length === 1 ? "" : "s"} with no change for 60 days or more. Use the stage menu to close the ones you have moved on from.`} className="mt-8">
           <Fold label="See the list" count={stale.length}>
             <ul className="divide-y divide-[var(--glass-border)]">
               {stale.map((j) => (
-                <li key={j.id} className="py-2">
-                  <span className="font-medium">{j.title}</span> · {j.company}
-                  <span className="ml-2 text-xs text-[var(--muted)]">applied {j.appliedOn ?? "date unknown"}</span>
+                <li key={j.id} className="flex items-start justify-between gap-3 py-2">
+                  <span className="min-w-0">
+                    <span className="font-medium">{j.title}</span> · {j.company}
+                    <span className="ml-2 text-xs text-[var(--muted)]">applied {j.appliedOn ?? "date unknown"}</span>
+                  </span>
+                  <StageControl id={j.id} stage={j.stage} title={j.title} />
                 </li>
               ))}
             </ul>

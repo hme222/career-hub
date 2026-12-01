@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { dismissThread, undoDismiss } from "@/lib/dashboard/dismissed";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
+import { closedReasonOf, type ClosedReason } from "@/lib/hosted/jobs-view";
 import { openPipeline } from "@/lib/jobs/pipeline";
+import { isClosedReason, isPipelineStage, stageChange } from "@/lib/jobs/stage-change";
+import type { PipelineStage } from "@/lib/jobs/types";
 import { KNOWN_ATS_HOSTS } from "@/lib/security/domain";
 
 /**
@@ -72,4 +75,33 @@ export async function markMailDone(formData: FormData): Promise<void> {
 export async function undoMailDone(formData: FormData): Promise<void> {
   if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
   await undoDismiss(String(formData.get("threadId") ?? ""));
+}
+
+export type StageResult = { stage: PipelineStage; previous: PipelineStage; previousReason?: ClosedReason };
+
+/**
+ * Changes one job's stage from the dashboard (owner only). Reads only `id`, `stage` and, for Closed,
+ * `closedReason`; anything else posted is ignored. Moving to Applied lets the pipeline fill in the applied
+ * date and follow-up. Returns the previous stage (and closed reason) so the row can offer Undo. Like Done,
+ * no revalidatePath: the row confirms at once and the page refreshes in the background.
+ */
+export async function changeJobStage(formData: FormData): Promise<StageResult> {
+  if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
+  const id = Number(formData.get("id"));
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Unknown job.");
+  const stage = formData.get("stage");
+  if (!isPipelineStage(stage)) throw new Error("Unknown stage.");
+  const rawReason = formData.get("closedReason");
+  const reason = stage === "closed" && rawReason ? rawReason : undefined;
+  if (reason !== undefined && !isClosedReason(reason)) throw new Error("Unknown closed reason.");
+
+  const db = openPipeline();
+  try {
+    const job = db.list().find((j) => j.id === id);
+    if (!job) throw new Error("Unknown job.");
+    db.update(id, stageChange(job, stage, reason));
+    return { stage, previous: job.stage, previousReason: job.stage === "closed" ? closedReasonOf(job.notes?.split("\n")[0]) : undefined };
+  } finally {
+    db.close();
+  }
 }

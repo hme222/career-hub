@@ -113,6 +113,6 @@ export function todayQueue(input: {
     const when = k.daysLeft < 0 ? `${-k.daysLeft} days ago` : k.daysLeft === 0 ? "today" : k.daysLeft === 1 ? "tomorrow" : `in ${k.daysLeft} days`;
     items.push({ emoji: k.kind === "nudge" ? "✉️" : "🗓️", text: `${k.school}: ${k.label.toLowerCase()} ${when} (${k.date}).`, href: "#key-dates", urgent: k.daysLeft <= 3 && k.kind !== "nudge" });
   }
-  if (input.quiet) items.push({ emoji: "🌙", text: `${input.quiet} application${input.quiet === 1 ? " has" : "s have"} had no change for 60+ days. Close the ones you have moved on from.`, href: "#job-search", urgent: false });
+  if (input.quiet) items.push({ emoji: "🌙", text: `${input.quiet} application${input.quiet === 1 ? " has" : "s have"} had no change for 60+ days. Close the ones you have moved on from with the stage menu on each job.`, href: "#job-search", urgent: false });
   return items.toSorted((a, b) => Number(b.urgent) - Number(a.urgent));
 }
