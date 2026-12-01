@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { funnel, keyDates, todayQueue } from "./overview";
+import { funnel, keyDates, paceSummary, todayQueue } from "./overview";
+
+describe("paceSummary", () => {
+  const weeks = (counts: number[]) => counts.map((count, i) => ({ weekStart: `2026-10-${String(i + 1).padStart(2, "0")}`, count }));
+  it("reports this week (the last bucket), the 8-week average to one decimal, and the best week", () => {
+    expect(paceSummary(weeks([0, 2, 5, 1, 0, 8, 3, 4]))).toEqual({ thisWeek: 4, average: 2.9, best: 8 });
+  });
+  it("is all zeros for no weeks or an empty stretch", () => {
+    expect(paceSummary([])).toEqual({ thisWeek: 0, average: 0, best: 0 });
+    expect(paceSummary(weeks([0, 0, 0]))).toEqual({ thisWeek: 0, average: 0, best: 0 });
+  });
+});
 
 const rec = (o: Partial<PipelineRecord>): PipelineRecord => ({ id: 1, title: "t", company: "c", employerDomain: "", postingUrl: "https://x.com", source: "manual", stage: "saved", jobKey: "k", createdAt: "", updatedAt: "", ...o });
 const today = "2026-11-18";

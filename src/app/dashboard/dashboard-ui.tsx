@@ -4,7 +4,7 @@ import { STAGE_LABEL } from "@/lib/programs/types";
 import { ProgramList, type ProgramView } from "./programs-ui";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBadge, StageBar, StatTile } from "./visuals";
 import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/admissions-rules";
-import { funnel, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
+import { funnel, paceSummary, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus } from "@/lib/dashboard/gmail";
@@ -700,8 +700,55 @@ function Today({ items, checkedAt }: { items: ReturnType<typeof todayQueue>; che
   );
 }
 
+/** Plot height in px. Bar heights are computed in px too: percentage heights inside an unsized flex column collapse to 0. */
+const PACE_PLOT = 112;
+
+function PaceChart({ weekly }: { weekly: Funnel["weekly"] }) {
+  const s = paceSummary(weekly);
+  const peak = Math.max(1, s.best);
+  const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const last = weekly.length - 1;
+  const bestIndex = s.best ? weekly.findIndex((w) => w.count === s.best) : -1;
+  const n = (c: number) => `${c} application${c === 1 ? "" : "s"}`;
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-sm font-medium">Pace: applications sent per week</p>
+        <p className="text-xs text-[var(--muted)]">
+          Last 7 days <span className="font-semibold text-[var(--foreground)]">{s.thisWeek}</span> · 8-week average{" "}
+          <span className="font-semibold text-[var(--foreground)]">{s.average}</span>/week · Best{" "}
+          <span className="font-semibold text-[var(--foreground)]">{s.best}</span>
+        </p>
+      </div>
+      <div role="img" aria-label={`Applications sent per week, last 8 weeks, oldest first: ${weekly.map((w) => `week of ${day(w.weekStart)} ${w.count}`).join(", ")}`} className="mt-4">
+        <div className="flex items-end gap-[2px] border-b border-[var(--glass-border)]" style={{ height: PACE_PLOT }}>
+          {weekly.map((w, i) => {
+            const h = w.count ? Math.max(4, Math.round((w.count / peak) * (PACE_PLOT - 20))) : 0;
+            const labelled = w.count > 0 && (i === last || i === bestIndex);
+            return (
+              <div key={w.weekStart} className="group relative flex h-full flex-1 flex-col items-center justify-end" tabIndex={0} aria-label={`Week of ${day(w.weekStart)}: ${n(w.count)}`}>
+                {labelled ? <span className="mb-1 text-[0.7rem] font-semibold tabular-nums">{w.count}</span> : null}
+                <div className="w-full max-w-10 rounded-t" style={{ height: h, background: "var(--accent)" }} />
+                <span role="tooltip" className="pointer-events-none absolute bottom-full z-10 mb-1 hidden whitespace-nowrap rounded-lg bg-[var(--foreground)] px-2 py-1 text-xs text-[var(--background)] shadow group-hover:block group-focus:block">
+                  Week of {day(w.weekStart)}: {n(w.count)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-1.5 flex gap-[2px]" aria-hidden>
+          {weekly.map((w, i) => (
+            <span key={w.weekStart} className={`flex-1 truncate text-center text-[0.68rem] tabular-nums ${i === last ? "font-medium text-[var(--foreground)]" : "text-[var(--muted)]"}`}>
+              {day(w.weekStart)}
+            </span>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Kpis({ f, applicationsOnLinkedIn }: { f: Funnel; applicationsOnLinkedIn: number | null }) {
-  const peak = Math.max(1, ...f.weekly.map((w) => w.count));
   return (
     <div>
       <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
@@ -711,16 +758,8 @@ function Kpis({ f, applicationsOnLinkedIn }: { f: Funnel; applicationsOnLinkedIn
         <StatTile value={f.saved} label="Saved to review" note="not applied to yet" color="var(--pink)" emoji="🔖" />
       </div>
       <div className="glass mt-4 rounded-3xl p-5 sm:mt-6">
-        <p className="text-sm font-medium">Pace: applications sent per week</p>
-        <div role="img" aria-label={`Applications sent per week, last 8 weeks: ${f.weekly.map((w) => w.count).join(", ")}`} className="mt-3 flex h-16 items-end gap-2">
-          {f.weekly.map((w) => (
-            <div key={w.weekStart} className="flex flex-1 flex-col items-center justify-end gap-1" title={`Week from ${w.weekStart}: ${w.count}`}>
-              <span className="text-[0.65rem] text-[var(--muted)]">{w.count || ""}</span>
-              <div className="w-full rounded-t-md" style={{ height: `${Math.max(w.count ? 10 : 3, (w.count / peak) * 100)}%`, background: w.count ? "var(--accent)" : "var(--glass-border)" }} />
-            </div>
-          ))}
-        </div>
-        <p className="mt-3 text-xs text-[var(--muted)]">
+        <PaceChart weekly={f.weekly} />
+        <p className="mt-4 text-xs text-[var(--muted)]">
           Counted from your pipeline stages. A real reply is a person writing back (replied, interview or offer); rejections are not counted as replies, and the rate appears once 10 are sent.
           {applicationsOnLinkedIn ? ` Your ${applicationsOnLinkedIn} LinkedIn applications since 2017 have no outcome data, so they are not in the rate.` : ""}
         </p>

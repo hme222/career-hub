@@ -1,7 +1,8 @@
 export type HeaderLink = { href: string; label: string };
 
-/** The owner hub's header links (local mode). Unchanged. */
+/** The owner hub's header links (local mode). "My hub" comes first because only the first link shows on phones. */
 export const OWNER_LINKS: HeaderLink[] = [
+  { href: "/dashboard", label: "My hub" },
   { href: "/jobs", label: "Open roles" },
   { href: "/#mission", label: "Mission" },
   { href: "/#beliefs", label: "Beliefs" },

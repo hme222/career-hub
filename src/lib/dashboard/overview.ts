@@ -54,6 +54,17 @@ export function funnel(all: PipelineRecord[], today: string): Funnel {
   };
 }
 
+/** The words beside the weekly pace chart: this week, the 8-week average and the best week. */
+export function paceSummary(weekly: Funnel["weekly"]): { thisWeek: number; average: number; best: number } {
+  const counts = weekly.map((w) => w.count);
+  const total = counts.reduce((a, b) => a + b, 0);
+  return {
+    thisWeek: counts.at(-1) ?? 0,
+    average: counts.length ? Math.round((total / counts.length) * 10) / 10 : 0,
+    best: Math.max(0, ...counts),
+  };
+}
+
 export type KeyDate = {
   date: string;
   /** Whole days from today; negative once it has passed. */

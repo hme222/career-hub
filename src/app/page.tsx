@@ -46,8 +46,11 @@ async function HomeContent() {
               <Link href="#beliefs" className="btn btn-ghost">
                 Core beliefs
               </Link>
+              <Link href="/dashboard" className="btn btn-ghost">
+                <span aria-hidden>🏠</span> My hub
+              </Link>
               <Link href="/profile" className="btn btn-ghost">
-                <span aria-hidden>🪪</span> My profile hub
+                <span aria-hidden>🪪</span> Edit my profile
               </Link>
             </div>
 

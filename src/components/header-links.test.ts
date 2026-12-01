@@ -24,9 +24,10 @@ describe("header links", () => {
     expect(hrefs.some((h) => h.startsWith("/#"))).toBe(false);
   });
 
-  it("owner mode is unchanged and has no sign-out", () => {
+  it("owner mode leads with My hub (the dashboard) and has no sign-out", () => {
     const { links, signOut } = headerLinks(false);
     expect(links).toEqual([
+      { href: "/dashboard", label: "My hub" },
       { href: "/jobs", label: "Open roles" },
       { href: "/#mission", label: "Mission" },
       { href: "/#beliefs", label: "Beliefs" },
