@@ -1,0 +1,82 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+// The server actions read Gmail, the pipeline and Claude. A render test never calls them.
+vi.mock("./actions", () => ({ addToPipeline: vi.fn(), markMailDone: vi.fn(), undoMailDone: vi.fn(), changeJobStage: vi.fn() }));
+vi.mock("./ask-actions", () => ({ askHub: vi.fn(), listChatsAction: vi.fn(), openChatAction: vi.fn(), deleteChatAction: vi.fn() }));
+vi.mock("./program-actions", () => ({ addProgramAction: vi.fn(), updateProgramAction: vi.fn(), removeProgramAction: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+import { DashboardUI, type DashboardProps } from "./dashboard-ui";
+import type { Listing } from "@/lib/discovery/parse";
+import type { PipelineRecord } from "@/lib/jobs/types";
+
+const listing = (o: Partial<Listing> = {}): Listing => ({
+  title: "Product Designer",
+  company: "Acme Health",
+  location: "#NewYorkCity, NY",
+  url: "https://example.com/1",
+  source: "UX Jobs Weekly",
+  emailDate: "2026-11-15T00:00:00.000Z",
+  family: "Digital Product Designer",
+  employment: "full-time",
+  ...o,
+});
+
+const rec = (o: Partial<PipelineRecord>): PipelineRecord => ({ id: 1, title: "Designer", company: "Co", employerDomain: "", postingUrl: "https://x.com/1", source: "manual", stage: "saved", jobKey: "k1", createdAt: "2026-11-01", updatedAt: "2026-11-01", ...o });
+
+const baseProps = (o: Partial<DashboardProps> = {}): DashboardProps => ({
+  mail: { data: [] },
+  needs: { open: [], hidden: [] },
+  admissions: { data: [] },
+  programs: [],
+  unlistedSchools: [],
+  keyDates: [],
+  liMail: { data: [] },
+  liApps: null,
+  alerts: { data: { jobs: [], suspicious: 0, issues: 0 } },
+  stats: null,
+  linkedin: null,
+  pipeline: { data: { all: [], stale: [] } },
+  ranked: null,
+  failures: [],
+  firstName: "",
+  packets: [],
+  checkedAt: "2026-12-01T12:00:00.000Z",
+  liAppsAt: null,
+  today: "2026-12-01",
+  ...o,
+});
+
+const render = (o: Partial<DashboardProps> = {}) => renderToStaticMarkup(createElement(DashboardUI, baseProps(o)));
+
+describe("dashboard: no false all clear", () => {
+  it("celebrates only when every source answered and nothing needs her", () => {
+    expect(render()).toContain("Nothing needs you today");
+  });
+
+  it("does not celebrate when Gmail could not be read, and offers a reload", () => {
+    const html = render({ failures: ["gmail"] });
+    expect(html).not.toContain("Nothing needs you today");
+    expect(html).toContain("Couldn&#x27;t check Gmail just now, so this list may be incomplete.");
+    expect(html).toContain('href="/dashboard"');
+  });
+
+  it("lists found jobs without scores when ranking failed, and never says there are none", () => {
+    const html = render({ alerts: { data: { jobs: [listing()], suspicious: 0, issues: 0 } }, ranked: null, failures: ["ranking"] });
+    expect(html).not.toContain("No matching jobs");
+    expect(html).toContain("Scoring didn&#x27;t finish");
+    expect(html).toContain("Product Designer");
+  });
+
+  it("does not blame a closed posting on a saved job when scoring failed", () => {
+    const html = render({ pipeline: { data: { all: [rec({ postingUrl: "https://jobs.example.com/9" })], stale: [] } }, failures: ["ranking"] });
+    expect(html).toContain("scoring didn&#x27;t finish this time");
+    expect(html).not.toContain("could not be read (it may have closed)");
+  });
+
+  it("says no matching jobs when none were found", () => {
+    expect(render()).toContain("No matching jobs");
+  });
+});

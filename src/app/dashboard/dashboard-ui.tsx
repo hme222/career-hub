@@ -19,12 +19,22 @@ import type { PipelineRecord } from "@/lib/jobs/types";
 import { rankListings, type Scored } from "@/lib/discovery/score";
 import { mergeApplied, summarize, type LinkedInApplication } from "@/lib/dashboard/linkedin-applications";
 import { byApplication, caseStudyShare, channels, insights, periodChange } from "@/lib/dashboard/portfolio-insight";
+import { couldNotCheck, jobsForYouState, todayHeadline, todayState, type Source, type TodayState } from "@/lib/dashboard/sources";
 
 export type Loaded<T> = { data?: T; error?: string; reauth?: boolean };
 export type PipelineData = { all: PipelineRecord[]; stale: PipelineRecord[] };
 
 function Note({ children }: { children: React.ReactNode }) {
   return <p className="text-[var(--muted)]">{children}</p>;
+}
+
+/** A plain warning that a source could not be read, with a way to try again. */
+function Incomplete({ note }: { note: string }) {
+  return (
+    <p className="rounded-xl p-3 text-sm" style={{ background: "color-mix(in oklab, var(--butter) 40%, transparent)" }}>
+      {note} <a href="/dashboard" className="font-medium underline">Reload</a>
+    </p>
+  );
 }
 
 function Reconnect() {
@@ -104,7 +114,7 @@ function Fold({ label, count, children }: { label: string; count: number; childr
   );
 }
 
-function JobRow({ j, score }: { j: PipelineRecord; score?: Scored }) {
+function JobRow({ j, score, scoringFailed = false }: { j: PipelineRecord; score?: Scored; scoringFailed?: boolean }) {
   const saved = j.stage === "saved" || j.stage === "fit-checked";
   return (
     <li className="flex items-start justify-between gap-3 py-2.5">
@@ -126,7 +136,7 @@ function JobRow({ j, score }: { j: PipelineRecord; score?: Scored }) {
             </span>
           ) : (
             <span className="mt-1 block text-xs text-[var(--muted)]">
-              Not rated yet: {needsSignIn(j.postingUrl) ? "LinkedIn needs a sign-in, so I cannot read it. Paste the posting into Check a job to rate it." : "the posting could not be read (it may have closed)."}
+              Not rated yet: {needsSignIn(j.postingUrl) ? "LinkedIn needs a sign-in, so I cannot read it. Paste the posting into Check a job to rate it." : scoringFailed ? "scoring didn't finish this time. Reload to try again." : "the posting could not be read (it may have closed)."}
             </span>
           )
         ) : null}
@@ -137,7 +147,7 @@ function JobRow({ j, score }: { j: PipelineRecord; score?: Scored }) {
 }
 
 /** Jobs you already applied to are tucked away: you know what you sent. Saved jobs and anything that got an answer stay in view. */
-function Jobs({ all, scores }: { all: PipelineRecord[]; scores: Map<string, Scored> }) {
+function Jobs({ all, scores, scoringFailed }: { all: PipelineRecord[]; scores: Map<string, Scored>; scoringFailed: boolean }) {
   if (!all.length) return <Note>No jobs tracked yet. Save one from the matches, or add it through the career-hub tools.</Note>;
   const order = ["offer", "interview", "replied", "fit-checked", "saved"];
   const open = all
@@ -149,7 +159,7 @@ function Jobs({ all, scores }: { all: PipelineRecord[]; scores: Map<string, Scor
     <>
       <StageBar jobs={all} />
       {open.length ? (
-        <ul className="mt-4 divide-y divide-[var(--glass-border)]">{open.map((j) => <JobRow key={j.id} j={j} score={scores.get(j.postingUrl)} />)}</ul>
+        <ul className="mt-4 divide-y divide-[var(--glass-border)]">{open.map((j) => <JobRow key={j.id} j={j} score={scores.get(j.postingUrl)} scoringFailed={scoringFailed} />)}</ul>
       ) : (
         <Note>Nothing to act on here. Saved jobs and any job that answered you show up in this list.</Note>
       )}
@@ -269,10 +279,39 @@ function ScoredRow({ j }: { j: Scored }) {
   );
 }
 
-function NewJobs({ jobs, ranked, tracked }: { jobs: Loaded<Discovery>; ranked: (ReturnType<typeof rankListings> & { postingsRead?: number; unread?: { title: string; company: string; url: string }[] }) | null; tracked: Set<string> }) {
+/** Found jobs when scoring did not finish: listed plainly, newest first, so nothing found is hidden. */
+function UnscoredJobs({ d, note, tracked }: { d: Discovery; note: string; tracked: Set<string> }) {
+  const rows = d.jobs.toSorted((a, b) => b.emailDate.localeCompare(a.emailDate));
+  return (
+    <>
+      <Incomplete note={note} />
+      <p className="mt-3 text-[var(--muted)]">{rows.length} job{rows.length === 1 ? "" : "s"} found in your newsletters and alerts.</p>
+      <ul className="mt-2 divide-y divide-[var(--glass-border)]">
+        {rows.slice(0, 40).map((j) => (
+          <li key={j.url} className="flex items-start justify-between gap-3 py-2">
+            <span className="min-w-0">
+              <a href={j.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">{j.title}</a>
+              <span className="text-[var(--muted)]"> · {j.company || "Company not listed"}</span>
+              <br />
+              <span className="text-xs text-[var(--muted)]">
+                {j.employment === "interim" ? "Interim · " : ""}{j.family} · {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+              </span>
+            </span>
+            {tracked.has(jobKey({ company: j.company, title: j.title, url: j.url })) ? <span className="badge badge-mint">In pipeline</span> : <SaveButton job={j} />}
+          </li>
+        ))}
+      </ul>
+      {rows.length > 40 ? <p className="py-2 text-xs text-[var(--muted)]">Showing the newest 40 of {rows.length}.</p> : null}
+    </>
+  );
+}
+
+function NewJobs({ jobs, ranked, tracked, failures }: { jobs: Loaded<Discovery>; ranked: (ReturnType<typeof rankListings> & { postingsRead?: number; unread?: { title: string; company: string; url: string }[] }) | null; tracked: Set<string>; failures: Source[] }) {
   if (jobs.error) return <><Note>Job emails: {jobs.error}</Note>{jobs.reauth ? <Reconnect /> : null}</>;
   const d = jobs.data;
-  if (!d || !d.jobs.length || !ranked) return <Note>No matching jobs in your recent newsletters and alerts.</Note>;
+  const state = jobsForYouState({ found: d?.jobs.length ?? 0, ranked: Boolean(ranked), failures });
+  if (!d || state.status === "none") return <Note>No matching jobs in your recent newsletters and alerts.</Note>;
+  if (!ranked || state.status === "unscored") return <UnscoredJobs d={d} note={state.note ?? ""} tracked={tracked} />;
   const scoreOf = new Map(ranked.all.map((s) => [s.url, s]));
   return (
     <>
@@ -679,9 +718,10 @@ function Admissions({ admissions }: { admissions: Loaded<AdmissionsThread[]> }) 
   );
 }
 
-function Today({ items, checkedAt }: { items: ReturnType<typeof todayQueue>; checkedAt: string }) {
+function Today({ items, state, checkedAt }: { items: ReturnType<typeof todayQueue>; state: TodayState; checkedAt: string }) {
   return (
-    <Card title="Today" emoji="☀️" subtitle="Only what needs you now, most urgent first. If this is empty, nothing is waiting on you." stamp={[["Checked", checkedAt]]}>
+    <Card title="Today" emoji="☀️" subtitle="Only what needs you now, most urgent first." stamp={[["Checked", checkedAt]]}>
+      {state.note ? <div className="mb-3"><Incomplete note={state.note} /></div> : null}
       {items.length ? (
         <ul className="divide-y divide-[var(--glass-border)]">
           {items.map((i) => (
@@ -694,8 +734,10 @@ function Today({ items, checkedAt }: { items: ReturnType<typeof todayQueue>; che
             </li>
           ))}
         </ul>
-      ) : (
+      ) : state.status === "clear" ? (
         <p className="font-medium">🎉 Nothing needs you today.</p>
+      ) : (
+        <p className="text-[var(--muted)]">Nothing found in what could be checked.</p>
       )}
     </Card>
   );
@@ -851,6 +893,8 @@ export type DashboardProps = {
   linkedin: LinkedInExport | null;
   pipeline: Loaded<PipelineData>;
   ranked: (ReturnType<typeof rankListings> & { postingsRead?: number; unread?: { title: string; company: string; url: string }[] }) | null;
+  /** Live sources this load could not read (failed or timed out). */
+  failures: Source[];
   firstName: string;
   /** Application packets ready to review. */
   packets: { slug: string; title: string; verdictLabel: string }[];
@@ -863,7 +907,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools, keyDates, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools, keyDates, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, failures, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const tracked = new Set(all.map((j) => j.jobKey));
   const newest = (dates: (string | undefined)[]) => dates.filter((d): d is string => Boolean(d)).toSorted().at(-1);
@@ -876,6 +920,9 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
 
   const f = funnel(all, today);
   const queue = todayQueue({ answers: needs.open.length, programsWaitingOnYou: programs.filter((p) => p.mail?.yourMove).map((p) => p.school), keyDates, quiet: stale.length, today });
+  const todayStatus = todayState(queue, failures);
+  const gmailNote = failures.includes("gmail") ? couldNotCheck(["gmail"]) : null;
+  const admissionsNote = failures.includes("admissions") ? couldNotCheck(["admissions"]) : null;
   const soon = keyDates.filter((k) => k.daysLeft >= 0 && k.daysLeft <= 14).length;
   const menu: SideMenuItem[] = [
     { target: "overview", label: "Today", emoji: "☀️", count: queue.length },
@@ -907,20 +954,19 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
         </div>
       </div>
       <p className="mt-4 max-w-prose text-lg text-[var(--muted)]">
-        {queue.length
-          ? `${queue.length} thing${queue.length === 1 ? "" : "s"} need${queue.length === 1 ? "s" : ""} you today. Everything else can wait.`
-          : "Nothing needs you today. Here is where things stand."}
+        {todayHeadline(queue.length, todayStatus)}
       </p>
       <Stamp items={[["Page refreshed", checkedAt]]} />
       {pipeline.error ? <p className="mt-2 text-sm text-[var(--muted)]">Pipeline: {pipeline.error}</p> : null}
 
       <div id="overview" className="mt-10 grid scroll-mt-28 gap-6">
-        <Today items={queue} checkedAt={checkedAt} />
+        <Today items={queue} state={todayStatus} checkedAt={checkedAt} />
         <Kpis f={f} applicationsOnLinkedIn={liApps?.length ?? null} />
       </div>
 
       {needs.open.length || needs.hidden.length ? (
         <Card id="needs-answer" title="Needs an answer" emoji="💌" subtitle="Emails that look like an interview request or an offer. Ones you replied to in Gmail, or marked Done, move to Hidden until they write again." stamp={[["Checked", checkedAt]]} className="mt-8">
+          {gmailNote ? <div className="mb-3"><Incomplete note={gmailNote} /></div> : null}
           <NeedsAnswerList needs={needs} />
         </Card>
       ) : null}
@@ -950,7 +996,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
 
       <Section id="job-search" title="Your job search" subtitle="Every application you have tracked, and what your inbox says back.">
         <div className="grid items-start gap-8 lg:grid-cols-[1.25fr_1fr]">
-          <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its stage." stamp={[["Checked", checkedAt], ["Last change", lastChange]]}><Jobs all={all} scores={new Map((ranked?.all ?? []).map((s) => [s.url, s]))} /></Card>
+          <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its stage." stamp={[["Checked", checkedAt], ["Last change", lastChange]]}><Jobs all={all} scores={new Map((ranked?.all ?? []).map((s) => [s.url, s]))} scoringFailed={failures.includes("ranking")} /></Card>
           <Card title="Replies from email" emoji="📬" subtitle="What companies have written back, sorted from your inbox." stamp={[["Checked", checkedAt], ["Newest email", newestMail]]}><Replies mail={mail} /></Card>
         </div>
       </Section>
@@ -972,7 +1018,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
             <p className="mt-4"><a href="/packets" className="btn btn-primary">Open all packets</a></p>
           </Card>
         ) : null}
-        <Card title="Top picks" emoji="🎯" subtitle="Two meters per job, 1 to 5 pips, more is better. Chance of a reply: how likely a cold application is to be answered. Fit: how well your background matches what the job asks for. Both are estimates." stamp={[["Checked", checkedAt], ["Newest listing email", newestJobEmail]]}><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} /></Card>
+        <Card title="Top picks" emoji="🎯" subtitle="Two meters per job, 1 to 5 pips, more is better. Chance of a reply: how likely a cold application is to be answered. Fit: how well your background matches what the job asks for. Both are estimates." stamp={[["Checked", checkedAt], ["Newest listing email", newestJobEmail]]}><NewJobs jobs={alerts} ranked={ranked} tracked={tracked} failures={failures} /></Card>
       </Section>
 
       <Section id="programs" title="Graduate programs" subtitle="Your emails with admissions offices for UX, HCI and design programs: what you sent, what came back, and what needs you next.">
@@ -982,6 +1028,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
         </Card>
         <div id="key-dates" className="scroll-mt-28">
           <Card title="Key dates" emoji="🗓️" subtitle="Every date to act on across your programs, soonest first: deadlines, your own extra dates, and when to nudge an office that has not answered." stamp={[["Checked", checkedAt]]}>
+            {admissionsNote ? <div className="mb-4"><Incomplete note={admissionsNote} /></div> : null}
             <KeyDates dates={keyDates} programs={programs} today={today} />
           </Card>
         </div>

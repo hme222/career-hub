@@ -23,6 +23,7 @@ import { readProfile } from "@/lib/profile/store";
 import { checkSessionSecret } from "@/lib/security/env-check";
 import { getPortfolioStats, vercelConfigured } from "@/lib/dashboard/vercel";
 import { withDeadline } from "@/lib/dashboard/deadline";
+import type { Source } from "@/lib/dashboard/sources";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
@@ -90,19 +91,28 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   // If Gmail threads can't be read (signed out, offline, slow), every offer and interview stays visible.
   // Interview and offer emails have their own search, so newer job mail can't push one past the 30 above.
   // If that search fails, Needs an answer still works from the 30 newest.
-  const needsMailP = withDeadline(getNeedsMail()).catch(() => [] as MailItem[]);
-  const needsP = Promise.all([mailP, needsMailP]).then(([m, extra]) => {
-    const jobMail = mergeMail(m.data ?? [], extra);
-    return withDeadline(getNeedsAnswer(jobMail)).catch(() => splitNeedsAnswer(jobMail, new Map(), {}));
+  // A failed read is remembered, so the page never turns it into "nothing needs you".
+  const needsMailP = withDeadline(getNeedsMail()).then(
+    (items) => ({ items, failed: false }),
+    () => ({ items: [] as MailItem[], failed: true }),
+  );
+  const needsP = Promise.all([mailP, needsMailP]).then(async ([m, extra]) => {
+    const jobMail = mergeMail(m.data ?? [], extra.items);
+    // If the thread reads fail, every offer and interview stays open: that over-reports, never under-reports.
+    const needs = await withDeadline(getNeedsAnswer(jobMail)).catch(() => splitNeedsAnswer(jobMail, new Map(), {}));
+    return { needs, failed: extra.failed };
   });
-  const rankedP = Promise.all([mailP, alertsP, pipelineP]).then(([m, a, p]) => {
+  const rankedP = Promise.all([mailP, alertsP, pipelineP]).then(async ([m, a, p]) => {
     const all = p.data?.all ?? [];
     const toRank = dedupeListings([...(a.data?.jobs ?? []), ...savedListings(all)]);
-    if (!toRank.length) return null;
-    // Unranked beats a stuck page: the New jobs card still lists the jobs.
-    return withDeadline(rankWithPostings(toRank, (postings) => buildContext(all, m.data ?? [], postings))).catch(() => null);
+    if (!toRank.length) return { ranked: null, failed: false };
+    // Unranked beats a stuck page: the Jobs for you card still lists the jobs, without scores.
+    return withDeadline(rankWithPostings(toRank, (postings) => buildContext(all, m.data ?? [], postings))).then(
+      (ranked) => ({ ranked, failed: false }),
+      () => ({ ranked: null, failed: true }),
+    );
   });
-  const [mail, admissions, liMail, liApps, alerts, stats, linkedin, pipeline, needs, ranked] = await Promise.all([
+  const [mail, admissions, liMail, liApps, alerts, stats, linkedin, pipeline, needsResult, rankedResult] = await Promise.all([
     mailP,
     load(() => getAdmissions(today)),
     load(() => getLinkedInMailStats()),
@@ -115,6 +125,14 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
     rankedP,
   ]);
 
+  const { needs } = needsResult;
+  const { ranked } = rankedResult;
+  const failures: Source[] = [
+    ...(mail.error || needsResult.failed ? (["gmail"] as const) : []),
+    ...(admissions.error ? (["admissions"] as const) : []),
+    ...(pipeline.error ? (["pipeline"] as const) : []),
+    ...(rankedResult.failed ? (["ranking"] as const) : []),
+  ];
   const secret = checkSessionSecret(process.env.SESSION_SECRET);
   const all = pipeline.data?.all ?? [];
   const programList = await loadPrograms();
@@ -149,6 +167,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       linkedin={linkedin}
       pipeline={pipeline}
       ranked={ranked}
+      failures={failures}
       firstName={firstName}
       packets={splitPackets(await listPackets(), all).review.map((p) => ({ slug: p.slug, title: p.title, verdictLabel: p.verdictLabel }))}
       today={today}
