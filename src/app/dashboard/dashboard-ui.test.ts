@@ -90,3 +90,17 @@ describe("score meter", () => {
     expect(html.replace(/<[^>]+>/g, "")).toContain("4/5");
   });
 });
+
+describe("Today: follow-ups and packets", () => {
+  it("lists an overdue follow-up that links to its job row, and the packets ready to review", () => {
+    const job = rec({ id: 42, title: "UX Researcher", company: "Acme", stage: "applied", appliedOn: "2026-11-15", nextFollowUp: "2026-11-25", updatedAt: "2026-11-15" });
+    const html = render({ pipeline: { data: { all: [job], stale: [] } }, packets: [{ slug: "acme", title: "Acme, UX Researcher", verdictLabel: "Good" }] });
+    expect(html).toContain('href="#job-42"');
+    expect(html).toContain('id="job-42"');
+    expect(html).toContain("Follow up with Acme about UX Researcher: it was due 6 days ago (2026-11-25).");
+    expect(html).toContain("1 application packet is ready to review.");
+    expect(html).toContain('id="packets"');
+    expect(html).toContain("2 things need you today.");
+    expect(html).not.toContain("Everything else can wait");
+  });
+});

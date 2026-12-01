@@ -40,7 +40,7 @@ export function todayHeadline(count: number, state: TodayState): string {
   if (state.status === "clear") return "Nothing needs you today. Here is where things stand.";
   if (state.status === "incomplete") return "Some sources could not be checked just now, so this may not be everything.";
   const base = `${count} thing${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} you today.`;
-  return state.note ? `${base} Some sources could not be checked, so there may be more.` : `${base} Everything else can wait.`;
+  return state.note ? `${base} Some sources could not be checked, so there may be more.` : base;
 }
 
 export type JobsForYouState = { status: "none" | "unscored" | "ranked"; note: string | null };

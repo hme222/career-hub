@@ -1,4 +1,5 @@
 import type { PipelineRecord } from "@/lib/jobs/types";
+import { isStale } from "@/lib/jobs/constants";
 import { ADMISSIONS_NUDGE_DAYS } from "./admissions-rules";
 
 /**
@@ -96,13 +97,37 @@ export function keyDates(programs: P[], threadsFor: (p: P) => T[], today: string
 
 export type TodayItem = { emoji: string; text: string; href: string; urgent: boolean };
 
-/** What needs you today, most urgent first. Empty means nothing does. */
+export type FollowUp = { id: number; title: string; company: string; nextFollowUp: string };
+
+const FOLLOW_UP_STAGES: PipelineRecord["stage"][] = ["applied", "replied", "interview", "offer"];
+
+/**
+ * Job follow-ups due today or earlier, most overdue first. Same rule as the pipeline's dueFollowUps (a
+ * follow-up date on or before today), limited to open applications: applied, replied, interview or offer.
+ * Applications that have gone quiet (60+ days, no change) are left out, because Today's quiet item
+ * already asks about them.
+ */
+export function followUpsDue(all: PipelineRecord[], today: string): FollowUp[] {
+  return all
+    .filter((j): j is PipelineRecord & { nextFollowUp: string } => Boolean(j.nextFollowUp) && j.nextFollowUp! <= today && FOLLOW_UP_STAGES.includes(j.stage) && !isStale(j, today))
+    .toSorted((a, b) => a.nextFollowUp.localeCompare(b.nextFollowUp) || a.id - b.id)
+    .map((j) => ({ id: j.id, title: j.title, company: j.company, nextFollowUp: j.nextFollowUp }));
+}
+
+/**
+ * What needs you today, most urgent first. Empty means nothing does (only when every source was read).
+ * An overdue follow-up is urgent; one due today is not, since today is still on time.
+ */
 export function todayQueue(input: {
   answers: number;
   programsWaitingOnYou: string[];
   keyDates: KeyDate[];
-  quiet: number;
   /** Open applications you sent that have gone 60 days with no change. */
+  quiet: number;
+  /** From followUpsDue. */
+  followUps: FollowUp[];
+  /** Application packets ready to review. */
+  packetsReady: number;
   today: string;
 }): TodayItem[] {
   const items: TodayItem[] = [];
@@ -112,6 +137,19 @@ export function todayQueue(input: {
     if (k.daysLeft > 14 || k.daysLeft < -3) continue;
     const when = k.daysLeft < 0 ? `${-k.daysLeft} days ago` : k.daysLeft === 0 ? "today" : k.daysLeft === 1 ? "tomorrow" : `in ${k.daysLeft} days`;
     items.push({ emoji: k.kind === "nudge" ? "✉️" : "🗓️", text: `${k.school}: ${k.label.toLowerCase()} ${when} (${k.date}).`, href: "#key-dates", urgent: k.daysLeft <= 3 && k.kind !== "nudge" });
+  }
+  for (const f of input.followUps) {
+    const late = daysBetween(f.nextFollowUp, input.today);
+    items.push({
+      emoji: "📨",
+      text: late > 0 ? `Follow up with ${f.company} about ${f.title}: it was due ${late} day${late === 1 ? "" : "s"} ago (${f.nextFollowUp}).` : `Follow up with ${f.company} about ${f.title} today.`,
+      href: `#job-${f.id}`,
+      urgent: late > 0,
+    });
+  }
+  if (input.packetsReady) {
+    const n = input.packetsReady;
+    items.push({ emoji: "📝", text: `${n} application packet${n === 1 ? " is" : "s are"} ready to review.`, href: "#packets", urgent: false });
   }
   if (input.quiet) items.push({ emoji: "🌙", text: `${input.quiet} application${input.quiet === 1 ? " has" : "s have"} had no change for 60+ days. Close the ones you have moved on from with the stage menu on each job.`, href: "#job-search", urgent: false });
   return items.toSorted((a, b) => Number(b.urgent) - Number(a.urgent));

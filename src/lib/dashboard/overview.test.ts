@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { funnel, keyDates, paceSummary, todayQueue } from "./overview";
+import { followUpsDue, funnel, keyDates, paceSummary, todayQueue } from "./overview";
 
 describe("paceSummary", () => {
   const weeks = (counts: number[]) => counts.map((count, i) => ({ weekStart: `2026-10-${String(i + 1).padStart(2, "0")}`, count }));
@@ -52,11 +52,62 @@ describe("keyDates", () => {
 describe("todayQueue", () => {
   it("puts urgent items first and ignores far dates", () => {
     const kd = keyDates([{ id: "a", school: "SVA", program: "", deadline: "2026-11-20", dates: [{ date: "2027-03-01", label: "Decision" }], stage: "x" }], () => [], today);
-    const q = todayQueue({ answers: 0, programsWaitingOnYou: [], keyDates: kd, quiet: 3, today });
+    const q = todayQueue({ answers: 0, programsWaitingOnYou: [], keyDates: kd, quiet: 3, followUps: [], packetsReady: 0, today });
     expect(q[0].text).toContain("SVA: application deadline in 2 days");
     expect(q).toHaveLength(2);
   });
   it("is empty when nothing needs you", () => {
-    expect(todayQueue({ answers: 0, programsWaitingOnYou: [], keyDates: [], quiet: 0, today })).toEqual([]);
+    expect(todayQueue({ answers: 0, programsWaitingOnYou: [], keyDates: [], quiet: 0, followUps: [], packetsReady: 0, today })).toEqual([]);
+  });
+
+  const base = { answers: 0, programsWaitingOnYou: [], keyDates: [], quiet: 0, followUps: [], packetsReady: 0, today };
+
+  it("adds a follow-up due today (not urgent) and an overdue one (urgent), each linking to its job row", () => {
+    const due = followUpsDue(
+      [
+        rec({ id: 7, title: "UX Researcher", company: "Acme", stage: "applied", nextFollowUp: "2026-11-18", updatedAt: "2026-11-08" }),
+        rec({ id: 8, title: "Product Designer", company: "Globex", stage: "interview", nextFollowUp: "2026-11-15", updatedAt: "2026-11-05" }),
+      ],
+      today,
+    );
+    const q = todayQueue({ ...base, followUps: due });
+    expect(q).toHaveLength(2);
+    expect(q[0]).toMatchObject({ urgent: true, href: "#job-8" });
+    expect(q[0].text).toBe("Follow up with Globex about Product Designer: it was due 3 days ago (2026-11-15).");
+    expect(q[1]).toMatchObject({ urgent: false, href: "#job-7" });
+    expect(q[1].text).toBe("Follow up with Acme about UX Researcher today.");
+  });
+
+  it("adds one item when packets are ready to review", () => {
+    expect(todayQueue({ ...base, packetsReady: 2 })).toEqual([{ emoji: "📝", text: "2 application packets are ready to review.", href: "#packets", urgent: false }]);
+    expect(todayQueue({ ...base, packetsReady: 1 })[0].text).toBe("1 application packet is ready to review.");
+  });
+
+  it("keeps the existing items and puts urgent ones first", () => {
+    const q = todayQueue({ ...base, answers: 1, quiet: 2, packetsReady: 1, followUps: [{ id: 3, title: "T", company: "C", nextFollowUp: "2026-11-10" }] });
+    expect(q.map((i) => i.urgent)).toEqual([true, true, false, false]);
+    expect(q[0].href).toBe("#needs-answer");
+    expect(q[1].href).toBe("#job-3");
+  });
+});
+
+describe("followUpsDue", () => {
+  it("takes open applications whose follow-up date is today or earlier", () => {
+    const all = [
+      rec({ id: 1, stage: "applied", nextFollowUp: "2026-11-18", updatedAt: "2026-11-08" }),
+      rec({ id: 2, stage: "applied", nextFollowUp: "2026-11-19", updatedAt: "2026-11-09" }),
+      rec({ id: 3, stage: "closed", nextFollowUp: "2026-11-01", updatedAt: "2026-11-01" }),
+      rec({ id: 4, stage: "saved", nextFollowUp: "2026-11-01", updatedAt: "2026-11-01" }),
+      rec({ id: 5, stage: "offer", nextFollowUp: "2026-11-17", updatedAt: "2026-11-10" }),
+      rec({ id: 6, stage: "applied", updatedAt: "2026-11-10" }),
+    ];
+    expect(followUpsDue(all, today).map((j) => j.id)).toEqual([5, 1]);
+  });
+  it("leaves out applications that have gone quiet: the quiet item already covers them", () => {
+    expect(followUpsDue([rec({ id: 1, stage: "applied", nextFollowUp: "2026-08-20", updatedAt: "2026-08-10" })], today)).toEqual([]);
+  });
+  it("lists the most overdue first", () => {
+    const all = [rec({ id: 1, stage: "applied", nextFollowUp: "2026-11-17", updatedAt: "2026-11-07" }), rec({ id: 2, stage: "applied", nextFollowUp: "2026-11-12", updatedAt: "2026-11-02" })];
+    expect(followUpsDue(all, today).map((j) => j.id)).toEqual([2, 1]);
   });
 });

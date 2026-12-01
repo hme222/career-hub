@@ -5,7 +5,7 @@ import { ProgramList, type ProgramView } from "./programs-ui";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBar, StatTile } from "./visuals";
 import { StageControl } from "./stage-control";
 import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/admissions-rules";
-import { funnel, paceSummary, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
+import { followUpsDue, funnel, paceSummary, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus } from "@/lib/dashboard/gmail";
@@ -117,7 +117,7 @@ function Fold({ label, count, children }: { label: string; count: number; childr
 function JobRow({ j, score, scoringFailed = false }: { j: PipelineRecord; score?: Scored; scoringFailed?: boolean }) {
   const saved = j.stage === "saved" || j.stage === "fit-checked";
   return (
-    <li className="flex items-start justify-between gap-3 py-2.5">
+    <li id={`job-${j.id}`} className="flex scroll-mt-28 items-start justify-between gap-3 py-2.5">
       <span className="min-w-0">
         <a href={j.postingUrl} target="_blank" rel="noreferrer" className="font-medium hover:underline">
           {j.title}
@@ -919,7 +919,15 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
   const newestLi = liMail.data?.[0]?.date;
 
   const f = funnel(all, today);
-  const queue = todayQueue({ answers: needs.open.length, programsWaitingOnYou: programs.filter((p) => p.mail?.yourMove).map((p) => p.school), keyDates, quiet: stale.length, today });
+  const queue = todayQueue({
+    answers: needs.open.length,
+    programsWaitingOnYou: programs.filter((p) => p.mail?.yourMove).map((p) => p.school),
+    keyDates,
+    quiet: stale.length,
+    followUps: followUpsDue(all, today),
+    packetsReady: packets.length,
+    today,
+  });
   const todayStatus = todayState(queue, failures);
   const gmailNote = failures.includes("gmail") ? couldNotCheck(["gmail"]) : null;
   const admissionsNote = failures.includes("admissions") ? couldNotCheck(["admissions"]) : null;
@@ -1006,7 +1014,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
           <a href="/check" className="btn btn-primary">Check a job</a>
         </Card>
         {packets.length ? (
-          <Card title="Ready to review before you apply" emoji="📝" subtitle="A fit read, a cover letter, and a resume for each. Drafts only; nothing is sent.">
+          <Card id="packets" title="Ready to review before you apply" emoji="📝" subtitle="A fit read, a cover letter, and a resume for each. Drafts only; nothing is sent.">
             <ul className="divide-y divide-[var(--glass-border)]">
               {packets.map((p) => (
                 <li key={p.slug} className="flex flex-wrap items-center justify-between gap-3 py-3">

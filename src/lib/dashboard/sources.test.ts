@@ -46,6 +46,9 @@ describe("todayHeadline", () => {
     expect(todayHeadline(2, todayState([item, item], []))).toMatch(/^2 things need you today/);
     expect(todayHeadline(1, todayState([item], ["gmail"]))).toMatch(/^1 thing needs you today/);
   });
+  it("says only how many things need her, with no \"everything else can wait\"", () => {
+    expect(todayHeadline(2, todayState([item, item], []))).toBe("2 things need you today.");
+  });
 });
 
 describe("jobsForYouState", () => {
