@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assessPosting, payRange } from "./check";
 import { decide } from "./decide";
+import { scoreListing } from "./score";
 import type { ScoreContext } from "./score";
 
 const ctx = (): ScoreContext => ({ now: new Date("2026-11-17T12:00:00Z"), warm: new Map(), applied: new Set(), trackedKeys: new Set(), postings: new Map() });
@@ -56,5 +57,24 @@ describe("assessPosting", () => {
   it("gives the same call as the dashboard for the same scores", () => {
     const a = assessPosting({ title: "Junior UX Researcher", company: "Bask Health", text: GOOD }, ctx(), "2026-11-17");
     expect(a.verdict).toBe(decide({ fit: a.fit.score, reply: a.reply.score, alreadyApplied: false, yearsAsked: 2 }));
+  });
+
+  it("gives the same call as the dashboard for a blocked posting (5+ years asked)", () => {
+    const text = `Product Designer at Globex. New York, hybrid. Full time. We want 6+ years of product design experience.
+You will run usability testing and user interviews, build Figma prototypes, and work on our design system with engineers.
+Our team ships accessible workflows for operations staff. You will report to the design manager and work with the product team every day.`.repeat(2);
+    const a = assessPosting({ title: "Product Designer", company: "Globex", text, url: "https://x/blocked" }, ctx(), "2026-11-17");
+    const listing = { title: "Product Designer", company: "Globex", location: "#NewYorkCity, NY", url: "https://x/blocked", source: "UX Jobs Weekly", emailDate: "2026-11-16T00:00:00.000Z", family: "Digital Product Designer" as const, employment: "full-time" as const };
+    const dash = scoreListing(listing, { ...ctx(), postings: new Map([["https://x/blocked", text]]) });
+    expect(a.knockouts.find((k) => k.item === "Years of experience")?.status).toBe("block");
+    expect(dash.blocked).toBe(true);
+    expect(dash.yearsAsked).toBe(6);
+    expect(dash.next).toBe(a.verdict);
+  });
+
+  it("reads years the same way on both sides: a listing's own years figure is used by /check's scoring too", () => {
+    const listing = { title: "Product Designer", company: "Globex", location: "", url: "https://x/y", source: "s", emailDate: "2026-11-16T00:00:00.000Z", family: "Digital Product Designer" as const, employment: "full-time" as const, yearsExperience: "7" };
+    expect(scoreListing(listing, ctx()).yearsAsked).toBe(7);
+    expect(scoreListing({ ...listing, yearsExperience: undefined }, ctx()).yearsAsked).toBeNull();
   });
 });

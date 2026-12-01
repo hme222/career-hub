@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, DECISION_LINE, DECISIONS, type Decision } from "./decide";
+import { blockersOf, decide, DECISION_LINE, DECISIONS, type Decision } from "./decide";
 
 const d = (fit: number, reply: number, o: Partial<Parameters<typeof decide>[0]> = {}): Decision =>
   decide({ fit, reply, alreadyApplied: false, ...o });
@@ -60,5 +60,14 @@ describe("decide: the one apply/skip rule", () => {
 
   it("has one plain line for every decision", () => {
     for (const k of DECISIONS) expect(DECISION_LINE[k].length).toBeGreaterThan(10);
+  });
+});
+
+describe("blockersOf", () => {
+  it("blocks 5+ years asked and contract work, and reads the ghost check only when there is posting text", () => {
+    expect(blockersOf({ yearsAsked: 5, employment: "full-time", text: null })).toEqual({ years: true, interim: false, ghost: false });
+    expect(blockersOf({ yearsAsked: 4, employment: "interim", text: null })).toEqual({ years: false, interim: true, ghost: false });
+    expect(blockersOf({ yearsAsked: null, employment: "full-time", text: null }).ghost).toBe(false);
+    expect(blockersOf({ yearsAsked: null, employment: "full-time", text: "Join our talent pool for future opportunities." }).ghost).toBe(true);
   });
 });

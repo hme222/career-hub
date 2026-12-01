@@ -15,6 +15,25 @@
  * 8. Anything else: reach out first.
  */
 
+import { listingCheck } from "@/lib/fit/listing";
+
+/**
+ * What can stop a job outright, read only from the listing and its posting text, so the dashboard and
+ * Check a job block the same jobs: 5 or more years asked, contract or part-time work, or (when the
+ * posting text was read) a listing with several signs it is not a real opening.
+ */
+export function blockersOf(i: { yearsAsked: number | null; employment: "full-time" | "interim"; text: string | null }): {
+  years: boolean;
+  interim: boolean;
+  ghost: boolean;
+} {
+  return {
+    years: i.yearsAsked !== null && i.yearsAsked >= 5,
+    interim: i.employment === "interim",
+    ghost: i.text !== null && listingCheck({ description: i.text }).verdict === "skip",
+  };
+}
+
 export const DECISIONS = ["Apply now", "Find a contact first", "Reach out first", "Skip", "Already applied"] as const;
 export type Decision = (typeof DECISIONS)[number];
 

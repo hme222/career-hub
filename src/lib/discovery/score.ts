@@ -1,5 +1,5 @@
 import { jobKey } from "@/lib/jobs/job-key";
-import { decide, type Decision } from "./decide";
+import { blockersOf, decide, type Decision } from "./decide";
 import { FIT_MEANING, fitFor, HEALTH_POSTING_MIN, healthCount, yearsAsked, type FitBasis } from "./fit";
 import type { Listing } from "./parse";
 
@@ -40,7 +40,18 @@ export type Scored = Listing & {
   /** From the shared rule in decide.ts, the same one Check a job uses. */
   next: Decision;
   alreadyApplied: boolean;
+  /** Years of experience asked: the listing's own figure, else read from the posting text; null when neither says. */
+  yearsAsked: number | null;
+  /** 5+ years asked, contract or part-time, or a posting that looks fake (see blockersOf). */
+  blocked: boolean;
 };
+
+/** The years figure both the dashboard and Check a job use. */
+export function yearsFor(l: Pick<Listing, "yearsExperience">, text: string | null): number | null {
+  const own = l.yearsExperience?.match(/\d+/)?.[0];
+  if (own !== undefined) return Number(own);
+  return text ? yearsAsked(text) : null;
+}
 
 export const MEANING: Record<number, string> = {
   5: "Strong: a warm path plus a good match.",
@@ -100,7 +111,8 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     reasons.push("Health setting, where your MSK and Epic experience reads as relevant.");
   }
 
-  const years = Number(l.yearsExperience?.match(/\d+/)?.[0] ?? "") || (text ? (yearsAsked(text) ?? 0) : 0);
+  const asked = yearsFor(l, text);
+  const years = asked ?? 0;
   if (years >= 8) {
     pts -= 2;
     reasons.push(`Asks for ${years} years of experience.`);
@@ -134,7 +146,9 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
 
   const cap = warmth ? 5 : 4;
   const score = Math.min(cap, Math.max(1, pts));
-  const next = decide({ fit: fit.score, reply: score, alreadyApplied, warm: Boolean(warmth), yearsAsked: years || null });
+  const b = blockersOf({ yearsAsked: asked, employment: l.employment, text });
+  const blocked = b.years || b.interim || b.ghost;
+  const next = decide({ fit: fit.score, reply: score, alreadyApplied, warm: Boolean(warmth), yearsAsked: asked, blocked });
   return {
     ...l,
     score,
@@ -147,6 +161,8 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     raise: score >= 4 ? [] : raise,
     next,
     alreadyApplied,
+    yearsAsked: asked,
+    blocked,
   };
 }
 

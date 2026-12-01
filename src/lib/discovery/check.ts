@@ -1,8 +1,8 @@
 import { listingCheck } from "@/lib/fit/listing";
-import { FIT_MEANING, skillMatches, yearsAsked } from "./fit";
+import { FIT_MEANING, skillMatches } from "./fit";
 import { roleFamily, type Listing } from "./parse";
-import { decide, DECISION_LINE, type Decision } from "./decide";
-import { MEANING, norm, scoreListing, type ScoreContext, type Scored } from "./score";
+import { DECISION_LINE, type Decision } from "./decide";
+import { MEANING, scoreListing, type ScoreContext, type Scored } from "./score";
 
 /**
  * "Is this job worth applying to?" for one posting the owner pastes in. The same
@@ -95,7 +95,8 @@ export function assessPosting(
     employment,
   };
   const scored: Scored = scoreListing(listing, { ...ctx, postings: new Map([[key, text]]) });
-  const years = yearsAsked(text);
+  // Same years figure and blockers as the dashboard: both come from scoreListing.
+  const years = scored.yearsAsked;
   const pay = payRange(text);
   const travel = text.match(/(\d{2,3})\s?%\s*(?:of the time\s*)?travel/i)?.[1];
   const clearance = /\b(security clearance|u\.?s\.? citizen(ship)?|public trust)\b/i.test(text);
@@ -142,15 +143,9 @@ export function assessPosting(
 
   const notTargetRole = family === null;
   const blocked = knockouts.some((k) => k.status === "block");
-  const stopped = blocked || ghost.verdict === "skip";
-  const verdict: Verdict = decide({
-    fit: scored.fit,
-    reply: scored.score,
-    alreadyApplied: scored.alreadyApplied,
-    warm: ctx.warm.has(norm(company)),
-    yearsAsked: years,
-    blocked: stopped,
-  });
+  const stopped = scored.blocked;
+  // The dashboard's own call for this job, so the two never disagree.
+  const verdict: Verdict = scored.next;
 
   const headline =
     stopped && verdict === "Skip"

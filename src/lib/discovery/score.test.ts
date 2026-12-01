@@ -100,7 +100,7 @@ describe("health setting", () => {
 
 describe("next step uses the shared decision", () => {
   it("never says Skip for a good fit with a low reply chance", () => {
-    const strong = "Junior role. Figma prototyping, usability testing, user interviews, accessibility, design systems, workflow design.";
+    const strong = "Junior role. Figma prototyping, usability testing, user interviews, accessibility, design systems, workflow design. You will join our team and report to the design lead. Pay range $90,000 to $110,000.";
     const s = scoreListing(
       job({ company: "Globex", location: "#remote #US", emailDate: "2026-10-20T00:00:00.000Z", url: "https://x/s" }),
       ctx({ postings: new Map([["https://x/s", strong]]) }),
