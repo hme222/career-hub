@@ -48,6 +48,7 @@ const SERVICE_ROLE_ALLOWED: Record<string, string> = {
   "src/lib/hosted/cap.test.ts": "tests for the spend cap",
   "src/lib/admin/supabase-admin.ts": "shared by the admin CLI and the owner hub's Friends page; reads the service-role key name from the environment (readEnv)",
   "src/lib/admin/friends.test.ts": "tests for the Friends page data, which name the key variable",
+  "src/app/admin/actions.test.ts": "tests for the Friends page Server Actions, which set and clear the key variable",
   "scripts/hosted-admin.test.ts": "tests for the admin CLI, which names the key variable",
   "src/lib/hosted/usage-client.ts": "the one server-only module that reads the service-role key and builds the client handed to the spend cap",
   "scripts/seed-hosted-demo.ts": "owner-run dev seed reads the service-role key from the environment",

@@ -85,7 +85,7 @@ bundle at build time; anything secret must never have a `NEXT_PUBLIC_` name
 | `NEXT_PUBLIC_SUPABASE_URL` | public | The Supabase project URL. |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | The anon key. Safe in the browser only because every table has row-level security. |
 | `NEXT_PUBLIC_SITE_URL` | public | The deployed origin (`https://<site>`). Inlined at build time, so set it before building. Sign-in link and callback redirects are built from it, never from request headers. |
-| `SUPABASE_SERVICE_ROLE_KEY` | **server only** | Needed by the deployed app for the two usage calls (`reserve_ai_usage`, `settle_ai_usage`) in `src/lib/hosted/usage-client.ts`, and by `scripts/hosted-admin.ts` locally. Never read friend data with it. |
+| `SUPABASE_SERVICE_ROLE_KEY` | **server only** | Needed by the deployed app for the two usage calls (`reserve_ai_usage`, `settle_ai_usage`) in `src/lib/hosted/usage-client.ts`, and locally by `scripts/hosted-admin.ts` and the owner hub's Friends page (`/admin`, owner sign-in required; it reads invites, sign-in dates and AI spend, and adds or removes invites). Never read friend data with it. |
 | `ANTHROPIC_API_KEY` | **server only** | Read by the Anthropic SDK in `src/lib/ai/friend-model.ts`. Never `NEXT_PUBLIC_`. |
 | `AI_CAP_PER_USER_CENTS` | server only | Per-friend monthly AI allowance in cents. Default 0 means AI is off. Hillary sets the amount. |
 | `AI_CEILING_CENTS` | server only | Monthly ceiling across all friends in cents, the hard stop. Default 0 means AI is off. Hillary sets the amount. |
