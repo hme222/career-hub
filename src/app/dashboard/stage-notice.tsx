@@ -18,6 +18,9 @@ export const NOTICE_MS = 10_000;
 
 export type StageNotice = { id: number; title: string; stage: PipelineStage; previous: PipelineStage; previousReason?: ClosedReason };
 
+/** The notice times out only when nothing is in flight and nothing failed; an Undo error stays until dismissed. */
+export const noticeExpires = (s: { pending: boolean; error: boolean }): boolean => !s.pending && !s.error;
+
 export const noticeText = (n: StageNotice): string => `Moved ${n.title} to ${STAGE_LABELS[n.stage]}.`;
 
 /** What Undo posts to changeJobStage: the previous stage, plus its closed reason when going back to Closed. */
@@ -43,10 +46,10 @@ export function StageNoticeProvider({ children }: { children: React.ReactNode })
   const [pending, start] = useTransition();
 
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || !noticeExpires({ pending, error })) return;
     const t = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(t);
-  }, [notice]);
+  }, [notice, pending, error]);
 
   const undo = (n: StageNotice) =>
     start(async () => {
@@ -75,8 +78,13 @@ export function StageNoticeProvider({ children }: { children: React.ReactNode })
               className="font-medium underline"
               aria-label={`Undo: move ${notice.title} back to ${STAGE_LABELS[notice.previous]}`}
             >
-              Undo
+              {error ? "Try again" : "Undo"}
             </button>
+            {error ? (
+              <button type="button" onClick={() => { setNotice(null); setError(false); }} className="text-[var(--muted)] underline">
+                Dismiss
+              </button>
+            ) : null}
           </p>
         ) : null}
       </div>

@@ -6,7 +6,7 @@ vi.mock("./actions", () => ({ changeJobStage: vi.fn() }));
 vi.mock("./program-actions", () => ({ addProgramAction: vi.fn(), updateProgramAction: vi.fn(), removeProgramAction: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-import { NOTICE_MS, noticeText, StageNoticeProvider, undoForm } from "./stage-notice";
+import { NOTICE_MS, noticeExpires, noticeText, StageNoticeProvider, undoForm } from "./stage-notice";
 import { ConfirmStep } from "./confirm-step";
 import { ProgramList } from "./programs-ui";
 
@@ -23,6 +23,12 @@ describe("stage notice", () => {
 
   it("lasts about 10 seconds", () => {
     expect(NOTICE_MS).toBe(10_000);
+  });
+
+  it("does not time out while Undo is saving or after Undo failed, so the error stays visible", () => {
+    expect(noticeExpires({ pending: false, error: false })).toBe(true);
+    expect(noticeExpires({ pending: true, error: false })).toBe(false);
+    expect(noticeExpires({ pending: false, error: true })).toBe(false);
   });
 
   it("renders an empty live region until something moves, so the move is announced", () => {
