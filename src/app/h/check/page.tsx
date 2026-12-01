@@ -5,7 +5,7 @@ import { CheckForm } from "./check-form";
 export default function CheckPage() {
   return (
     <>
-      <SectionHeading eyebrow="Private to you" title="Fit check" as="h1" />
+      <SectionHeading eyebrow="Your hub" title="Fit check" as="h1" />
       <p className="mt-4 max-w-prose text-[var(--muted)]">Paste a posting to see how it lines up with the skills and job titles in your profile, and whether the listing looks real. Nothing is saved or sent.</p>
       <CheckForm />
     </>

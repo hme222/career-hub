@@ -20,7 +20,7 @@ async function EditView({ params }: { params: Promise<{ id: string }> }) {
         <Link href={`/h/jobs/${job.id}`} className="underline underline-offset-4">Back to this job</Link>
       </p>
       <div className="mt-4">
-        <SectionHeading eyebrow="Private to you" title="Edit job" as="h1" />
+        <SectionHeading eyebrow="Your hub" title="Edit job" as="h1" />
       </div>
       <JobForm job={job} />
     </>

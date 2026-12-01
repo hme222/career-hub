@@ -74,7 +74,7 @@ async function JobDetail({ params }: { params: PageProps<"/jobs/[slug]">["params
             </h1>
             <p className="eyebrow mt-4 !tracking-[0.14em]">{job.company}</p>
             <p className="mt-2 text-muted">
-              {job.location ?? "Location not listed"} · Posted {formatPostedDate(job.postedAt)}
+              {job.location ?? "Location not listed"} · Added {formatPostedDate(job.postedAt)}
             </p>
           </header>
 

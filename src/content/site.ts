@@ -1,14 +1,16 @@
 /**
- * Site-wide copy. Everything here is PLACEHOLDER text — swap in the real
- * mission statement and core beliefs when ready.
+ * Site-wide copy. The mission and core beliefs below are PLACEHOLDER text: the home page, header and
+ * footer hide them until the "[Placeholder]" marker is gone (see `missionReady` and `beliefsReady`).
  */
 
 export const siteConfig = {
   name: "Career Hub",
   tagline: "Find work that matters.",
   description:
-    "Remote and hybrid roles across UX design, product design, building, and UX research.",
+    "UX design, product design and UX research roles, each summarized from its posting and linked to the original.",
 };
+
+const PLACEHOLDER = "[Placeholder]";
 
 export const mission = {
   heading: "Our mission",
@@ -40,3 +42,8 @@ export const coreBeliefs: Belief[] = [
       "[Placeholder] We grow by staying curious, asking for feedback, and learning from mistakes.",
   },
 ];
+
+/** True once the mission statement is real copy, not the placeholder. */
+export const missionReady = !mission.statement.startsWith(PLACEHOLDER);
+/** True once every core belief is real copy, not the placeholder. */
+export const beliefsReady = coreBeliefs.length > 0 && coreBeliefs.every((b) => !b.description.startsWith(PLACEHOLDER));

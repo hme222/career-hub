@@ -50,7 +50,7 @@ async function AccountView() {
 export default function AccountPage() {
   return (
     <>
-      <SectionHeading eyebrow="Private to you" title="Your account" as="h1" />
+      <SectionHeading eyebrow="Your hub" title="Your account" as="h1" />
       <Suspense fallback={<Loading />}>
         <AccountView />
       </Suspense>

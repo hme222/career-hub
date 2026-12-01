@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { headerLinks, showHostedControls } from "./header-links";
+import { headerLinks, ownerLinks, showHostedControls } from "./header-links";
 
 describe("hosted controls on signed-out pages", () => {
   it("hides links and Sign out on /sign-in and the auth callback, and before the path is known", () => {
@@ -24,14 +24,16 @@ describe("header links", () => {
     expect(hrefs.some((h) => h.startsWith("/#"))).toBe(false);
   });
 
-  it("owner mode leads with My hub (the dashboard) and has no sign-out", () => {
+  it("public header leads with Open roles, has no owner-only link and no sign-out", () => {
     const { links, signOut } = headerLinks(false);
-    expect(links).toEqual([
-      { href: "/dashboard", label: "My hub" },
-      { href: "/jobs", label: "Open roles" },
-      { href: "/#mission", label: "Mission" },
-      { href: "/#beliefs", label: "Beliefs" },
-    ]);
+    expect(links[0]).toEqual({ href: "/jobs", label: "Open roles" });
+    expect(links.map((l) => l.href)).not.toContain("/dashboard");
+    expect(links.map((l) => l.href)).not.toContain("/profile");
     expect(signOut).toBe(false);
+  });
+
+  it("Mission and Beliefs links appear only once their copy is real", () => {
+    expect(ownerLinks({ mission: false, beliefs: false }).map((l) => l.label)).toEqual(["Open roles"]);
+    expect(ownerLinks({ mission: true, beliefs: true }).map((l) => l.label)).toEqual(["Open roles", "Mission", "Beliefs"]);
   });
 });

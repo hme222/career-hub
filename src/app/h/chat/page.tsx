@@ -72,7 +72,7 @@ async function ChatView({ searchParams }: { searchParams: Promise<Record<string,
 export default function ChatPage(props: PageProps<"/h/chat">) {
   return (
     <>
-      <SectionHeading eyebrow="Private to you" title="Ask your hub" as="h1" />
+      <SectionHeading eyebrow="Your hub" title="Ask your hub" as="h1" />
       <p className="mt-4 max-w-prose text-[var(--muted)]">Ask a question about your own job list. It can read and explain; it cannot send, apply or change anything.</p>
       <Suspense fallback={<Loading />}>
         <ChatView searchParams={props.searchParams} />

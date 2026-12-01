@@ -44,8 +44,8 @@ export function JobCard({ job, categoryName }: { job: Job; categoryName?: string
           </div>
         ) : null}
         <div className="flex gap-1">
-          <dt className="sr-only">Posted</dt>
-          <dd>Posted {formatPostedDate(job.postedAt)}</dd>
+          <dt className="sr-only">Added to the board</dt>
+          <dd>Added {formatPostedDate(job.postedAt)}</dd>
         </div>
       </dl>
     </article>

@@ -192,7 +192,7 @@ export default function JobsPage(props: PageProps<"/h/jobs">) {
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <SectionHeading eyebrow="Private to you" title="Your jobs" as="h1" />
+        <SectionHeading eyebrow="Your hub" title="Your jobs" as="h1" />
         <Link href="/h/jobs/new" className="btn btn-primary">Add a job</Link>
       </div>
       <Suspense fallback={<Loading />}>

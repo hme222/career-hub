@@ -26,7 +26,7 @@ export function VoiceForm({ initial }: { initial: string }) {
             aria-describedby="voice-d"
             className="field mt-1.5"
           />
-          <p id="voice-d" className="mt-1 text-xs text-[var(--muted)]">Up to {MAX} characters. Only you can see it.</p>
+          <p id="voice-d" className="mt-1 text-xs text-[var(--muted)]">Up to {MAX} characters. Other friends can&apos;t see it. It goes to Anthropic only as a tone reference when you ask for a draft.</p>
         </div>
         <div>
           <button type="submit" disabled={saving} className="btn btn-primary">{saving ? "Saving…" : "Save my voice"}</button>

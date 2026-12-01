@@ -19,7 +19,7 @@ async function ProfileView() {
 export default function ProfilePage() {
   return (
     <>
-      <SectionHeading eyebrow="Private to you" title="Your profile" as="h1" />
+      <SectionHeading eyebrow="Your hub" title="Your profile" as="h1" />
       <p className="mt-4 max-w-prose text-[var(--muted)]">
         Your fit checks use your skills and job titles. This page keeps your name, education and experience; it does not ask for addresses, work
         authorization, pay or any ID numbers.

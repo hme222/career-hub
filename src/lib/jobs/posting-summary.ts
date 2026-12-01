@@ -20,13 +20,19 @@ const SECTION = /\b(about the (?:role|job|position|opportunity|team)|the role|ro
 const ROLE_VERBS = /\b(you will|you(?:'|’)ll|you would|seeking|looking for|looking to hire|responsible for|will be (?:responsible|working|leading|designing)|join(?:ing)? (?:us|our|the)|we(?:'|’)re hiring|work(?:s|ing)? (?:closely|with|across))\b/i;
 const MAX_SENTENCE = 260;
 const MAX_TOTAL = 420;
+/**
+ * Legal and privacy boilerplate that says nothing about the role: equal-opportunity statements,
+ * accommodation notices, data-protection notices, e-verify and similar. Never used as a summary.
+ */
+const BOILERPLATE =
+  /\b(equal (?:employment )?opportunity|qualified applicants|regardless of (?:race|age|sex|gender|religion)|without regard to|veteran status|protected (?:class|characteristic|veteran)|reasonable accommodation|e-verify|personal (?:information|data)|data subject|privacy (?:notice|policy)|your rights|gdpr|ccpa|background check|affirmative action|pay transparency)\b/i;
 
 function sentences(text: string): string[] {
   return text
     .replace(/\s+/g, " ")
     .split(/(?<=[.!?])\s+(?=[A-Z0-9"“(])/)
     .map((s) => s.trim())
-    .filter((s) => s.length >= 40 && s.length <= MAX_SENTENCE);
+    .filter((s) => s.length >= 40 && s.length <= MAX_SENTENCE && !BOILERPLATE.test(s));
 }
 
 function payIn(text: string): string | undefined {

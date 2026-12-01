@@ -22,8 +22,8 @@ async function HomeView() {
 
   return (
     <>
-      <SectionHeading eyebrow="Private to you" title={name ? `Welcome, ${name}` : "Welcome to your hub"} as="h1" />
-      <p className="mt-4 max-w-prose text-lg text-[var(--muted)]">Your profile, your job list and your questions live here. Only you can see them.</p>
+      <SectionHeading eyebrow="Your hub" title={name ? `Welcome, ${name}` : "Welcome to your hub"} as="h1" />
+      <p className="mt-4 max-w-prose text-lg text-[var(--muted)]">Your profile, your job list and your questions live here. Other friends using this hub can&apos;t see them. Hillary runs the hub, and when you use an AI feature, the text that feature needs is sent to Anthropic to write the answer.</p>
 
       <section aria-labelledby="attention-h" className="glass mt-10 rounded-3xl p-6 sm:p-8">
         <h2 id="attention-h" className="font-display text-2xl font-medium">Needs a look</h2>

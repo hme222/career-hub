@@ -4,15 +4,17 @@ import { Suspense } from "react";
 import { JobCard } from "@/components/job-card";
 import { SectionHeading } from "@/components/section-heading";
 import { Sparkle, SparkleField } from "@/components/sparkle";
-import { coreBeliefs, mission, siteConfig } from "@/content/site";
+import { beliefsReady, coreBeliefs, mission, missionReady, siteConfig } from "@/content/site";
+import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { getCategories, getCategoryCounts, getFeaturedJobs } from "@/lib/jobs";
 
 async function HomeContent() {
   await connection();
-  const [categories, counts, featured] = await Promise.all([
+  const [categories, counts, featured, owner] = await Promise.all([
     getCategories(),
     getCategoryCounts(),
     getFeaturedJobs(3),
+    isOwnerSignedIn(),
   ]);
   const categoryNames = Object.fromEntries(categories.map((c) => [c.slug, c.name]));
   const totalRoles = Object.values(counts).reduce((sum, n) => sum + n, 0);
@@ -32,7 +34,7 @@ async function HomeContent() {
           <div>
             <p className="eyebrow flex items-center gap-2">
               <Sparkle size={10} color="var(--accent)" duration={4} />
-              Remote + hybrid · creative roles
+              UX · product design · UX research
             </p>
             <h1 className="font-display mt-5 text-5xl font-medium leading-[1.02] tracking-tight sm:text-7xl">
               {taglineWords.join(" ")} <span className="iri-text italic">{lastWord}</span>
@@ -43,15 +45,22 @@ async function HomeContent() {
               <Link href="/jobs" className="btn btn-primary">
                 View open roles
               </Link>
-              <Link href="#beliefs" className="btn btn-ghost">
-                Core beliefs
-              </Link>
-              <Link href="/dashboard" className="btn btn-ghost">
-                <span aria-hidden>🏠</span> My hub
-              </Link>
-              <Link href="/profile" className="btn btn-ghost">
-                <span aria-hidden>🪪</span> Edit my profile
-              </Link>
+              {beliefsReady ? (
+                <Link href="#beliefs" className="btn btn-ghost">
+                  Core beliefs
+                </Link>
+              ) : null}
+              {/* Owner-only: shown only when Hillary is signed in, never to visitors. */}
+              {owner ? (
+                <>
+                  <Link href="/dashboard" className="btn btn-ghost">
+                    My hub
+                  </Link>
+                  <Link href="/profile" className="btn btn-ghost">
+                    Edit my profile
+                  </Link>
+                </>
+              ) : null}
             </div>
 
             <ul className="mt-8 flex flex-wrap gap-2" aria-label="Browse by area">
@@ -77,14 +86,12 @@ async function HomeContent() {
               <span className="eyebrow block">Open now</span>
               <span className="font-display text-xl font-medium">{totalRoles} roles</span>
             </div>
-            <div className="glass absolute right-0 top-[38%] hidden rounded-full bg-background/85 px-4 py-2 text-xs font-medium sm:block">
-              Remote · Hybrid
-            </div>
           </div>
         </div>
       </section>
 
-      {/* Mission */}
+      {/* Mission: hidden until the copy is real (src/content/site.ts). */}
+      {missionReady ? (
       <section id="mission" className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
         <div className="glass relative overflow-hidden rounded-[2rem] p-8 sm:p-12">
           <SparkleField
@@ -103,8 +110,10 @@ async function HomeContent() {
           </p>
         </div>
       </section>
+      ) : null}
 
-      {/* Core beliefs */}
+      {/* Core beliefs: hidden until the copy is real. */}
+      {beliefsReady ? (
       <section id="beliefs" className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
         <SectionHeading eyebrow="What guides this board" title="Core beliefs" />
         <ul className="mt-8 grid gap-4 sm:grid-cols-2">
@@ -117,6 +126,7 @@ async function HomeContent() {
           ))}
         </ul>
       </section>
+      ) : null}
 
       {/* Browse by category */}
       <section className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
