@@ -21,12 +21,25 @@ export function suggestedLabel(a: Pick<Assessment, "verdict" | "fit">): Label {
 
 export type Validated = { ok: true; body: string } | { ok: false; reason: string };
 
-export function validatePacketBody(raw: string, label: Label): Validated {
+const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
+const numbersIn = (t: string): Set<string> => new Set([...t.matchAll(NUMBER)].map((m) => m[0].replace(/,/g, "").replace(/\.$/, "")));
+
+/**
+ * `source` is the text the model was sent (posting, check results, profile). The letter may state only numbers found
+ * there, and carries no links, emails or phone numbers at all: the header lines hold the posting and portfolio links.
+ */
+export function validatePacketBody(raw: string, label: Label, source = ""): Validated {
   let body = raw.trim();
   const fenced = body.match(/^```[a-z]*\n([\s\S]*?)\n```$/i);
   if (fenced) body = fenced[1].trim();
   if (body.length > MAX_PACKET_CHARS) return { ok: false, reason: "it was too long" };
   if (body.includes("—")) return { ok: false, reason: "it contained an em dash" };
+  if (/https?:\/\/|\bwww\.|\]\(|\b[a-z0-9-]+\.(?:com|org|net|io|co|ai|dev|app|edu|gov|us)\b/i.test(body)) return { ok: false, reason: "it contained a link or web address" };
+  if (/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(body)) return { ok: false, reason: "it contained an email address" };
+  if ([...body.matchAll(/\+?\d[\d\s().-]{8,}\d/g)].some((m) => m[0].replace(/\D/g, "").length >= 10)) return { ok: false, reason: "it contained a phone number" };
+  const known = numbersIn(source);
+  const stray = [...numbersIn(body.replace(/^\s*\d+\.\s/gm, ""))].find((n) => !known.has(n));
+  if (stray) return { ok: false, reason: `it contained a number (${stray}) that is not in your data` };
   for (const m of body.matchAll(/\[[^\]]*\]/g)) {
     if (!/^\[YOURS: [^\]]{3,}\]$/.test(m[0])) return { ok: false, reason: "it contained a placeholder that is not a [YOURS: ...] note" };
   }

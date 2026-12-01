@@ -66,6 +66,35 @@ describe("validatePacketBody", () => {
   });
 });
 
+describe("validatePacketBody: facts must come from the data sent", () => {
+  const withLine = (line: string) => GOOD.replace("- No tool X on the resume.", `- ${line}`);
+  const source = "Posting: 3 to 5 years, remote. Applicant: Memorial Sloan Kettering, 2020 to 2026. Score 4 of 5.";
+  it("rejects any URL, even one from the data, and bare domains", () => {
+    for (const bad of ["See https://evil.example/apply", "Visit www.acme.com", "Go to acme.io now", "[YOURS: x](http://evil.example)"]) {
+      expect(validatePacketBody(withLine(bad), "Good", `${source} https://evil.example acme.io www.acme.com`).ok, bad).toBe(false);
+    }
+  });
+  it("rejects emails and phone numbers", () => {
+    expect(validatePacketBody(withLine("Write to me@acme.com"), "Good", source).ok).toBe(false);
+    expect(validatePacketBody(withLine("Call 555-010-9999"), "Good", source).ok).toBe(false);
+    expect(validatePacketBody(withLine("Call (555) 010 9999"), "Good", source).ok).toBe(false);
+  });
+  it("rejects numbers that are not in the data, and accepts ones that are", () => {
+    expect(validatePacketBody(withLine("You cut cycle time 40%"), "Good", source).ok).toBe(false);
+    expect(validatePacketBody(withLine("13+ years of Army service"), "Good", source).ok).toBe(false);
+    expect(validatePacketBody(withLine("The posting asks for 3 to 5 years. You have 2020 to 2026 at Memorial Sloan Kettering. Fit 4 of 5."), "Good", source)).toMatchObject({ ok: true });
+  });
+  it("ignores list numbering", () => {
+    expect(validatePacketBody(GOOD, "Good", "")).toMatchObject({ ok: true });
+  });
+  it("names the problem plainly", () => {
+    const r = validatePacketBody(withLine("You cut cycle time 40%"), "Good", source);
+    expect(r.ok === false && r.reason).toMatch(/number/i);
+    const u = validatePacketBody(withLine("https://x.io"), "Good", source);
+    expect(u.ok === false && u.reason).toMatch(/link/i);
+  });
+});
+
 describe("suggestedLabel", () => {
   const a = (verdict: string, fit: number) => ({ verdict, fit: { score: fit } }) as never;
   it("maps the existing assessment to Strong, Good or Stretch", () => {
