@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -5,14 +6,15 @@ import { describe, expect, it } from "vitest";
 import { buildSeedProfile, seedProfile } from "./seed";
 import { readProfile } from "./store";
 
-const resumeText = readFile(
-  path.join(process.cwd(), "application-docs", "build_application.py"),
-  "utf8",
-);
+// application-docs/ is personal and untracked (.gitignore), so the resume script exists only on the
+// owner's machine. The checks against it run there and are skipped anywhere the file is absent.
+const resumePath = path.join(process.cwd(), "application-docs", "build_application.py");
+const noResume = !existsSync(resumePath);
+const resumeText = noResume ? Promise.resolve("") : readFile(resumePath, "utf8");
 const bare = (url: string) => url.replace(/^https?:\/\//, "");
 
 describe("buildSeedProfile", () => {
-  it("only uses facts that still appear verbatim in the resume script", async () => {
+  it.skipIf(noResume)("only uses facts that still appear verbatim in the resume script", async () => {
     const text = await resumeText;
     const p = buildSeedProfile();
     for (const v of [
@@ -24,7 +26,7 @@ describe("buildSeedProfile", () => {
     }
   });
 
-  it("has no hardcoded copy of the contact details the script now reads from the exported facts", async () => {
+  it.skipIf(noResume)("has no hardcoded copy of the contact details the script now reads from the exported facts", async () => {
     const text = await resumeText;
     const p = buildSeedProfile();
     // The portfolio URL also appears in the cover letter prose, so only contact-line-only values are checked.
@@ -33,7 +35,7 @@ describe("buildSeedProfile", () => {
     }
   });
 
-  it("seeds a headline and skills that appear in the resume script", async () => {
+  it.skipIf(noResume)("seeds a headline and skills that appear in the resume script", async () => {
     const text = (await resumeText).toLowerCase();
     const p = buildSeedProfile();
     expect(p.identity.headline).toBeTruthy();

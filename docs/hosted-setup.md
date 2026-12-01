@@ -69,11 +69,9 @@ The deployed project must not include `.data/`, `data/`, `application-docs/`, `.
 (`src/app/h/imports.test.ts` fails if hosted code reaches `node:fs`).
 
 **Deploy only with the Vercel CLI from this folder. Do not connect the Vercel project to the Git repository:**
-whether `.vercelignore` applies to Git deployments is unverified here, and the repository tracks personal files:
-`mount-sinai-ai-audit-and-senior-review.md` at the root, and in `application-docs/`: `README.md`,
-`archive/mount-sinai-application-draft.md`, `archive/mount-sinai-pushback-review.md`,
-`archive/portfolio-edit-proposals.md`, `archive/portfolio-push-review.md`, `build_accenture.py`,
-`build_application.py`, `build_role_resumes.py`, `build_rtx.py` and `lint_resume.py`.
+whether `.vercelignore` applies to Git deployments is unverified here. `application-docs/` and the root
+`mount-sinai-ai-audit-and-senior-review.md` are no longer tracked (`.gitignore`, commit `d371646`), but older
+commits still contain them, so a Git-connected deploy or a push of this repository would carry them in history.
 
 ## 5. Environment variables (names only)
 
