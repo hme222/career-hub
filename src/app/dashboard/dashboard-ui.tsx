@@ -399,7 +399,9 @@ function NewJobs({ jobs, ranked, tracked, failures }: { jobs: Loaded<Discovery>;
       })()}
       <h3 className="mt-4 font-medium">
         {ranked.best.length === 0
-          ? "Nothing scores 3 or higher right now"
+          ? ranked.blocked.some((j) => j.score >= 3)
+            ? "Nothing without a blocker scores 3 or higher right now"
+            : "Nothing scores 3 or higher right now"
           : ranked.fallback
             ? "Nothing hits 4 yet. Nearest matches:"
             : "Worth applying to now"}
@@ -415,6 +417,18 @@ function NewJobs({ jobs, ranked, tracked, failures }: { jobs: Loaded<Discovery>;
           <h3 className="mt-6 font-medium">Next best</h3>
           <p className="text-xs text-[var(--muted)]">Not as strong a bet, but the best of the rest.</p>
           <ul className="divide-y divide-[var(--glass-border)]">{ranked.nearest.map((j) => <ScoredRow key={j.url} j={j} />)}</ul>
+        </>
+      ) : null}
+      {ranked.blocked.length ? (
+        <>
+          <h3 className="mt-6 font-medium">Ruled out for now</h3>
+          <p className="text-xs text-[var(--muted)]">Each one has a requirement that stops it, shown on its row.</p>
+          <ul className="divide-y divide-[var(--glass-border)]">{ranked.blocked.slice(0, 8).map((j) => <ScoredRow key={j.url} j={j} />)}</ul>
+          {ranked.blocked.length > 8 ? (
+            <Fold label="More ruled out for now" count={ranked.blocked.length - 8}>
+              <ul className="divide-y divide-[var(--glass-border)]">{ranked.blocked.slice(8).map((j) => <ScoredRow key={j.url} j={j} />)}</ul>
+            </Fold>
+          ) : null}
         </>
       ) : null}
       <p className="mt-3 text-xs text-[var(--muted)]">

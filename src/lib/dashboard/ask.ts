@@ -65,8 +65,13 @@ export function answerWaiting(mail: MailItem[], jobs: PipelineRecord[]): string[
   return lines;
 }
 
-export function answerBest(best: Scored[], fallback: boolean, interimCount: number): string[] {
-  if (!best.length) return ["Nothing scores 3 or higher right now."];
+export function answerBest(best: Scored[], fallback: boolean, interimCount: number, blockedCount = 0): string[] {
+  if (!best.length)
+    return [
+      blockedCount
+        ? `Nothing without a blocker scores 3 or higher right now. ${blockedCount === 1 ? "1 job scores 3 or higher but has a blocker" : `${blockedCount} jobs score 3 or higher but have a blocker`}; the dashboard lists them with the reason.`
+        : "Nothing scores 3 or higher right now.",
+    ];
   const lines = [fallback ? "Nothing scores 4 yet. The nearest full-time matches:" : "Full-time roles worth applying to now:"];
   for (const j of best.slice(0, 5)) lines.push(`reply chance ${j.score}/5, background fit ${j.fit}/5: ${j.title}, ${j.company || "company not listed"}. ${j.next}.`);
   if (interimCount) lines.push(`${plural(interimCount, "interim option")} (contract or part-time) sit below on the dashboard.`);

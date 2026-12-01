@@ -179,7 +179,8 @@ describe("blocked jobs on the dashboard", () => {
     const row = html.slice(html.indexOf("Globex Health"), html.indexOf("Why these scores", html.indexOf("Globex Health")));
     expect(row).toContain("Asks for 6+ years, more than your resume shows.");
     expect(row).not.toContain("Apply soon");
-    const best = html.slice(html.indexOf("Worth applying to now"), html.indexOf("Next best"));
+    const best = html.slice(html.indexOf("Worth applying to now"), html.indexOf("Ruled out for now"));
+    expect(html.indexOf("Ruled out for now")).toBeGreaterThan(-1);
     expect(best).not.toContain("Globex Health");
   });
 });
@@ -200,5 +201,17 @@ describe("KPI tiles when the pipeline could not be read", () => {
 describe("hub side menu", () => {
   it("links to the Friends page", () => {
     expect(render()).toMatch(/href="\/admin"[^>]*>[\s\S]{0,200}Friends/);
+  });
+});
+
+describe("blocked jobs in the fallback case", () => {
+  it("are listed with reasons, and the heading does not claim nothing scores 3+", () => {
+    const jobs = [listing({ company: "Acme Health", url: "https://x/b4", yearsExperience: "6" })];
+    const ranked = rankListings(jobs, { now: new Date("2026-11-16T12:00:00Z"), warm: new Map(), applied: new Set(), trackedKeys: new Set(), postings: new Map() });
+    expect(ranked.fallback).toBe(true);
+    const html = render({ alerts: { data: { jobs, suspicious: 0, issues: 0 } }, ranked });
+    expect(html).not.toContain("Nothing scores 3 or higher right now");
+    expect(html).toContain("Ruled out for now");
+    expect(html).toContain("Acme Health");
   });
 });

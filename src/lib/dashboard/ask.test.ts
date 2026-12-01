@@ -23,6 +23,7 @@ describe("answers", () => {
   });
   it("says so when nothing matches", () => {
     expect(answerBest([], true, 0)).toEqual(["Nothing scores 3 or higher right now."]);
+    expect(answerBest([], true, 0, 2)[0]).toBe("Nothing without a blocker scores 3 or higher right now. 2 jobs score 3 or higher but have a blocker; the dashboard lists them with the reason.");
     expect(answerProfile([])).toEqual(["Nothing is missing from your profile."]);
   });
 });

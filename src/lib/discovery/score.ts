@@ -211,20 +211,23 @@ export function adviceLine(s: Pick<Scored, "raise" | "meaning" | "blockReason">)
 export function rankListings(
   listings: Listing[],
   ctx: ScoreContext,
-): { best: Scored[]; fallback: boolean; skipped: number; interim: Scored[]; all: Scored[]; nearest: Scored[] } {
+): { best: Scored[]; fallback: boolean; skipped: number; interim: Scored[]; all: Scored[]; nearest: Scored[]; blocked: Scored[] } {
   const all = listings.map((l) => scoreListing(l, ctx));
   const open = all.filter((s) => !s.alreadyApplied && !s.closedUnapplied);
   const order = (a: Scored, b: Scored) => b.score - a.score || b.fit - a.fit || b.emailDate.localeCompare(a.emailDate);
   const full = open.filter((s) => s.employment === "full-time");
   const interim = open.filter((s) => s.employment === "interim").toSorted(order).slice(0, 5);
   const skipped = all.length - open.length;
-  // A blocked job never counts as a best match; it can still show under Next best with its reason.
-  const top = full.filter((s) => s.score >= 4 && !s.blocked).toSorted(order);
+  // A blocked job never counts as a best match. Full-time ones scoring 2+ get their own group, with the reason,
+  // in both branches, so they never vanish.
+  const blocked = full.filter((s) => s.blocked && s.score >= 2).toSorted(order);
+  const clear = full.filter((s) => !s.blocked);
+  const top = clear.filter((s) => s.score >= 4).toSorted(order);
   // When few jobs reach 4, show the next best by reply chance then fit so the list is not nearly empty.
-  const nearest = full
-    .filter((s) => (s.score < 4 || s.blocked) && s.score >= 2)
+  const nearest = clear
+    .filter((s) => s.score < 4 && s.score >= 2)
     .toSorted(order)
     .slice(0, Math.max(0, 8 - top.length));
-  if (top.length) return { best: top, fallback: false, skipped, interim, all, nearest };
-  return { best: full.filter((s) => s.score === 3 && !s.blocked).toSorted(order).slice(0, 10), fallback: true, skipped, interim, all, nearest: [] };
+  if (top.length) return { best: top, fallback: false, skipped, interim, all, nearest, blocked };
+  return { best: clear.filter((s) => s.score === 3).toSorted(order).slice(0, 10), fallback: true, skipped, interim, all, nearest: [], blocked };
 }

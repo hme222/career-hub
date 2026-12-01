@@ -171,3 +171,21 @@ describe("blocked jobs say why, and never read as a good cold bet", () => {
     expect(r.all.find((s) => s.url === "https://x/5")!.blocked).toBe(true);
   });
 });
+
+describe("blocked jobs never vanish", () => {
+  it("fallback branch: when no unblocked job reaches 4, blocked 3+ jobs are still returned, with reasons", () => {
+    const blocked4 = job({ company: "Acme Health", yearsExperience: "6", url: "https://x/b4" });
+    const plain3 = job({ company: "Globex", url: "https://x/p3" });
+    const r = rankListings([blocked4, plain3], ctx());
+    expect(r.fallback).toBe(true);
+    expect(r.best.map((s) => s.url)).toEqual(["https://x/p3"]);
+    expect(r.blocked.map((s) => s.url)).toEqual(["https://x/b4"]);
+    expect(r.blocked[0].blockReason).toBeTruthy();
+  });
+  it("normal branch: blocked jobs get their own group, not hidden behind the Next best cap", () => {
+    const r = rankListings([job({ url: "https://x/ok" }), job({ company: "Acme Health", yearsExperience: "6", url: "https://x/b" })], ctx());
+    expect(r.fallback).toBe(false);
+    expect(r.blocked.map((s) => s.url)).toEqual(["https://x/b"]);
+    expect(r.nearest.some((s) => s.blocked)).toBe(false);
+  });
+});

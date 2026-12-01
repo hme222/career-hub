@@ -126,7 +126,7 @@ async function localAnswer(question: string): Promise<string[]> {
         const d = await getDiscoveredJobs();
         const mailForRank = await getJobMail().catch(() => []);
         const ranked = await rankWithPostings(dedupeListings([...d.jobs, ...savedListings(jobs)]), (postings) => buildContext(jobs, mailForRank, postings));
-        return detectIntent(question) === "interim" ? answerInterim(ranked.interim) : answerBest(ranked.best, ranked.fallback, ranked.interim.length);
+        return detectIntent(question) === "interim" ? answerInterim(ranked.interim) : answerBest(ranked.best, ranked.fallback, ranked.interim.length, ranked.blocked.filter((j) => j.score >= 3).length);
       }
       case "portfolio":
         if (!vercelConfigured()) return ["The portfolio is not connected yet."];
