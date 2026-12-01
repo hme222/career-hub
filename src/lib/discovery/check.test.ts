@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assessPosting, payRange } from "./check";
+import { decide } from "./decide";
 import type { ScoreContext } from "./score";
 
 const ctx = (): ScoreContext => ({ now: new Date("2026-11-17T12:00:00Z"), warm: new Map(), applied: new Set(), trackedKeys: new Set(), postings: new Map() });
@@ -23,7 +24,7 @@ describe("payRange", () => {
 describe("assessPosting", () => {
   it("says apply for an entry-level healthcare research role that matches", () => {
     const a = assessPosting({ title: "Junior UX Researcher", company: "Bask Health", text: GOOD }, ctx(), "2026-11-17");
-    expect(a.verdict).toBe("Apply");
+    expect(a.verdict).toBe("Apply now");
     expect(a.fit.score).toBeGreaterThanOrEqual(4);
     expect(a.knockouts.find((k) => k.item === "Pay")?.posting).toBe("$70,000 to $90,000");
     expect(a.knockouts.find((k) => k.item === "Years of experience")?.status).toBe("ok");
@@ -32,7 +33,7 @@ describe("assessPosting", () => {
 
   it("says skip, and names the blockers, for a senior contract role", () => {
     const a = assessPosting({ title: "Staff Product Designer", company: "Bigco", text: BAD }, ctx(), "2026-11-17");
-    expect(a.verdict).toBe("Probably skip");
+    expect(a.verdict).toBe("Skip");
     expect(a.knockouts.find((k) => k.item === "Work type")?.status).toBe("block");
     expect(a.knockouts.find((k) => k.item === "Years of experience")?.status).toBe("block");
     expect(a.knockouts.map((k) => k.item)).toEqual(expect.arrayContaining(["Travel", "Clearance or citizenship"]));
@@ -47,6 +48,13 @@ describe("assessPosting", () => {
   it("notices a company she has already applied to", () => {
     const c = ctx();
     c.applied = new Set(["baskhealth"]);
-    expect(assessPosting({ title: "Junior UX Researcher", company: "Bask Health", text: GOOD }, c, "2026-11-17").alreadyTracked).toBe(true);
+    const a = assessPosting({ title: "Junior UX Researcher", company: "Bask Health", text: GOOD }, c, "2026-11-17");
+    expect(a.alreadyTracked).toBe(true);
+    expect(a.verdict).toBe("Already applied");
+  });
+
+  it("gives the same call as the dashboard for the same scores", () => {
+    const a = assessPosting({ title: "Junior UX Researcher", company: "Bask Health", text: GOOD }, ctx(), "2026-11-17");
+    expect(a.verdict).toBe(decide({ fit: a.fit.score, reply: a.reply.score, alreadyApplied: false, yearsAsked: 2 }));
   });
 });

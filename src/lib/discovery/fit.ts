@@ -53,7 +53,10 @@ const SHE_LACKS: [string, RegExp][] = [
 ];
 
 const HEALTH_SOURCE = "\\b(health\\w*|clinical|patient\\w*|telehealth|medical|hospital|pharma\\w*|care team|provider)\\b";
-const healthCount = (t: string): number => (t.match(new RegExp(HEALTH_SOURCE, "gi")) ?? []).length;
+/** How many health-setting words a text uses. The one health pattern, shared with the reply score. */
+export const healthCount = (t: string): number => (t.match(new RegExp(HEALTH_SOURCE, "gi")) ?? []).length;
+/** A posting reads as a health setting when it uses at least this many health words; one benefits line is not enough. */
+export const HEALTH_POSTING_MIN = 3;
 
 /** The largest "N+ years" figure that sits near design, research or product words. */
 export function yearsAsked(text: string): number | null {
@@ -118,7 +121,7 @@ export function fitFor(l: Pick<Listing, "title" | "company" | "family">, posting
     }
   }
 
-  if (healthCount(postingText) >= 3) {
+  if (healthCount(postingText) >= HEALTH_POSTING_MIN) {
     pts += 1;
     reasons.push("A healthcare setting, which is where most of your experience is.");
   }

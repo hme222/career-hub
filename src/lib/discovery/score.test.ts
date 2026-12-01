@@ -79,3 +79,37 @@ describe("rankListings", () => {
     expect(r.best[0].company).toBe("B");
   });
 });
+
+describe("health setting", () => {
+  const posting = "We build telehealth tools for patients and clinical teams. You will design patient intake and clinical workflows with our medical staff.";
+  it("is read from the posting text when the company and title do not say it", () => {
+    const plain = job({ company: "Globex", url: "https://x/h" });
+    const withText = scoreListing(plain, ctx({ postings: new Map([["https://x/h", posting]]) }));
+    expect(withText.reasons.join(" ")).toMatch(/Health setting/);
+    const without = scoreListing(plain, ctx());
+    expect(without.reasons.join(" ")).not.toMatch(/Health setting/);
+  });
+  it("is not claimed from one passing mention in the posting", () => {
+    const s = scoreListing(job({ company: "Globex", url: "https://x/i" }), ctx({ postings: new Map([["https://x/i", "Benefits include health insurance."]]) }));
+    expect(s.reasons.join(" ")).not.toMatch(/Health setting/);
+  });
+  it("still comes from the company or title", () => {
+    expect(scoreListing(job({ company: "Acme Health" }), ctx()).reasons.join(" ")).toMatch(/Health setting/);
+  });
+});
+
+describe("next step uses the shared decision", () => {
+  it("never says Skip for a good fit with a low reply chance", () => {
+    const strong = "Junior role. Figma prototyping, usability testing, user interviews, accessibility, design systems, workflow design.";
+    const s = scoreListing(
+      job({ company: "Globex", location: "#remote #US", emailDate: "2026-10-20T00:00:00.000Z", url: "https://x/s" }),
+      ctx({ postings: new Map([["https://x/s", strong]]) }),
+    );
+    expect(s.score).toBeLessThanOrEqual(3);
+    expect(s.fit).toBeGreaterThanOrEqual(4);
+    expect(s.next).toBe("Find a contact first");
+  });
+  it("labels a job she applied to as Already applied", () => {
+    expect(scoreListing(job(), ctx({ applied: new Set([norm("Acme Health")]) })).next).toBe("Already applied");
+  });
+});

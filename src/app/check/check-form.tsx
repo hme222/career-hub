@@ -6,9 +6,11 @@ import { SaveButton, ScoreMeter } from "../dashboard/visuals";
 import { checkJob, type CheckState } from "./actions";
 
 const VERDICT_STYLE: Record<Verdict, { badge: string; emoji: string }> = {
-  Apply: { badge: "badge-mint", emoji: "✅" },
-  "Apply, referral first": { badge: "badge-peach", emoji: "🤝" },
-  "Probably skip": { badge: "badge-pink", emoji: "⏭️" },
+  "Apply now": { badge: "badge-mint", emoji: "✅" },
+  "Find a contact first": { badge: "badge-lilac", emoji: "🤝" },
+  "Reach out first": { badge: "badge-peach", emoji: "🤝" },
+  Skip: { badge: "badge-pink", emoji: "⏭️" },
+  "Already applied": { badge: "badge-neutral", emoji: "📨" },
 };
 
 const STATUS_BADGE: Record<Status, string> = { ok: "badge-mint", watch: "badge-peach", block: "badge-pink", info: "badge-neutral" };

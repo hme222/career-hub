@@ -1,5 +1,6 @@
 import { jobKey } from "@/lib/jobs/job-key";
-import { FIT_MEANING, fitFor, yearsAsked, type FitBasis } from "./fit";
+import { decide, type Decision } from "./decide";
+import { FIT_MEANING, fitFor, HEALTH_POSTING_MIN, healthCount, yearsAsked, type FitBasis } from "./fit";
 import type { Listing } from "./parse";
 
 /**
@@ -36,7 +37,8 @@ export type Scored = Listing & {
   fitBasis: FitBasis;
   reasons: string[];
   raise: string[];
-  next: "Apply now" | "Reach out first" | "Skip";
+  /** From the shared rule in decide.ts, the same one Check a job uses. */
+  next: Decision;
   alreadyApplied: boolean;
 };
 
@@ -49,8 +51,6 @@ export const MEANING: Record<number, string> = {
 };
 
 export const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
-
-const HEALTH = /\b(health|clinical|patient|care|medical|hospital|pharma\w*|insurance|wellness)\b/i;
 
 function daysOld(iso: string, now: Date): number {
   return Math.floor((now.getTime() - Date.parse(iso)) / 86_400_000);
@@ -93,12 +93,13 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     reasons.push("Remote: these get the largest applicant pools. No real applicant counts are available.");
   }
 
-  if (HEALTH.test(`${l.company} ${l.title}`)) {
+  // Same health pattern as the fit score: the company or title, or the posting text when it could be read.
+  const text = ctx.postings.get(l.url) ?? null;
+  if (healthCount(`${l.company} ${l.title}`) > 0 || (text !== null && healthCount(text) >= HEALTH_POSTING_MIN)) {
     pts += 1;
     reasons.push("Health setting, where your MSK and Epic experience reads as relevant.");
   }
 
-  const text = ctx.postings.get(l.url) ?? null;
   const years = Number(l.yearsExperience?.match(/\d+/)?.[0] ?? "") || (text ? (yearsAsked(text) ?? 0) : 0);
   if (years >= 8) {
     pts -= 2;
@@ -133,7 +134,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
 
   const cap = warmth ? 5 : 4;
   const score = Math.min(cap, Math.max(1, pts));
-  const next: Scored["next"] = alreadyApplied ? "Skip" : warmth || score < 4 ? (score >= 3 ? "Reach out first" : "Skip") : "Apply now";
+  const next = decide({ fit: fit.score, reply: score, alreadyApplied, warm: Boolean(warmth), yearsAsked: years || null });
   return {
     ...l,
     score,

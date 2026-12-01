@@ -9,6 +9,7 @@ vi.mock("./program-actions", () => ({ addProgramAction: vi.fn(), updateProgramAc
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 import { DashboardUI, type DashboardProps } from "./dashboard-ui";
+import { ScoreMeter } from "./visuals";
 import type { Listing } from "@/lib/discovery/parse";
 import type { PipelineRecord } from "@/lib/jobs/types";
 
@@ -78,5 +79,14 @@ describe("dashboard: no false all clear", () => {
 
   it("says no matching jobs when none were found", () => {
     expect(render()).toContain("No matching jobs");
+  });
+});
+
+describe("score meter", () => {
+  it("shows the number beside the pips, not only in the label", () => {
+    const html = renderToStaticMarkup(createElement(ScoreMeter, { score: 4, label: "Chance of a reply" }));
+    expect(html).toContain('aria-label="Chance of a reply: 4 out of 5"');
+    expect(html).toContain('role="img"');
+    expect(html.replace(/<[^>]+>/g, "")).toContain("4/5");
   });
 });

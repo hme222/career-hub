@@ -1,7 +1,8 @@
 import { listingCheck } from "@/lib/fit/listing";
 import { FIT_MEANING, skillMatches, yearsAsked } from "./fit";
 import { roleFamily, type Listing } from "./parse";
-import { MEANING, scoreListing, type ScoreContext, type Scored } from "./score";
+import { decide, DECISION_LINE, type Decision } from "./decide";
+import { MEANING, norm, scoreListing, type ScoreContext, type Scored } from "./score";
 
 /**
  * "Is this job worth applying to?" for one posting the owner pastes in. The same
@@ -11,7 +12,8 @@ import { MEANING, scoreListing, type ScoreContext, type Scored } from "./score";
  * model; everything it says can be traced to a line in the posting or her resume.
  */
 
-export type Verdict = "Apply" | "Apply, referral first" | "Probably skip";
+/** The shared dashboard vocabulary (decide.ts), so a job gets the same call in both places. */
+export type Verdict = Decision;
 export type Status = "ok" | "watch" | "block" | "info";
 
 export type Assessment = {
@@ -140,25 +142,32 @@ export function assessPosting(
 
   const notTargetRole = family === null;
   const blocked = knockouts.some((k) => k.status === "block");
-  let verdict: Verdict;
-  if (blocked || (scored.fit <= 2 && scored.score <= 2) || ghost.verdict === "skip") verdict = "Probably skip";
-  else if (scored.score >= 4 || (scored.fit >= 4 && (years ?? 0) <= 2)) verdict = "Apply";
-  else verdict = scored.fit >= 3 ? "Apply, referral first" : "Probably skip";
+  const stopped = blocked || ghost.verdict === "skip";
+  const verdict: Verdict = decide({
+    fit: scored.fit,
+    reply: scored.score,
+    alreadyApplied: scored.alreadyApplied,
+    warm: ctx.warm.has(norm(company)),
+    yearsAsked: years,
+    blocked: stopped,
+  });
 
   const headline =
-    verdict === "Apply"
-      ? "Worth applying. Your background fits, and the odds are as good as a cold application gets."
-      : verdict === "Apply, referral first"
-        ? "Possible, but a cold application is a long shot. Look for a referral before you apply."
-        : blocked
-          ? "Probably skip. One requirement rules it out for now."
-          : "Probably skip. Your background fits too thinly for a cold application to land.";
+    stopped && verdict === "Skip"
+      ? blocked
+        ? "Probably skip. One requirement rules it out for now."
+        : "Probably skip. The listing shows several signs it may not be a real opening."
+      : stopped && verdict === "Reach out first"
+        ? "Your background fits, but one thing on the posting may rule it out. Ask someone there before you spend time on it."
+        : DECISION_LINE[verdict];
 
   const nextSteps: string[] =
-    verdict === "Probably skip"
+    verdict === "Already applied"
+      ? ["Check this job's stage on the dashboard before applying again."]
+      : verdict === "Skip"
       ? ["Skip it, unless you can get a referral from someone who works there.", ...(lacks.length ? [`If you want it anyway, the gap to close is ${lacks[0]}.`] : [])]
       : [
-          ...(verdict === "Apply, referral first"
+          ...(verdict === "Reach out first" || verdict === "Find a contact first"
             ? [`Look for someone you know at ${company || "the company"} before you apply. A referral is what moves this from a long shot to a real chance.`]
             : []),
           has.length ? `Mirror their wording where it is true for you: ${has.slice(0, 5).join(", ")}.` : "Check the posting wording against your resume before you send it.",

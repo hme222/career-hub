@@ -169,17 +169,21 @@ export function StageBadge({ stage }: { stage: Stage }) {
   );
 }
 
+/** Five pips plus the number ("4/5"), so the score is readable without counting. The label carries it for screen readers. */
 export function ScoreMeter({ score, label }: { score: number; label: string }) {
   return (
-    <span role="img" aria-label={`${label}: ${score} out of 5`} className="inline-flex items-center gap-1">
-      {[1, 2, 3, 4, 5].map((i) => (
-        <span
-          key={i}
-          aria-hidden
-          className="h-2 w-4 rounded-full"
-          style={{ background: i <= score ? "var(--accent)" : tint("var(--foreground)", 14) }}
-        />
-      ))}
+    <span className="inline-flex items-center gap-1.5">
+      <span role="img" aria-label={`${label}: ${score} out of 5`} className="inline-flex items-center gap-1">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <span
+            key={i}
+            aria-hidden
+            className="h-2 w-4 rounded-full"
+            style={{ background: i <= score ? "var(--accent)" : tint("var(--foreground)", 14) }}
+          />
+        ))}
+      </span>
+      <span aria-hidden className="text-xs tabular-nums text-[var(--foreground)]">{score}/5</span>
     </span>
   );
 }
