@@ -1010,6 +1010,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
     { target: "audience", label: "Who is finding you", emoji: "👀" },
     { target: "/chats", label: "Saved chats", emoji: "💬" },
     { target: "/profile", label: "Your profile", emoji: "🪪" },
+    { target: "/admin", label: "Friends", emoji: "👥" },
   ];
 
   return (

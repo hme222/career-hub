@@ -196,3 +196,9 @@ describe("KPI tiles when the pipeline could not be read", () => {
     expect(render()).toMatch(/>0<\/p>\s*<p[^>]*>Applications sent/);
   });
 });
+
+describe("hub side menu", () => {
+  it("links to the Friends page", () => {
+    expect(render()).toMatch(/href="\/admin"[^>]*>[\s\S]{0,200}Friends/);
+  });
+});
