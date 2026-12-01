@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { headerLinks, ownerLinks, showHostedControls } from "./header-links";
+import { headerLinks, showHostedControls } from "./header-links";
 
 describe("hosted controls on signed-out pages", () => {
   it("hides links and Sign out on /sign-in and the auth callback, and before the path is known", () => {
@@ -32,8 +32,7 @@ describe("header links", () => {
     expect(signOut).toBe(false);
   });
 
-  it("Mission and Beliefs links appear only once their copy is real", () => {
-    expect(ownerLinks({ mission: false, beliefs: false }).map((l) => l.label)).toEqual(["Open roles"]);
-    expect(ownerLinks({ mission: true, beliefs: true }).map((l) => l.label)).toEqual(["Open roles", "Mission", "Beliefs"]);
+  it("has no links to home-page sections, since the front page is the hub", () => {
+    expect(headerLinks(false).links.some((l) => l.href.startsWith("/#"))).toBe(false);
   });
 });

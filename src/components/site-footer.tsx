@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Sparkle } from "@/components/sparkle";
-import { missionReady, siteConfig } from "@/content/site";
+import { siteConfig } from "@/content/site";
 
 export async function SiteFooter() {
   // Cache Components disallows reading the current time during prerender,
@@ -20,13 +20,6 @@ export async function SiteFooter() {
               Open roles
             </Link>
           </li>
-          {missionReady ? (
-            <li>
-              <Link href="/#mission" className="hover:text-foreground">
-                Mission
-              </Link>
-            </li>
-          ) : null}
         </ul>
       </div>
     </footer>

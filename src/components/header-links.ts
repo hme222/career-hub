@@ -1,20 +1,10 @@
-import { beliefsReady, missionReady } from "@/content/site";
-
 export type HeaderLink = { href: string; label: string };
 
 /**
- * The public header links (local mode). Visitors see these, so nothing owner-only belongs here: the owner's
- * "My hub" and "Edit my profile" links are on the home page, shown only when she is signed in. Mission and
- * Beliefs appear only once their copy is real (see src/content/site.ts).
+ * The header links in local mode. The front page is the owner's hub, so the header carries the job board and,
+ * beside it, the Sign in / My hub button (owner-account-button.tsx).
  */
-export function ownerLinks(ready = { mission: missionReady, beliefs: beliefsReady }): HeaderLink[] {
-  return [
-    { href: "/jobs", label: "Open roles" },
-    ...(ready.mission ? [{ href: "/#mission", label: "Mission" }] : []),
-    ...(ready.beliefs ? [{ href: "/#beliefs", label: "Beliefs" }] : []),
-  ];
-}
-export const OWNER_LINKS: HeaderLink[] = ownerLinks();
+export const OWNER_LINKS: HeaderLink[] = [{ href: "/jobs", label: "Open roles" }];
 
 /** The friends' hub header links (hosted mode). Owner-only routes 404 there, so none of them appear. */
 export const HOSTED_LINKS: HeaderLink[] = [
