@@ -1,6 +1,6 @@
 import { SectionHeading } from "@/components/section-heading";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
-import { formatCents, formatDay, meterPercent, type FriendRow, type FriendsData } from "@/lib/admin/friends";
+import { capCents, capText, formatCents, formatDay, meterPercent, type Cap, type FriendRow, type FriendsData } from "@/lib/admin/friends";
 import { InviteForm, RevokeButton, RevokeNotices } from "./friends-controls";
 
 /** The signed-in Friends page body. Data comes from loadFriendsPage in src/lib/admin/friends.ts. */
@@ -19,9 +19,12 @@ function statusText(r: FriendRow): string {
   return day ? `Joined ${day}` : "Joined";
 }
 
-function Meter({ label, spent, cap }: { label: string; spent: number; cap: number | null }) {
-  const pct = meterPercent(spent, cap);
-  const text = cap === null ? `${formatCents(spent)} spent (limit not set)` : `${formatCents(spent)} of ${formatCents(cap)}`;
+/** `cap` null means there is no limit to compare against (spend under accounts not listed). */
+function Meter({ label, spent, cap }: { label: string; spent: number; cap: Cap | null }) {
+  const cents = cap ? capCents(cap) : null;
+  const pct = meterPercent(spent, cents);
+  const text =
+    cents !== null ? `${formatCents(spent)} of ${formatCents(cents)}` : cap ? `${formatCents(spent)} spent; limit ${capText(cap)}` : `${formatCents(spent)} spent`;
   return (
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
@@ -37,8 +40,8 @@ function Meter({ label, spent, cap }: { label: string; spent: number; cap: numbe
   );
 }
 
-function capLine(name: string, cents: number | null): string {
-  return `${name}: ${cents === null ? "not set" : formatCents(cents)}`;
+function capLine(name: string, cap: Cap): string {
+  return `${name}: ${capText(cap)}`;
 }
 
 export function FriendsView({ month, data }: { month: string; data: FriendsData }) {
@@ -50,8 +53,8 @@ export function FriendsView({ month, data }: { month: string; data: FriendsData 
       <section id="friends" aria-labelledby="friends-h" className="mt-10 scroll-mt-28">
         <h2 id="friends-h" className="font-display text-2xl font-medium">Who&apos;s invited</h2>
         <p className="mt-2 text-sm text-[var(--muted)]">
-          Revoking an invite does not delete the account. They keep their account and data; deleting an account is a
-          Terminal command: <code>npm run hosted-admin -- delete-user</code>
+          Revoking an invite means they can no longer sign in to the hub. It does not delete the account: they keep
+          their account and data; deleting an account is a Terminal command: <code>npm run hosted-admin -- delete-user</code>
         </p>
         <RevokeNotices>
           {rows.length === 0 ? (
@@ -89,20 +92,20 @@ export function FriendsView({ month, data }: { month: string; data: FriendsData 
         <p className="mt-2 text-sm text-[var(--muted)]">{month} (UTC month), the same count as <code>npm run hosted-admin -- usage</code>.</p>
         <div className="glass mt-4 rounded-3xl p-6">
           <h3 className="text-sm font-medium">Limits as set on this Mac</h3>
-          <p className="mt-1 text-sm">{capLine("Per person", caps.perUserCents)} · {capLine("Everyone together", caps.ceilingCents)}</p>
+          <p className="mt-1 text-sm">{capLine("Per person", caps.perUser)} · {capLine("Everyone together", caps.ceiling)}</p>
           <p className="mt-1 text-xs text-[var(--muted)]">The live site uses its own settings; if you changed them there, these may differ.</p>
         </div>
         <div className="glass mt-4 grid gap-5 rounded-3xl p-6">
           {spend.length === 0 ? <p className="text-sm text-[var(--muted)]">No one has an account yet, so there is no spend per person.</p> : null}
           {spend.map((s) => (
-            <Meter key={s.email} label={s.email} spent={s.cents} cap={caps.perUserCents} />
+            <Meter key={s.email} label={s.email} spent={s.cents} cap={caps.perUser} />
           ))}
           {data.unlistedCents > 0 ? <Meter label="Accounts not listed above" spent={data.unlistedCents} cap={null} /> : null}
           <p className="text-sm">
             <span className="font-medium">Deleted accounts:</span> {formatCents(data.retiredCents)}
           </p>
           <div className="border-t border-foreground/10 pt-4">
-            <Meter label="Total, everyone" spent={data.totalCents} cap={caps.ceilingCents} />
+            <Meter label="Total, everyone" spent={data.totalCents} cap={caps.ceiling} />
           </div>
         </div>
       </section>

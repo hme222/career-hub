@@ -1,3 +1,4 @@
+import "server-only";
 import { CAP_ENV, parseCapCents } from "@/lib/hosted/cap";
 import { listAllUsers, normalizeEmail, readEnv, step, StepError, type AdminClient } from "./supabase-admin";
 
@@ -17,7 +18,9 @@ export type FriendRow = {
   lastSignInAt: string | null;
   userId: string | null;
 };
-export type Caps = { perUserCents: number | null; ceilingCents: number | null };
+/** A cap as read on this machine: whole cents, missing, or set to something that is not a whole number. */
+export type Cap = { kind: "cents"; cents: number } | { kind: "missing" } | { kind: "invalid" };
+export type Caps = { perUser: Cap; ceiling: Cap };
 export type FriendsData = {
   rows: FriendRow[];
   /** One line per joined person (auth user), this month's AI spend in cents. */
@@ -52,9 +55,25 @@ export function formatDay(iso: string | null | undefined, timeZone?: string): st
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone });
 }
 
-/** Caps as read on this machine. null means not set (or not a whole number), never a made-up figure. */
+function readCap(value: string | undefined): Cap {
+  if (!value?.trim()) return { kind: "missing" };
+  const cents = parseCapCents(value);
+  return cents === null ? { kind: "invalid" } : { kind: "cents", cents };
+}
+
+/** Caps as read on this machine, never a made-up figure. cap.ts reads missing and invalid as 0 (AI off). */
 export function capsFromEnv(env: Record<string, string | undefined>): Caps {
-  return { perUserCents: parseCapCents(env[CAP_ENV.perUser]), ceilingCents: parseCapCents(env[CAP_ENV.ceiling]) };
+  return { perUser: readCap(env[CAP_ENV.perUser]), ceiling: readCap(env[CAP_ENV.ceiling]) };
+}
+
+export function capText(cap: Cap): string {
+  if (cap.kind === "cents") return formatCents(cap.cents);
+  if (cap.kind === "missing") return "not set (reads as $0: AI off)";
+  return "not a whole number of cents (reads as $0: AI off)";
+}
+
+export function capCents(cap: Cap): number | null {
+  return cap.kind === "cents" ? cap.cents : null;
 }
 
 /** Share of the cap used, 0 to 100, or null when there is no cap to measure against. */
@@ -176,9 +195,15 @@ export async function revokeInvite(client: AdminClient, raw: string | null | und
   const email = normalizeEmail(raw);
   if (!email) return { ok: false, message: INVALID };
   try {
+    // Read first so the message never claims a removal that did not happen (stale tab, or the CLI got there first).
+    const { data } = await step("read invites", () => client.from("invites").select("email").eq("email", email));
+    if (!data || data.length === 0) return { ok: true, message: `There was no invite for ${email}. No change.` };
     await step("remove invite", () => client.from("invites").delete().eq("email", email));
   } catch {
     return { ok: false, message: "Couldn't remove the invite just now. Try again." };
   }
-  return { ok: true, message: `Removed the invite for ${email}. They keep their account and data. Nothing was sent.` };
+  return {
+    ok: true,
+    message: `Removed the invite for ${email}. They can no longer sign in to the hub, but they keep their account and data. Nothing was sent.`,
+  };
 }

@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Next resolves "server-only" itself; the package is not installed, so stub it for vitest.
+vi.mock("server-only", () => ({}));
 import type { AdminClient } from "./supabase-admin";
 import {
   addInvite,
   buildFriends,
+  capCents,
   capsFromEnv,
+  capText,
   formatCents,
   formatDay,
   loadFriendsPage,
@@ -108,14 +113,28 @@ describe("formatDay", () => {
 
 describe("capsFromEnv", () => {
   it("reads whole-number cents", () => {
-    expect(capsFromEnv({ AI_CAP_PER_USER_CENTS: "100", AI_CEILING_CENTS: "500" })).toEqual({ perUserCents: 100, ceilingCents: 500 });
+    expect(capsFromEnv({ AI_CAP_PER_USER_CENTS: "100", AI_CEILING_CENTS: "500" })).toEqual({ perUser: { kind: "cents", cents: 100 }, ceiling: { kind: "cents", cents: 500 } });
   });
-  it("is null (not set) when missing, empty or not a whole number, never an invented number", () => {
-    expect(capsFromEnv({})).toEqual({ perUserCents: null, ceilingCents: null });
-    expect(capsFromEnv({ AI_CAP_PER_USER_CENTS: " ", AI_CEILING_CENTS: "1.5" })).toEqual({ perUserCents: null, ceilingCents: null });
+  it("tells missing apart from set-but-not-a-whole-number, never inventing a number", () => {
+    expect(capsFromEnv({})).toEqual({ perUser: { kind: "missing" }, ceiling: { kind: "missing" } });
+    expect(capsFromEnv({ AI_CAP_PER_USER_CENTS: " ", AI_CEILING_CENTS: "" })).toEqual({ perUser: { kind: "missing" }, ceiling: { kind: "missing" } });
+    expect(capsFromEnv({ AI_CAP_PER_USER_CENTS: "1.5", AI_CEILING_CENTS: "100c" })).toEqual({ perUser: { kind: "invalid" }, ceiling: { kind: "invalid" } });
   });
   it("keeps an explicit 0", () => {
-    expect(capsFromEnv({ AI_CAP_PER_USER_CENTS: "0", AI_CEILING_CENTS: "0" })).toEqual({ perUserCents: 0, ceilingCents: 0 });
+    expect(capsFromEnv({ AI_CAP_PER_USER_CENTS: "0", AI_CEILING_CENTS: "0" })).toEqual({ perUser: { kind: "cents", cents: 0 }, ceiling: { kind: "cents", cents: 0 } });
+  });
+});
+
+describe("capText and capCents", () => {
+  it("says what a missing or invalid cap means for AI, as cap.ts reads it (0 = AI off)", () => {
+    expect(capText({ kind: "missing" })).toBe("not set (reads as $0: AI off)");
+    expect(capText({ kind: "invalid" })).toBe("not a whole number of cents (reads as $0: AI off)");
+    expect(capText({ kind: "cents", cents: 250 })).toBe("$2.50");
+  });
+  it("gives cents only for a usable value", () => {
+    expect(capCents({ kind: "cents", cents: 250 })).toBe(250);
+    expect(capCents({ kind: "missing" })).toBeNull();
+    expect(capCents({ kind: "invalid" })).toBeNull();
   });
 });
 
@@ -143,7 +162,7 @@ describe("signInWhere", () => {
 });
 
 describe("buildFriends", () => {
-  const caps = { perUserCents: 100, ceilingCents: 500 };
+  const caps = { perUser: { kind: "cents", cents: 100 }, ceiling: { kind: "cents", cents: 500 } } as const;
   const users = [
     { id: "u1", email: "Ann@Example.test", created_at: "2026-11-01T10:00:00Z", last_sign_in_at: "2026-12-10T09:00:00Z" },
     { id: "u2", email: "gone@example.test", created_at: "2026-10-01T10:00:00Z", last_sign_in_at: null },
@@ -234,7 +253,7 @@ describe("loadFriendsPage", () => {
       ["c@x.test", "revoked"],
     ]);
     expect(res.data.totalCents).toBe(13);
-    expect(res.data.caps).toEqual({ perUserCents: 100, ceilingCents: null });
+    expect(res.data.caps).toEqual({ perUser: { kind: "cents", cents: 100 }, ceiling: { kind: "missing" } });
     expect(fake.calls.filter((c) => c.startsWith("listUsers"))).toEqual(["listUsers:1", "listUsers:2", "listUsers:3"]);
   });
 
@@ -306,19 +325,29 @@ describe("revokeInvite", () => {
     expect(fake.calls).toEqual([]);
   });
 
-  it("removes only the invite, never the account", async () => {
+  it("removes only the invite, never the account, and says they can no longer sign in", async () => {
     const fake = makeFake({ tables: { invites: [{ email: "dee@example.test" }, { email: "eve@example.test" }] } });
     const res = await revokeInvite(fake.client, "DEE@example.test");
     expect(res).toEqual({
       ok: true,
-      message: "Removed the invite for dee@example.test. They keep their account and data. Nothing was sent.",
+      message: "Removed the invite for dee@example.test. They can no longer sign in to the hub, but they keep their account and data. Nothing was sent.",
     });
     expect(fake.tables.invites).toEqual([{ email: "eve@example.test" }]);
-    expect(fake.calls).toEqual(["delete:invites:dee@example.test"]);
+    expect(fake.calls).toEqual(["select:invites", "select:invites:email", "delete:invites:dee@example.test"]);
   });
 
-  it("says it could not remove the invite when the step fails", async () => {
-    const res = await revokeInvite(makeFake({ failOn: "delete:invites" }).client, "dee@example.test");
-    expect(res).toEqual({ ok: false, message: "Couldn't remove the invite just now. Try again." });
+  it("claims no removal when there was no invite (a stale tab, or the CLI got there first)", async () => {
+    const fake = makeFake({ tables: { invites: [{ email: "eve@example.test" }] } });
+    const res = await revokeInvite(fake.client, "dee@example.test");
+    expect(res).toEqual({ ok: true, message: "There was no invite for dee@example.test. No change." });
+    expect(fake.calls.some((c) => c.startsWith("delete:"))).toBe(false);
+  });
+
+  it("says it could not remove the invite when a step fails", async () => {
+    const tables = { invites: [{ email: "dee@example.test" }] };
+    for (const failOn of ["select:invites", "delete:invites"]) {
+      const res = await revokeInvite(makeFake({ tables, failOn }).client, "dee@example.test");
+      expect(res, failOn).toEqual({ ok: false, message: "Couldn't remove the invite just now. Try again." });
+    }
   });
 });

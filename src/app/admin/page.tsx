@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { notFound } from "next/navigation";
 import { SectionHeading } from "@/components/section-heading";
 import { googleConfigured } from "@/lib/dashboard/gmail";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { makeAdminClient } from "@/lib/admin/client";
 import { loadFriendsPage } from "@/lib/admin/friends";
+import { hubMode } from "@/lib/hosted/mode";
 import { FriendsView } from "./friends-view";
 
 export const metadata: Metadata = { title: "Friends", robots: { index: false, follow: false } };
@@ -21,6 +23,8 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 async function AdminView() {
   await connection();
+  // The proxy already 404s /admin outside the owner hub; this keeps it so if that ever changes.
+  if (hubMode() !== "owner") notFound();
   if (!(await isOwnerSignedIn())) {
     return (
       <Shell>

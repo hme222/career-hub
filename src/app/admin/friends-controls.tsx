@@ -13,9 +13,20 @@ const NoticeContext = createContext<(n: Notice) => void>(() => {});
  */
 export function RevokeNotices({ children }: { children: React.ReactNode }) {
   const [notice, setNotice] = useState<Notice>(null);
+  const box = useRef<HTMLParagraphElement>(null);
+  // Revoking removes or replaces the focused button, so focus moves to the result instead of falling to <body>.
+  useEffect(() => {
+    if (notice) box.current?.focus();
+  }, [notice]);
   return (
     <NoticeContext.Provider value={setNotice}>
-      <p role="status" aria-live="polite" className={notice ? `mt-4 rounded-xl p-3 text-sm ${notice.ok ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}` : "sr-only"}>
+      <p
+        ref={box}
+        tabIndex={-1}
+        role="status"
+        aria-live="polite"
+        className={notice ? `mt-4 rounded-xl p-3 text-sm ${notice.ok ? "bg-emerald-50 text-emerald-900" : "bg-amber-50 text-amber-900"}` : "sr-only"}
+      >
         {notice?.message ?? ""}
       </p>
       {children}
