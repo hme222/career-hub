@@ -5,16 +5,25 @@ import { useRouter } from "next/navigation";
 import { CLOSED_REASONS, STAGE_LABELS, type ClosedReason } from "@/lib/hosted/jobs-view";
 import { PIPELINE_STAGES, type PipelineStage } from "@/lib/jobs/types";
 import { changeJobStage, type StageResult } from "./actions";
+import { useStageNotice } from "./stage-notice";
 
 /**
  * Changes a job's stage from its dashboard row. Picking a stage saves at once; picking Closed first asks why
- * (optional). After a change the row says what happened and offers Undo. Like Done, it refreshes the page in the
+ * (optional). On the dashboard the page-level notice says what moved and offers Undo, because the row may move to
+ * another list and remount; elsewhere the row offers Undo itself. Like Done, it refreshes the page in the
  * background, because a full dashboard render reads Gmail and is slow.
  */
 export function StageControl({ id, stage, title }: { id: number; stage: PipelineStage; title: string }) {
   const router = useRouter();
   const uid = useId();
+  const notice = useStageNotice();
   const [current, setCurrent] = useState(stage);
+  // When the page refreshes with a new stage (say after Undo), follow it.
+  const [shown, setShown] = useState(stage);
+  if (stage !== shown) {
+    setShown(stage);
+    setCurrent(stage);
+  }
   const [closing, setClosing] = useState(false);
   const [reason, setReason] = useState<ClosedReason | "">("");
   const [last, setLast] = useState<StageResult | null>(null);
@@ -35,7 +44,10 @@ export function StageControl({ id, stage, title }: { id: number; stage: Pipeline
       try {
         const r = await changeJobStage(fd);
         setCurrent(r.stage);
-        setLast(undo ? null : r);
+        if (notice && !undo) {
+          notice.show({ id, title, stage: r.stage, previous: r.previous, previousReason: r.previousReason });
+          setLast(null);
+        } else setLast(undo ? null : r);
         setClosing(false);
         setError(false);
         setRefresh((n) => n + 1);

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import type { ChatSummary } from "@/lib/chats/store";
 import { deleteChatAction, listChatsAction, openChatAction } from "./ask-actions";
 import { AskBox, type Turn } from "./ask-box";
+import { ConfirmStep } from "./confirm-step";
 
 function ago(iso: string): string {
   const mins = Math.round((Date.now() - Date.parse(iso)) / 60_000);
@@ -51,11 +52,10 @@ export function AskDock() {
       setLoaded((l) => ({ key: l.key + 1, turns }));
       setTab("chat");
     });
-  const remove = (id: string) =>
-    startTransition(async () => {
-      await deleteChatAction(id);
-      setChats(await listChatsAction().catch(() => []));
-    });
+  const remove = async (id: string) => {
+    await deleteChatAction(id);
+    setChats(await listChatsAction().catch(() => []));
+  };
 
   const tabClass = (on: boolean) => `rounded-full px-3 py-1 text-xs font-medium transition ${on ? "bg-[var(--badge-lilac-bg)] text-[var(--badge-lilac-fg)]" : "text-[var(--muted)] hover:bg-foreground/5"}`;
 
@@ -102,7 +102,7 @@ export function AskDock() {
                           <span className="block truncate font-medium">{c.title}</span>
                           <span className="text-xs text-[var(--muted)]">{c.count} question{c.count === 1 ? "" : "s"} · {ago(c.updatedAt)} · {c.claude ? "Claude" : "On this Mac"}</span>
                         </button>
-                        <button className="text-xs text-[var(--muted)] underline" onClick={() => remove(c.id)} aria-label={`Delete chat: ${c.title}`}>Delete</button>
+                        <ConfirmStep label="Delete" ariaLabel={`Delete chat: ${c.title}`} question="Delete this chat? This cannot be undone." confirmLabel="Yes, delete" onConfirm={() => remove(c.id)} />
                       </li>
                     ))}
                   </ul>

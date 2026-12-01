@@ -4,6 +4,7 @@ import { STAGE_LABEL } from "@/lib/programs/types";
 import { ProgramList, type ProgramView } from "./programs-ui";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBar, StatTile } from "./visuals";
 import { StageControl } from "./stage-control";
+import { StageNoticeProvider } from "./stage-notice";
 import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/admissions-rules";
 import { followUpsDue, funnel, paceSummary, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
@@ -172,8 +173,11 @@ function Jobs({ all, scores, scoringFailed }: { all: PipelineRecord[]; scores: M
         <Fold label="Closed (rejected, filled, or no reply)" count={closed.length}>
           <ul className="divide-y divide-[var(--glass-border)]">
             {closed.map((j) => (
-              <li key={j.id} className="py-2">
-                <span className="font-medium">{j.title}</span> · {j.company}
+              <li key={j.id} id={`job-${j.id}`} className="flex scroll-mt-28 items-start justify-between gap-3 py-2">
+                <span className="min-w-0">
+                  <span className="font-medium">{j.title}</span> · {j.company}
+                </span>
+                <StageControl id={j.id} stage={j.stage} title={j.title} />
               </li>
             ))}
           </ul>
@@ -947,6 +951,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
 
   return (
     <WithSideMenu menu={<SideMenu title="Career hub" items={menu} />} wide="max-w-7xl">
+      <StageNoticeProvider>
       {secretProblem ? (
         <p className="mb-8 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           {secretProblem} Replace it in .env.local with the output of{" "}
@@ -1052,6 +1057,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
       </Section>
 
       <AskDock />
+      </StageNoticeProvider>
     </WithSideMenu>
   );
 }

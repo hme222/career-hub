@@ -117,3 +117,10 @@ describe("Top picks advice line", () => {
     expect(html).toContain("Possible. Expect silence unless you get a warm intro.");
   });
 });
+
+describe("closed jobs can be reopened", () => {
+  it("gives a closed row the stage control", () => {
+    const html = render({ pipeline: { data: { all: [rec({ id: 9, title: "Old Role", stage: "closed" })], stale: [] } } });
+    expect(html).toContain("Stage for Old Role");
+  });
+});

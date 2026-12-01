@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { datesText, PROGRAM_STAGES, STAGE_LABEL, type Program } from "@/lib/programs/types";
+import { ConfirmStep } from "./confirm-step";
 import { addProgramAction, removeProgramAction, updateProgramAction, type ProgramResult } from "./program-actions";
 
 export type ProgramView = Program & {
@@ -93,10 +94,19 @@ function Row({ p }: { p: ProgramView }) {
             <Message r={r} />
           </div>
         </form>
-        <form action={removeProgramAction} className="mt-3">
-          <input type="hidden" name="id" value={p.id} />
-          <button className="text-xs text-[var(--muted)] underline">Remove from my list</button>
-        </form>
+        <div className="mt-3">
+          <ConfirmStep
+            label="Remove from my list"
+            ariaLabel={`Remove ${p.school} from my list`}
+            question={`Remove ${p.school}? Its deadline, dates and notes are deleted; the emails stay in Gmail.`}
+            confirmLabel="Yes, remove"
+            onConfirm={async () => {
+              const fd = new FormData();
+              fd.set("id", p.id);
+              await removeProgramAction(fd);
+            }}
+          />
+        </div>
       </details>
     </li>
   );
