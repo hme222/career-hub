@@ -142,19 +142,22 @@ export function assessPosting(
   if (clearance) knockouts.push({ item: "Clearance or citizenship", posting: "Mentioned", status: "watch", note: "Read the exact requirement on the posting." });
 
   const notTargetRole = family === null;
-  const blocked = knockouts.some((k) => k.status === "block");
   const stopped = scored.blocked;
   // The dashboard's own call for this job, so the two never disagree.
   const verdict: Verdict = scored.next;
 
+  // A listing that looks fake never gets positive wording, whatever the scores say.
+  const ghosted = ghost.verdict === "skip";
   const headline =
-    stopped && verdict === "Skip"
-      ? blocked
+    ghosted && verdict !== "Already applied"
+      ? verdict === "Skip"
+        ? "Probably skip. The listing shows several signs it may not be a real opening."
+        : "The listing shows several signs it may not be a real opening. Before you spend time on it, ask someone there whether the role is open."
+      : stopped && verdict === "Skip"
         ? "Probably skip. One requirement rules it out for now."
-        : "Probably skip. The listing shows several signs it may not be a real opening."
-      : stopped && verdict === "Reach out first"
-        ? "Your background fits, but one thing on the posting may rule it out. Ask someone there before you spend time on it."
-        : DECISION_LINE[verdict];
+        : stopped && verdict === "Reach out first"
+          ? "Your background fits, but one requirement on the posting may rule it out. Ask someone there before you spend time on it."
+          : DECISION_LINE[verdict];
 
   const nextSteps: string[] =
     verdict === "Already applied"

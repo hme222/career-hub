@@ -74,8 +74,10 @@ export const MEANING: Record<number, string> = {
   1: "Very unlikely.",
 };
 
-/** The reply meaning for a job a blocker rules out, in place of "Good odds... Apply soon." */
-export const BLOCKED_MEANING = "Good odds for a cold reply, but a requirement on the posting comes first.";
+/** The reply meaning for a job a requirement rules out, in place of "Good odds... Apply soon." */
+export const BLOCKED_MEANING = "The reply estimate is high, but a requirement on the posting rules it out for now.";
+/** The reply meaning for a listing that looks fake (Check a job only): no claim about a reply at all. */
+export const GHOST_MEANING = "This listing may not be a real opening, so the reply estimate does not mean much.";
 
 export const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
@@ -178,7 +180,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     ...l,
     score,
     // A blocked job is never described as a good cold bet.
-    meaning: blocked && score >= 4 ? BLOCKED_MEANING : MEANING[score],
+    meaning: b.ghost ? GHOST_MEANING : blocked && score >= 4 ? BLOCKED_MEANING : MEANING[score],
     fit: fit.score,
     fitMeaning: FIT_MEANING[fit.score],
     fitReasons: fit.reasons,

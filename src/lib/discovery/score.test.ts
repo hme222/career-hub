@@ -159,6 +159,7 @@ describe("blocked jobs say why, and never read as a good cold bet", () => {
     expect(s.blockReason).toBe("Contract or part-time, and you need a full-time role.");
     expect(adviceLine(s)).toBe(s.blockReason);
     expect(s.meaning).not.toMatch(/Apply soon/);
+    expect(s.meaning).not.toMatch(/^Good odds/);
   });
   it("names the years asked", () => {
     // "+" only when the listing or posting said so; the wording is fit.ts's.

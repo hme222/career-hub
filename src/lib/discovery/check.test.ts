@@ -77,4 +77,13 @@ Our team ships accessible workflows for operations staff. You will report to the
     expect(scoreListing(listing, ctx()).yearsAsked).toBe(7);
     expect(scoreListing({ ...listing, yearsExperience: undefined }, ctx()).yearsAsked).toBeNull();
   });
+
+  it("never words a fake-looking listing positively", () => {
+    const thin = "Junior UX Researcher. Join our talent pool for future opportunities. Usability testing, user interviews, Figma prototyping, accessibility, design systems, journey mapping, 0 to 2 years of UX research experience. Patient and clinical workflows in telehealth.";
+    const a = assessPosting({ title: "Junior UX Researcher", company: "Bask Health", text: thin }, ctx(), "2026-11-17");
+    expect(a.listing.verdict).toBe("skip");
+    const words = [a.headline, a.reply.meaning].join(" ");
+    expect(words).not.toMatch(/good odds|worth applying|apply soon|your background fits/i);
+    expect(a.reply.meaning).toMatch(/may not be a real opening/);
+  });
 });
