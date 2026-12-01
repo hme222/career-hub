@@ -1,4 +1,13 @@
 import { createInterface } from "node:readline/promises";
+import {
+  listAllUsers,
+  normalizeEmail,
+  readEnv,
+  step,
+  StepError,
+  type AdminClient,
+  type DbError,
+} from "../src/lib/admin/supabase-admin";
 
 /**
  * Owner-only admin for the hosted hubs. Runs on the owner's machine, never in the deployed app.
@@ -9,23 +18,7 @@ import { createInterface } from "node:readline/promises";
 /** Tables holding a user_id column. Later tasks extend this one list. ai_usage is cleared separately. */
 export const USER_DATA_TABLES = ["profiles", "pipeline_items", "chats", "job_notes", "follow_up_drafts", "voice_samples", "cover_letters", "mock_interviews", "voice_settings"];
 
-type DbError = { message: string; code?: string } | null;
-type SelectResult = { data: Record<string, unknown>[] | null; error: DbError };
-
-/** The slice of the Supabase client this script uses, so tests can inject a fake. */
-export interface AdminClient {
-  from(table: string): {
-    select(columns: string): PromiseLike<SelectResult> & { eq(column: string, value: unknown): PromiseLike<SelectResult> };
-    insert(row: Record<string, unknown>): PromiseLike<{ error: DbError }>;
-    delete(): { eq(column: string, value: unknown): PromiseLike<{ error: DbError }> };
-  };
-  auth: {
-    admin: {
-      listUsers(params: { page: number; perPage: number }): PromiseLike<{ data: { users: { id: string; email?: string | null }[] } | null; error: DbError }>;
-      deleteUser(id: string): PromiseLike<{ error: DbError }>;
-    };
-  };
-}
+export { readEnv, type AdminClient };
 
 export interface Deps {
   client: AdminClient;
@@ -37,52 +30,6 @@ export interface Deps {
 
 const REMINDER = "Nothing was sent. Tell your friend yourself.";
 const USAGE = "Usage: npm run hosted-admin -- <invite|revoke|list|usage|delete-user> [email]";
-
-/** Failure carrying only a step name, never values from the database or the environment. */
-class StepError extends Error {
-  constructor(readonly step: string) {
-    super(step);
-  }
-}
-
-async function step<T extends { error: DbError }>(name: string, p: PromiseLike<T>): Promise<T> {
-  let res: T;
-  try {
-    res = await p;
-  } catch {
-    throw new StepError(name);
-  }
-  if (res.error) throw new StepError(name);
-  return res;
-}
-
-export function readEnv(env: Record<string, string | undefined>): { ok: true; url: string; key: string } | { ok: false; message: string } {
-  // SUPABASE_URL wins; .env.local normally only has NEXT_PUBLIC_SUPABASE_URL, so fall back to it.
-  const url = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = env.SUPABASE_SERVICE_ROLE_KEY;
-  const missing = [...(url ? [] : ["SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL)"]), ...(key ? [] : ["SUPABASE_SERVICE_ROLE_KEY"])];
-  if (missing.length) return { ok: false, message: `Missing environment variable(s): ${missing.join(", ")}. Set them in .env.local.` };
-  return { ok: true, url: url as string, key: key as string };
-}
-
-function normalizeEmail(raw: string | undefined): string | null {
-  const e = (raw ?? "").trim().toLowerCase();
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
-}
-
-async function listAllUsers(client: AdminClient, stopAt?: string): Promise<{ id: string; email: string }[]> {
-  const found: { id: string; email: string }[] = [];
-  for (let page = 1; ; page++) {
-    const { data } = await step("list auth users", client.auth.admin.listUsers({ page, perPage: 1000 }));
-    const users = data?.users ?? [];
-    for (const u of users) {
-      if (!u.email) continue;
-      found.push({ id: u.id, email: u.email.toLowerCase() });
-      if (stopAt && u.email.toLowerCase() === stopAt) return found;
-    }
-    if (users.length === 0) return found;
-  }
-}
 
 async function invite(emailArg: string | undefined, d: Deps): Promise<number> {
   const email = normalizeEmail(emailArg);

@@ -9,17 +9,24 @@ import { INPUT_PER_M, OUTPUT_PER_M } from "../ai/ask-claude";
 
 export type CapConfig = { perUserCents: number; ceilingCents: number };
 
-function centsFromEnv(name: string): number {
-  const raw = process.env[name]?.trim();
-  if (!raw || !/^\d+$/.test(raw)) return 0;
+export const CAP_ENV = { perUser: "AI_CAP_PER_USER_CENTS", ceiling: "AI_CEILING_CENTS" } as const;
+
+/** Whole cents from a cap env value, or null when it is missing or not a whole number (the cap then reads as 0). */
+export function parseCapCents(value: string | undefined): number | null {
+  const raw = value?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return null;
   const n = Number(raw);
-  return Number.isSafeInteger(n) ? n : 0;
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+function centsFromEnv(name: string): number {
+  return parseCapCents(process.env[name]) ?? 0;
 }
 
 export function capConfig(): CapConfig {
   return {
-    perUserCents: centsFromEnv("AI_CAP_PER_USER_CENTS"),
-    ceilingCents: centsFromEnv("AI_CEILING_CENTS"),
+    perUserCents: centsFromEnv(CAP_ENV.perUser),
+    ceilingCents: centsFromEnv(CAP_ENV.ceiling),
   };
 }
 

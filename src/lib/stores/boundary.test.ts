@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Guard for the storage boundary. Only src/lib/stores/ may talk to the database tables, and only
- * the cap module, usage-client.ts and the owner-run scripts may touch the service-role key or the usage functions.
+ * the cap module, usage-client.ts, the owner-only admin module (src/lib/admin/) and the owner-run scripts may touch the service-role key or the usage functions.
  * It scans every source file git knows about (tracked, or new and not ignored), in every
  * directory including mcp/ and the root config files. A new file that needs an exception must be
  * added to an allow-list below, with a reason.
@@ -32,19 +32,22 @@ const SUPABASE_IMPORT_ALLOWED: Record<string, string> = {
   "scripts/hosted-admin.ts": "owner-run admin CLI that manages invites with the service-role client",
   "src/lib/hosted/usage-client.ts": "the one server-only module that builds the service-role client, for the two AI usage calls and nothing else",
   "scripts/seed-hosted-demo.ts": "owner-run dev seed that creates one throwaway test user and rows with the admin client",
+  "src/lib/admin/client.ts": "builds the service-role client for the local owner hub's Friends page (/admin), owner session checked first; hosted code cannot import src/lib/admin/",
 };
 
 /** Files outside src/lib/stores/ that may use .from() on database tables, and why. */
 const TABLE_ALLOWED: Record<string, string> = {
   "scripts/hosted-admin.ts": "owner-run admin CLI reads and writes invites and audit_log, and reads ai_usage and ai_usage_retired, with the service-role client",
   "scripts/seed-hosted-demo.ts": "owner-run dev seed inserts a test invite, profile and four pipeline rows (with backdated updated_at, which the stores cannot do)",
+  "src/lib/admin/friends.ts": "local owner hub's Friends page reads invites, ai_usage and ai_usage_retired and adds or removes invites, like the admin CLI",
 };
 
 /** Files outside src/lib/stores/ that may reference the service-role key name or the usage functions, and why. */
 const SERVICE_ROLE_ALLOWED: Record<string, string> = {
   "src/lib/hosted/cap.ts": "the spend cap calls reserve_ai_usage and settle_ai_usage with the service-role client",
   "src/lib/hosted/cap.test.ts": "tests for the spend cap",
-  "scripts/hosted-admin.ts": "owner-run admin CLI reads the service-role key from the environment",
+  "src/lib/admin/supabase-admin.ts": "shared by the admin CLI and the owner hub's Friends page; reads the service-role key name from the environment (readEnv)",
+  "src/lib/admin/friends.test.ts": "tests for the Friends page data, which name the key variable",
   "scripts/hosted-admin.test.ts": "tests for the admin CLI, which names the key variable",
   "src/lib/hosted/usage-client.ts": "the one server-only module that reads the service-role key and builds the client handed to the spend cap",
   "scripts/seed-hosted-demo.ts": "owner-run dev seed reads the service-role key from the environment",
