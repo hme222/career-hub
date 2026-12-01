@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Listing } from "./parse";
-import { norm, rankListings, scoreListing, type ScoreContext } from "./score";
+import { adviceLine, norm, rankListings, scoreListing, type ScoreContext } from "./score";
 
 const NOW = new Date("2026-11-16T12:00:00Z");
 const ctx = (over: Partial<ScoreContext> = {}): ScoreContext => ({
@@ -111,5 +111,24 @@ describe("next step uses the shared decision", () => {
   });
   it("labels a job she applied to as Already applied", () => {
     expect(scoreListing(job(), ctx({ applied: new Set([norm("Acme Health")]) })).next).toBe("Already applied");
+  });
+});
+
+describe("adviceLine", () => {
+  it("shows the concrete step for a cold job that needs a way in, not the fatalistic meaning", () => {
+    const s = scoreListing(job({ company: "Globex", url: "https://x/3" }), ctx());
+    expect(s.score).toBe(3);
+    expect(adviceLine(s)).toBe("A referral or a named contact at Globex would raise this the most.");
+    expect(adviceLine(s)).not.toMatch(/Expect silence/);
+  });
+  it("keeps the plain meaning when the odds are already good", () => {
+    const s = scoreListing(job(), ctx());
+    expect(s.score).toBe(4);
+    expect(adviceLine(s)).toBe("Good odds for a cold application. Apply soon.");
+  });
+  it("with a contact already, falls back to the next step to raise it", () => {
+    const s = scoreListing(job({ company: "Globex", emailDate: "2026-11-05T00:00:00.000Z", url: "https://x/w" }), ctx({ warm: new Map([[norm("Globex"), "contact" as const]]) }));
+    expect(s.score).toBeLessThan(4);
+    expect(adviceLine(s)).toBe("Apply within a few days of a listing appearing.");
   });
 });

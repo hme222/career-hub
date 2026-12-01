@@ -16,7 +16,7 @@ import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import { jobKey } from "@/lib/jobs/job-key";
 import { needsSignIn } from "@/lib/discovery/saved";
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { rankListings, type Scored } from "@/lib/discovery/score";
+import { adviceLine, rankListings, type Scored } from "@/lib/discovery/score";
 import { mergeApplied, summarize, type LinkedInApplication } from "@/lib/dashboard/linkedin-applications";
 import { byApplication, caseStudyShare, channels, insights, periodChange } from "@/lib/dashboard/portfolio-insight";
 import { couldNotCheck, jobsForYouState, todayHeadline, todayState, type Source, type TodayState } from "@/lib/dashboard/sources";
@@ -254,12 +254,13 @@ function ScoredRow({ j }: { j: Scored }) {
         </span>
       </div>
       <p className="mt-2">
-        <span className="font-medium">{j.next}.</span> <span className="text-[var(--muted)]">{j.meaning}</span>
+        <span className="font-medium">{j.next}.</span> <span className="text-[var(--muted)]">{adviceLine(j)}</span>
       </p>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <details className="min-w-0 flex-1">
           <summary className="cursor-pointer text-xs text-[var(--muted)]">Why these scores</summary>
           <p className="mt-2 text-xs font-medium">Chance of a reply</p>
+          <p className="mt-1 text-[var(--muted)]">{j.meaning}</p>
           <ul className="mt-1 list-disc pl-5 text-[var(--muted)]">
             {j.reasons.map((r) => <li key={r}>{r}</li>)}
             {j.raise.map((r) => <li key={r}><span className="font-medium">To raise it:</span> {r}</li>)}

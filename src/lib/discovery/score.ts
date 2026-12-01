@@ -151,6 +151,16 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
 }
 
 /**
+ * The one line shown on a job row: the concrete step that would help most, taken from what scoreListing
+ * already worked out (the referral line first, then the next way to raise it). When the odds are already
+ * good there is nothing to raise, so it is the plain meaning of the score. The full reasoning stays under
+ * "Why these scores".
+ */
+export function adviceLine(s: Pick<Scored, "raise" | "meaning">): string {
+  return s.raise.find((r) => r.startsWith("A referral or a named contact")) ?? s.raise[0] ?? s.meaning;
+}
+
+/**
  * Best first: chance of a reply, then how well her background fits, then
  * newest. Full-time roles are the priority; contract and part-time listings
  * come back separately as interim options. Jobs already in the pipeline or at a

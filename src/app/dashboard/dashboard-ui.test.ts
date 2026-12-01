@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { DashboardUI, type DashboardProps } from "./dashboard-ui";
 import { ScoreMeter } from "./visuals";
 import type { Listing } from "@/lib/discovery/parse";
+import { rankListings } from "@/lib/discovery/score";
 import type { PipelineRecord } from "@/lib/jobs/types";
 
 const listing = (o: Partial<Listing> = {}): Listing => ({
@@ -102,5 +103,17 @@ describe("Today: follow-ups and packets", () => {
     expect(html).toContain('id="packets"');
     expect(html).toContain("2 things need you today.");
     expect(html).not.toContain("Everything else can wait");
+  });
+});
+
+describe("Top picks advice line", () => {
+  it("shows the concrete step, and keeps the score meaning under Why these scores", () => {
+    const jobs = [listing({ company: "Globex", url: "https://x/3" })];
+    const ranked = rankListings(jobs, { now: new Date("2026-11-16T12:00:00Z"), warm: new Map(), applied: new Set(), trackedKeys: new Set(), postings: new Map() });
+    const html = render({ alerts: { data: { jobs, suspicious: 0, issues: 0 } }, ranked });
+    const visible = html.split("Why these scores")[0];
+    expect(visible).toContain("A referral or a named contact at Globex would raise this the most.");
+    expect(visible).not.toContain("Expect silence");
+    expect(html).toContain("Possible. Expect silence unless you get a warm intro.");
   });
 });
