@@ -7,7 +7,7 @@ import { VOICE_EXAMPLES_RULE, voiceParts } from "@/lib/ai/voice-data";
 import type { Assessment } from "@/lib/discovery/check";
 import type { Profile } from "@/lib/profile/schema";
 import { guardPostingText } from "@/lib/security/posting-guard";
-import { jobIdFor, packetSlug, refFor, resumeFileName } from "./ids";
+import { companyKey, jobIdFor, packetSlug, refFor, resumeFileName } from "./ids";
 import { assemblePacket, CHOICES_MARKER, splitModelOutput, suggestedLabel, validatePacketBody } from "./packet-output";
 import { resolveInside } from "./paths";
 import { baseFromScript, buildOverride, buildRoleJson, type Base } from "./resume-role";
@@ -87,7 +87,7 @@ export type PackageDeps = {
   runScript?: (a: { cwd: string; jobId: string }) => Promise<RunResult>;
 };
 
-export type ResumeOutcome = { built: true; file: string; note?: string } | { built: false; reason: string };
+export type ResumeOutcome = { built: true; file: string; dir: string; note?: string } | { built: false; reason: string };
 export type PackageResult =
   | { ok: true; slug: string; costLabel: string; resume: ResumeOutcome }
   | { ok: false; message: string; needsConfirm?: boolean };
@@ -138,8 +138,31 @@ export function packageRequestText(o: { assessment: Assessment; postingText: str
   return `<data>\n${escapeData(payload)}\n</data>\n\n${["Write the packet and the resume choices.", voice.instruction].filter(Boolean).join(" ")}`;
 }
 
+type RoleFile = { exists: boolean; data: Record<string, unknown> | null };
+
+/** roles/<id>.json as it is on disk. `exists` is true even when it cannot be parsed, so it is never replaced without a confirm. */
+export async function readRoleFile(docsDir: string, jobId: string, fs: Fs = realFs): Promise<RoleFile> {
+  let raw: string;
+  try {
+    raw = await fs.readFile(resolveInside(path.join(docsDir, "roles"), `${jobId}.json`));
+  } catch {
+    return { exists: false, data: null };
+  }
+  try {
+    const j: unknown = JSON.parse(raw);
+    return { exists: true, data: typeof j === "object" && j !== null && !Array.isArray(j) ? (j as Record<string, unknown>) : null };
+  } catch {
+    return { exists: true, data: null };
+  }
+}
+
+/** True when a draft (packet or roles file) already exists for this job, for the button label. */
+export async function draftExists(docsDir: string, jobId: string, company: string, fs: Fs = realFs): Promise<boolean> {
+  return (await existingPacketSlug(docsDir, jobId, company, fs)) !== null || (await readRoleFile(docsDir, jobId, fs)).exists;
+}
+
 /** The slug of a packet already saved for this job id, whatever its title part says, or null. */
-export async function existingPacketSlug(docsDir: string, jobId: string, fs: Fs = realFs): Promise<string | null> {
+export async function existingPacketSlug(docsDir: string, jobId: string, company: string, fs: Fs = realFs): Promise<string | null> {
   let names: string[];
   try {
     names = await fs.readdir(path.join(docsDir, "packets"));
@@ -147,7 +170,9 @@ export async function existingPacketSlug(docsDir: string, jobId: string, fs: Fs 
     return null;
   }
   const tail = `-${jobId.toLowerCase()}.md`;
-  const hit = names.toSorted().find((n) => n.toLowerCase().endsWith(tail));
+  const key = companyKey(company);
+  // Short ATS ids are not unique across companies: a packet for another company is never this job's draft.
+  const hit = names.toSorted().find((n) => n.toLowerCase().endsWith(tail) && (!key || n.toLowerCase().startsWith(`${key}-`)));
   return hit ? hit.slice(0, -3) : null;
 }
 
@@ -169,8 +194,14 @@ export async function draftPackage(input: PackageInput, deps: PackageDeps): Prom
   const rolesDir = path.join(deps.docsDir, "roles");
   const jobId = jobIdFor(input.url, input.postingText);
 
-  const existing = await existingPacketSlug(deps.docsDir, jobId, fs);
-  if (existing && !input.confirmReplace) {
+  const existing = await existingPacketSlug(deps.docsDir, jobId, a.company, fs);
+  const priorRole = await readRoleFile(deps.docsDir, jobId, fs);
+  const owner = String(priorRole.data?.note ?? priorRole.data?.ref ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const key = companyKey(a.company);
+  if (key && owner && !owner.startsWith(`${key}-`) && owner !== key) {
+    return { ok: false, message: "Another saved job at a different company already uses this job id, so I did not replace it. Nothing was saved." };
+  }
+  if ((existing || priorRole.exists) && !input.confirmReplace) {
     return { ok: false, needsConfirm: true, message: "A packet for this job is already saved. Replace it to draft again." };
   }
 
@@ -202,35 +233,40 @@ export async function draftPackage(input: PackageInput, deps: PackageDeps): Prom
   // The resume. A failure here never blocks the packet.
   const { firstName, lastName } = deps.profile.identity;
   let resume: ResumeOutcome;
+  let ref = refFor(a.company);
   if (scriptProblem) {
     resume = { built: false, reason: scriptProblem };
   } else if (!firstName.trim() || !lastName.trim()) {
     resume = { built: false, reason: "Your profile has no name, so the resume file could not be named." };
   } else {
     try {
-      const rolePath = resolveInside(rolesDir, `${jobId}.json`);
+      const prior = priorRole.data;
       let file = resumeFileName(firstName, lastName, a.company, a.title, jobId);
-      try {
-        const prior = JSON.parse(await fs.readFile(rolePath)) as { file?: unknown };
-        // One resume per job id: keep the file name it already has.
-        if (typeof prior.file === "string" && /^[A-Za-z0-9_.-]+$/.test(prior.file) && prior.file.endsWith(`_${jobId}_Resume.docx`)) file = prior.file;
-      } catch {
-        // No earlier role file, or it is unreadable: use the new name.
-      }
-      const override = buildOverride(choices, base, deps.profile.skills ?? []);
-      await writeAtomic(fs, rolesDir, `${jobId}.json`, `${JSON.stringify(buildRoleJson({ file, ref: refFor(a.company), company: a.company, title: a.title, override }), null, 2)}\n`);
+      // One resume per job id: keep the file name and portfolio tag it already has.
+      if (typeof prior?.file === "string" && /^[A-Za-z0-9_.-]+$/.test(prior.file) && prior.file.endsWith(`_${jobId}_Resume.docx`)) file = prior.file;
+      if (typeof prior?.ref === "string" && /^[a-z0-9][a-z0-9-]{0,29}$/.test(prior.ref)) ref = prior.ref;
+      const generated = buildOverride(choices, base, deps.profile.skills ?? []);
+      // Anything already in the file that this draft did not generate (her headline or summary) is kept.
+      const kept = typeof prior?.override === "object" && prior.override !== null && !Array.isArray(prior.override) ? (prior.override as Record<string, unknown>) : {};
+      const json = { ...(prior ?? {}), ...buildRoleJson({ file, ref, company: a.company, title: a.title, override: generated }), override: { ...kept, ...generated } };
+      await writeAtomic(fs, rolesDir, `${jobId}.json`, `${JSON.stringify(json, null, 2)}\n`);
       const ran = await run({ cwd: deps.docsDir, jobId });
       if (!ran.ok) {
         resume = { built: false, reason: ran.reason };
       } else {
-        const wrote = ran.stdout.match(/^wrote (.+)$/m)?.[1];
-        const built = wrote ? path.basename(wrote.trim()) : file;
-        const handWritten = ran.stdout.includes(`roles/${jobId}.json ignored`);
-        resume = {
-          built: true,
-          file: /^[A-Za-z0-9_.-]+$/.test(built) ? built : file,
-          ...(handWritten ? { note: "This job id already has a hand-written resume entry, so I rebuilt that one and did not use the draft's choices." } : {}),
-        };
+        const wrote = ran.stdout.match(/^wrote (.+)$/m)?.[1]?.trim();
+        const built = wrote ? path.basename(wrote) : "";
+        if (!wrote || !/^[A-Za-z0-9_.-]+$/.test(built)) {
+          resume = { built: false, reason: "The script finished without reporting a file, so the resume is not confirmed as built." };
+        } else {
+          const handWritten = ran.stdout.includes(`roles/${jobId}.json ignored`);
+          resume = {
+            built: true,
+            file: built,
+            dir: path.dirname(wrote),
+            ...(handWritten ? { note: "This job id already has a hand-written resume entry, so I rebuilt that one and did not use the draft's choices." } : {}),
+          };
+        }
       }
     } catch {
       resume = { built: false, reason: "Could not write the resume settings file." };
@@ -244,7 +280,7 @@ export async function draftPackage(input: PackageInput, deps: PackageDeps): Prom
     jobId,
     resumeFile: resume.built ? resume.file : null,
     postingUrl: input.url,
-    portfolioLink: portfolio ? `${portfolio.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}/r/${refFor(a.company)}` : null,
+    portfolioLink: portfolio ? `${portfolio.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}/r/${ref}` : null,
     body: checked.body,
   });
   try {

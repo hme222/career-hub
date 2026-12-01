@@ -70,3 +70,8 @@ export function resumeFileName(first: string, last: string, company: string, tit
 export function refFor(company: string): string {
   return slug(company, 30) || "job";
 }
+
+/** The first word of the company's slug (Bask Health gives "bask"): what a packet or roles file for the same company starts with. Empty when the company is unknown. */
+export function companyKey(company: string): string {
+  return slug(company, 30).split("-")[0] ?? "";
+}

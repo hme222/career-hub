@@ -7,7 +7,7 @@ import { assessPosting, type Assessment } from "@/lib/discovery/check";
 import { buildContext } from "@/lib/discovery/context";
 import { readPostingDetails } from "@/lib/discovery/postings";
 import { openPipeline } from "@/lib/jobs/pipeline";
-import { existingPacketSlug } from "@/lib/package/draft-package";
+import { draftExists } from "@/lib/package/draft-package";
 import { jobIdFor } from "@/lib/package/ids";
 import { guardPostingText } from "@/lib/security/posting-guard";
 
@@ -76,6 +76,6 @@ export async function checkJob(_prev: CheckState, formData: FormData): Promise<C
   const today = new Date().toISOString().slice(0, 10);
   const result = assessPosting({ title, company, text, url }, buildContext(jobs, mail, new Map()), today);
   const postingText = text.slice(0, 30_000);
-  const packageExists = await existingPacketSlug(path.join(process.cwd(), "application-docs"), jobIdFor(url, postingText)).then((s) => s !== null, () => false);
+  const packageExists = await draftExists(path.join(process.cwd(), "application-docs"), jobIdFor(url, postingText), company).catch(() => false);
   return { result, url, guardNotes, postingText, packageExists };
 }

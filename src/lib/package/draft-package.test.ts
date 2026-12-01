@@ -6,7 +6,7 @@ import type { FriendClient } from "@/lib/ai/friend-model";
 import type { Assessment } from "@/lib/discovery/check";
 import type { Profile } from "@/lib/profile/schema";
 import { parsePacket } from "@/lib/packets/packets";
-import { draftPackage, packageRequestText, PACKAGE_SYSTEM, type PackageDeps, type RunResult } from "./draft-package";
+import { draftPackage, packageRequestText, PACKAGE_SYSTEM, type PackageDeps } from "./draft-package";
 
 vi.mock("server-only", () => ({}));
 
@@ -273,10 +273,76 @@ describe("the request to Claude", () => {
   });
 });
 
-describe("run result type", () => {
-  it("is a union of ok and not ok", () => {
-    const a: RunResult = { ok: true, stdout: "" };
-    const b: RunResult = { ok: false, reason: "x" };
-    expect([a.ok, b.ok]).toEqual([true, false]);
+describe("an existing roles file", () => {
+  const rolePath = () => path.join(dir, "roles", "9D0E0B899C.json");
+  const seedRole = async () => {
+    await mkdir(path.join(dir, "roles"));
+    await writeFile(rolePath(), JSON.stringify({ file: "Hillary_Esposito_Bask_Health_UX_9D0E0B899C_Resume.docx", ref: "bask-ux", note: "Bask Health, UX", override: { summary: "Her approved summary.", headline: "HER HEADLINE", skills_tools: "Figma" } }));
+  };
+
+  it("needs the same confirm as a packet, even with no packet, and does not touch the file or call Claude", async () => {
+    await seedRole();
+    const before = await readFile(rolePath(), "utf8");
+    const { client, calls } = fake(ok(BODY));
+    expect(await draftPackage(input, deps(client))).toMatchObject({ ok: false, needsConfirm: true });
+    expect(calls).toHaveLength(0);
+    expect(await readFile(rolePath(), "utf8")).toBe(before);
+  });
+
+  it("on Replace keeps headline, summary, file name and ref it did not generate, and replaces what it did", async () => {
+    await seedRole();
+    const choices = `=== RESUME CHOICES ===\n{"skills_tools":["React"]}`;
+    const r = await draftPackage({ ...input, confirmReplace: true }, deps(fake(ok(`${BODY}\n${choices}`)).client));
+    expect(r.ok).toBe(true);
+    const role = JSON.parse(await readFile(rolePath(), "utf8"));
+    expect(role.override).toEqual({ summary: "Her approved summary.", headline: "HER HEADLINE", skills_tools: "React" });
+    expect(role.file).toBe("Hillary_Esposito_Bask_Health_UX_9D0E0B899C_Resume.docx");
+    expect(role.ref).toBe("bask-ux");
+  });
+});
+
+describe("a short id shared with another company", () => {
+  it("never replaces another company's packet or roles file", async () => {
+    await mkdir(path.join(dir, "packets"));
+    await mkdir(path.join(dir, "roles"));
+    await writeFile(path.join(dir, "packets", "otherco-designer-9d0e0b899c.md"), "# other\n");
+    await writeFile(path.join(dir, "roles", "9D0E0B899C.json"), JSON.stringify({ file: "x_9D0E0B899C_Resume.docx", ref: "otherco", note: "OtherCo, Designer", override: {} }));
+    const { client, calls } = fake(ok(BODY));
+    const r = await draftPackage({ ...input, confirmReplace: true }, deps(client));
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.needsConfirm).toBeFalsy();
+    expect(!r.ok && r.message).toMatch(/different company/i);
+    expect(calls).toHaveLength(0);
+    expect(await packets()).toEqual(["otherco-designer-9d0e0b899c.md"]);
+  });
+  it("does not offer another company's packet as this job's earlier draft", async () => {
+    await mkdir(path.join(dir, "packets"));
+    await writeFile(path.join(dir, "packets", "otherco-designer-9d0e0b899c.md"), "# other\n");
+    const r = await draftPackage(input, deps(fake(ok(BODY)).client));
+    expect(r).toMatchObject({ ok: true, slug: "bask-health-junior-ux-researcher-9d0e0b899c" });
+    expect((await packets()).sort()).toEqual(["bask-health-junior-ux-researcher-9d0e0b899c.md", "otherco-designer-9d0e0b899c.md"]);
+  });
+});
+
+describe("resume built only when the script says so", () => {
+  it("is not confirmed when the script exits 0 without a wrote line", async () => {
+    const r = await draftPackage(input, deps(fake(ok(BODY)).client, async () => ({ ok: true, stdout: "done\n" })));
+    expect(r).toMatchObject({ ok: true, resume: { built: false, reason: expect.stringMatching(/not confirm/i) } });
+    expect(await readFile(path.join(dir, "packets", (await packets())[0]), "utf8")).not.toMatch(/^resume:/m);
+  });
+  it("reports the folder from the wrote line, not a fixed Downloads", async () => {
+    const r = await draftPackage(input, deps(fake(ok(BODY)).client, async () => ({ ok: true, stdout: "wrote /Volumes/Out/Resumes/Hillary_Esposito_X_9D0E0B899C_Resume.docx\n" })));
+    expect(r).toMatchObject({ ok: true, resume: { built: true, file: "Hillary_Esposito_X_9D0E0B899C_Resume.docx", dir: "/Volumes/Out/Resumes" } });
+  });
+});
+
+describe("cost label", () => {
+  it("uses the rates of the model it calls", async () => {
+    const { INPUT_PER_M, OUTPUT_PER_M, MODEL } = await import("@/lib/ai/ask-claude");
+    const { FRIEND_MODEL } = await import("@/lib/ai/friend-model");
+    expect(FRIEND_MODEL).toBe(MODEL);
+    const dollars = (4000 * INPUT_PER_M + 2000 * OUTPUT_PER_M) / 1_000_000;
+    const r = await draftPackage(input, deps(fake(ok(BODY, { input_tokens: 4000, output_tokens: 2000 })).client));
+    expect(r.ok && r.costLabel).toBe(`about $${dollars.toFixed(2)}`);
   });
 });
