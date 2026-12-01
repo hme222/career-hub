@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import type { Assessment } from "@/lib/discovery/check";
 import { ConfirmStep } from "../dashboard/confirm-step";
 import { draftMyPackage, type PackageState } from "./package-action";
@@ -14,8 +14,7 @@ export function DraftPackage({ assessment, postingText, url, exists, aiReady }: 
   const formRef = useRef<HTMLFormElement>(null);
   const [asks, setAsks] = useState(0);
   const already = exists || Boolean(state?.saved);
-  const saved = state?.saved;
-
+  
   return (
     <section className="glass mt-6 rounded-3xl p-6 sm:p-8" aria-labelledby="draft-package-h">
       <h3 id="draft-package-h" className="font-medium">Draft my package</h3>
@@ -43,9 +42,7 @@ export function DraftPackage({ assessment, postingText, url, exists, aiReady }: 
               confirmLabel="Yes, replace"
               className="btn btn-primary"
               onConfirm={() => {
-                const fd = new FormData(formRef.current ?? undefined);
-                fd.set("confirm", "yes");
-                action(fd);
+                action(withConfirm(new FormData(formRef.current ?? undefined)));
                 setAsks((n) => n + 1);
               }}
             />
@@ -54,23 +51,43 @@ export function DraftPackage({ assessment, postingText, url, exists, aiReady }: 
           <button className="btn btn-primary">Draft my package</button>
         )}
       </form>
-      <div role="status" aria-live="polite" className="mt-4 text-sm">
-        {pending ? <p className="text-[var(--muted)]">Drafting. This can take about a minute.</p> : null}
-        {!pending && state?.error ? (
-          <p className="rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--pink) 30%, transparent)" }}>{state.error}</p>
-        ) : null}
-        {!pending && saved ? (
-          <div className="space-y-2 rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--mint) 35%, transparent)" }}>
-            <p><a href="/packets" className="font-medium underline">Saved to Packets</a> <span className="text-[var(--muted)]">({saved.costLabel})</span></p>
-            {saved.resume.built ? (
-              <p>Resume built: {saved.resume.file} is in Downloads.{saved.resume.note ? ` ${saved.resume.note}` : ""}</p>
-            ) : (
-              <p>The resume was not built: {saved.resume.reason}</p>
-            )}
-            <p>Nothing was sent. Review the [YOURS] notes first.</p>
-          </div>
-        ) : null}
-      </div>
+      <PackageStatus state={state} pending={pending} />
     </section>
+  );
+}
+
+/** The same fields again, plus the go-ahead to replace the earlier draft. The original is left as it was. */
+export function withConfirm(fd: FormData): FormData {
+  const out = new FormData();
+  for (const [k, v] of fd.entries()) out.append(k, v);
+  out.set("confirm", "yes");
+  return out;
+}
+
+/** The live region under the button. Focus moves to the result when a save or an error arrives, since the button it came from may have changed. */
+export function PackageStatus({ state, pending }: { state: PackageState; pending: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const saved = state?.saved;
+  useEffect(() => {
+    if (!pending && (state?.saved || state?.error)) box.current?.focus();
+  }, [state, pending]);
+  return (
+    <div ref={box} tabIndex={-1} role="status" aria-live="polite" className="mt-4 rounded-2xl text-sm">
+      {pending ? <p className="text-[var(--muted)]">Drafting. This can take about a minute.</p> : null}
+      {!pending && state?.error ? (
+        <p className="rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--pink) 30%, transparent)" }}>{state.error}</p>
+      ) : null}
+      {!pending && saved ? (
+        <div className="space-y-2 rounded-2xl p-4" style={{ background: "color-mix(in oklab, var(--mint) 35%, transparent)" }}>
+          <p><a href="/packets" className="font-medium underline">Saved to Packets</a> <span className="text-[var(--muted)]">({saved.costLabel})</span></p>
+          {saved.resume.built ? (
+            <p>Resume built: {saved.resume.file} is in {saved.resume.dir}.{saved.resume.note ? ` ${saved.resume.note}` : ""}</p>
+          ) : (
+            <p>The resume was not built: {saved.resume.reason}</p>
+          )}
+          <p>Nothing was sent. Review the [YOURS] notes first.</p>
+        </div>
+      ) : null}
+    </div>
   );
 }
