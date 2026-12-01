@@ -114,7 +114,7 @@ async function JobsBrowser({ searchParams }: { searchParams: Promise<SearchParam
         <ul className="mt-4 grid gap-4 lg:grid-cols-2">
           {jobs.map((job) => (
             <li key={job.id}>
-              <JobCard job={job} categoryName={categoryNames[job.categorySlug]} />
+              <JobCard job={job} categoryName={filters.category ? undefined : categoryNames[job.categorySlug]} />
             </li>
           ))}
         </ul>
@@ -148,7 +148,7 @@ export default function JobsPage({ searchParams }: PageProps<"/jobs">) {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
       <header>
-        <SectionHeading as="h1" eyebrow="Remote + hybrid" title="Open roles" />
+        <SectionHeading as="h1" eyebrow="UX · product design · UX research" title="Open roles" />
         <p className="mt-3 max-w-xl text-muted">
           Find the role that fits. Filter by area, employment type, or work mode.
         </p>

@@ -31,7 +31,6 @@ async function JobDetail({ params }: { params: PageProps<"/jobs/[slug]">["params
 
   const [categories, related] = await Promise.all([getCategories(), getRelatedJobs(job, 2)]);
   const category = categories.find((c) => c.slug === job.categorySlug);
-  const categoryNames = Object.fromEntries(categories.map((c) => [c.slug, c.name]));
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
@@ -155,7 +154,7 @@ async function JobDetail({ params }: { params: PageProps<"/jobs/[slug]">["params
           </h2>
           <div className="mt-6 grid gap-4 lg:grid-cols-2">
             {related.map((r) => (
-              <JobCard key={r.id} job={r} categoryName={categoryNames[r.categorySlug]} />
+              <JobCard key={r.id} job={r} />
             ))}
           </div>
         </section>

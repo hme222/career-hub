@@ -39,6 +39,10 @@
   --badge-peach-fg: #8a3a14;
   --badge-pink-bg: #ffdff0;
   --badge-pink-fg: #8b1d5e;
+
+  --btn-primary-bg: #2a1f3d;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-sheen: rgba(255, 255, 255, 0.22);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -68,6 +72,10 @@
     --badge-peach-fg: #ffc7a8;
     --badge-pink-bg: rgba(255, 179, 220, 0.16);
     --badge-pink-fg: #ffb3dc;
+
+    --btn-primary-bg: #f5efff;
+    --btn-primary-fg: #150d26;
+    --btn-primary-sheen: rgba(122, 90, 248, 0.22);
   }
 }
 
@@ -196,21 +204,32 @@ body::before {
   .btn:hover {
     transform: translateY(-1px);
   }
+  /*
+   * The one solid button on a pastel page: deep ink with light text, so the main action is the strongest
+   * thing in view. The iridescence stays as a 1.5px rim and a hover sheen. Light: #ffffff on #2a1f3d, about
+   * 15:1. Dark: #150d26 on #f5efff, about 17:1.
+   */
   .btn-primary {
     overflow: hidden;
-    background: var(--iri);
-    color: #2a1f3d; /* dark on pastel in both themes: > 9:1 */
-    box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.5) inset,
-      0 10px 30px -10px rgba(122, 90, 248, 0.55);
+    border: 1.5px solid transparent;
+    background:
+      linear-gradient(var(--btn-primary-bg), var(--btn-primary-bg)) padding-box,
+      var(--iri) border-box;
+    color: var(--btn-primary-fg);
+    box-shadow: 0 10px 28px -12px rgba(42, 31, 61, 0.55);
   }
   .btn-primary::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.65) 50%, transparent 70%);
+    background: linear-gradient(105deg, transparent 30%, var(--btn-primary-sheen) 50%, transparent 70%);
     transform: translateX(-120%);
     transition: transform 0.7s ease;
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+    transform: none;
   }
   .btn-primary:hover::after {
     transform: translateX(120%);
