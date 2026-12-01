@@ -215,3 +215,28 @@ describe("blocked jobs in the fallback case", () => {
     expect(html).toContain("Acme Health");
   });
 });
+
+describe("round 3 copy fixes", () => {
+  const ctxNow = { now: new Date("2026-11-16T12:00:00Z"), warm: new Map(), applied: new Set<string>(), trackedKeys: new Set<string>(), postings: new Map() };
+
+  it("does not claim each job was rated from its full posting", () => {
+    const jobs = [listing()];
+    const html = render({ alerts: { data: { jobs, suspicious: 0, issues: 0 } }, ranked: rankListings(jobs, ctxNow) });
+    expect(html).not.toContain("rated from its full posting");
+  });
+
+  it("shows a block reason on a saved row, not on an applied or interview row", () => {
+    const blockedUrl = "https://example.com/6y";
+    const ranked = rankListings([listing({ url: blockedUrl, yearsExperience: "6" })], ctxNow);
+    const reason = "Asks for 6 years in the field";
+    const saved = render({ pipeline: { data: { all: [rec({ id: 1, stage: "saved", postingUrl: blockedUrl })], stale: [] } }, ranked });
+    expect(saved.slice(saved.indexOf(">Your jobs<"))).toContain(reason);
+    const applied = render({ pipeline: { data: { all: [rec({ id: 1, stage: "interview", postingUrl: blockedUrl })], stale: [] } }, ranked });
+    expect(applied.slice(applied.indexOf(">Your jobs<"))).not.toContain(reason);
+  });
+
+  it("words the KPI failure for counts, not a list", () => {
+    const html = render({ pipeline: { error: "x" }, failures: ["pipeline"] });
+    expect(html).toContain("Couldn&#x27;t read your job list just now, so these counts are not shown.");
+  });
+});

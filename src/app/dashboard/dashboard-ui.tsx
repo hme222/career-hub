@@ -152,7 +152,7 @@ function JobRow({ j, score, unrated, today }: { j: PipelineRecord; score?: Score
           {j.referralStatus === "referred" ? " · referral" : ""}
           {followUp ? (followUp <= today ? ` · follow-up due ${followUp}` : ` · follow up ${followUp}`) : ""}
         </p>
-        {score?.blockReason ? <p className="text-xs">{score.blockReason}</p> : null}
+        {score?.blockReason && (j.stage === "saved" || j.stage === "fit-checked") ? <p className="text-xs">{score.blockReason}</p> : null}
       </div>
       {score ? (
         <>
@@ -370,7 +370,7 @@ function NewJobs({ jobs, ranked, tracked, failures }: { jobs: Loaded<Discovery>;
   return (
     <>
       <p className="text-[var(--muted)]">
-        {ranked.all.filter((j) => j.employment === "full-time").length} full-time jobs{ranked.all.some((j) => j.employment === "interim") ? ` (and ${ranked.all.filter((j) => j.employment === "interim").length} contract or part-time)` : ""} in New York or remote US, each rated from its full posting.
+        {ranked.all.filter((j) => j.employment === "full-time").length} full-time jobs{ranked.all.some((j) => j.employment === "interim") ? ` (and ${ranked.all.filter((j) => j.employment === "interim").length} contract or part-time)` : ""} in New York or remote US.
         {ranked.skipped ? ` ${ranked.skipped} hidden: already in your pipeline or you applied there.` : ""}
       </p>
       {ranked.all.some((j) => j.source === "UX Jobs board") ? (
@@ -870,7 +870,7 @@ function Kpis({ f, applicationsOnLinkedIn, failed }: { f: Funnel; applicationsOn
           <StatTile value="—" label="Waiting on an answer" color="var(--lilac)" emoji="⏳" />
           <StatTile value="—" label="Saved to review" color="var(--pink)" emoji="🔖" />
         </div>
-        <div className="mt-4"><Incomplete note={couldNotCheck(["pipeline"]) ?? ""} /></div>
+        <div className="mt-4"><Incomplete note="Couldn't read your job list just now, so these counts are not shown." /></div>
       </div>
     );
   }
