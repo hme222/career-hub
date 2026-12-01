@@ -15,10 +15,13 @@ export function buildContext(
   const warm = new Map<string, Warmth>();
   const applied = new Set<string>();
   const trackedKeys = new Set<string>();
+  const closedKeys = new Set<string>();
   for (const j of pipeline) {
     const c = norm(j.company);
-    // A job you only saved is still a candidate; it is not "already applied".
-    if (j.stage !== "saved" && j.stage !== "fit-checked") trackedKeys.add(j.jobKey);
+    // A job you only saved is still a candidate; it is not "already applied". Nor is one closed straight from Saved.
+    const neverApplied = j.stage === "saved" || j.stage === "fit-checked" || (j.stage === "closed" && !j.appliedOn);
+    if (!neverApplied) trackedKeys.add(j.jobKey);
+    else if (j.stage === "closed") closedKeys.add(j.jobKey);
     if (OPEN_STAGES.includes(j.stage)) applied.add(c);
     if (j.referralStatus === "referred") warm.set(c, "referred");
     else if (j.contactName && !warm.has(c)) warm.set(c, "contact");
@@ -26,5 +29,5 @@ export function buildContext(
   for (const m of mail) {
     if (m.status === "applied" && !GENERIC.test(m.company)) applied.add(norm(m.company));
   }
-  return { now, warm, applied, trackedKeys, postings };
+  return { now, warm, applied, trackedKeys, closedKeys, postings };
 }

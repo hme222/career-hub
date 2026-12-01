@@ -23,6 +23,8 @@ export type ScoreContext = {
   applied: Set<string>;
   /** Job keys already in the pipeline. */
   trackedKeys: Set<string>;
+  /** Job keys she closed straight from Saved, without applying: kept out of the lists, but not "already applied". */
+  closedKeys?: Set<string>;
   /** Posting text by listing link, for the listings whose posting could be read. */
   postings: Map<string, string>;
 };
@@ -40,6 +42,8 @@ export type Scored = Listing & {
   /** From the shared rule in decide.ts, the same one Check a job uses. */
   next: Decision;
   alreadyApplied: boolean;
+  /** She closed this job straight from Saved (never applied). */
+  closedUnapplied: boolean;
   /** Years of experience asked: the listing's own figure, else read from the posting text; null when neither says. */
   yearsAsked: number | null;
   /** 5+ years asked, contract or part-time, or a posting that looks fake (see blockersOf). */
@@ -71,6 +75,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
   const key = jobKey({ company: l.company, title: l.title, url: l.url });
   const company = norm(l.company);
   const alreadyApplied = ctx.trackedKeys.has(key) || (company !== "" && ctx.applied.has(company));
+  const closedUnapplied = !alreadyApplied && (ctx.closedKeys?.has(key) ?? false);
   const reasons: string[] = [];
   const raise: string[] = [];
   let pts = 0;
@@ -161,6 +166,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     raise: score >= 4 ? [] : raise,
     next,
     alreadyApplied,
+    closedUnapplied,
     yearsAsked: asked,
     blocked,
   };
@@ -187,7 +193,7 @@ export function rankListings(
   ctx: ScoreContext,
 ): { best: Scored[]; fallback: boolean; skipped: number; interim: Scored[]; all: Scored[]; nearest: Scored[] } {
   const all = listings.map((l) => scoreListing(l, ctx));
-  const open = all.filter((s) => !s.alreadyApplied);
+  const open = all.filter((s) => !s.alreadyApplied && !s.closedUnapplied);
   const order = (a: Scored, b: Scored) => b.score - a.score || b.fit - a.fit || b.emailDate.localeCompare(a.emailDate);
   const full = open.filter((s) => s.employment === "full-time");
   const interim = open.filter((s) => s.employment === "interim").toSorted(order).slice(0, 5);

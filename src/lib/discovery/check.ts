@@ -185,7 +185,7 @@ export function assessPosting(
     matched: has,
     gaps: [...(years !== null && years >= 3 ? [`${years}+ years in the field, which your resume does not show`] : []), ...lacks],
     listing: { verdict: ghost.verdict, signals: ghost.signals },
-    alreadyTracked: scored.alreadyApplied,
+    alreadyTracked: scored.alreadyApplied || scored.closedUnapplied,
     notTargetRole,
     nextSteps,
   };
