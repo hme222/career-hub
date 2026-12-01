@@ -52,3 +52,7 @@ next-env.d.ts
 
 # sdd scratch
 /.superpowers/
+
+# personal application documents: keep local, never commit
+/application-docs/
+/mount-sinai-ai-audit-and-senior-review.md
