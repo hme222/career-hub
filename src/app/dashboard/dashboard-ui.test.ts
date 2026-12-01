@@ -183,3 +183,16 @@ describe("blocked jobs on the dashboard", () => {
     expect(best).not.toContain("Globex Health");
   });
 });
+
+describe("KPI tiles when the pipeline could not be read", () => {
+  it("show a dash, not zeros, with the failure line", () => {
+    const html = render({ pipeline: { error: "Took longer than 25 seconds." }, failures: ["pipeline"] });
+    const kpis = html.slice(html.indexOf("Applications sent"), html.indexOf("Saved to review") + 200);
+    expect(kpis).not.toMatch(/>0<\/p>/);
+    expect(html).toMatch(/>—<\/p>\s*<p[^>]*>Applications sent/);
+    expect(html).not.toContain("Pace: applications sent per week");
+  });
+  it("show the counts when the pipeline was read", () => {
+    expect(render()).toMatch(/>0<\/p>\s*<p[^>]*>Applications sent/);
+  });
+});

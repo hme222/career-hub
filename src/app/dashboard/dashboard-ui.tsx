@@ -845,7 +845,21 @@ function PaceChart({ weekly }: { weekly: Funnel["weekly"] }) {
   );
 }
 
-function Kpis({ f, applicationsOnLinkedIn }: { f: Funnel; applicationsOnLinkedIn: number | null }) {
+function Kpis({ f, applicationsOnLinkedIn, failed }: { f: Funnel; applicationsOnLinkedIn: number | null; failed: boolean }) {
+  // An unread pipeline is not an empty one: show a dash and say why, never zeros.
+  if (failed) {
+    return (
+      <div>
+        <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+          <StatTile value="—" label="Applications sent" color="var(--sky)" emoji="🚀" />
+          <StatTile value="—" label="Real replies" color="var(--mint)" emoji="💬" />
+          <StatTile value="—" label="Waiting on an answer" color="var(--lilac)" emoji="⏳" />
+          <StatTile value="—" label="Saved to review" color="var(--pink)" emoji="🔖" />
+        </div>
+        <div className="mt-4"><Incomplete note={couldNotCheck(["pipeline"]) ?? ""} /></div>
+      </div>
+    );
+  }
   return (
     <div>
       <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
@@ -1024,7 +1038,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
 
       <div id="overview" className="mt-10 grid scroll-mt-28 gap-6">
         <Today items={queue} state={todayStatus} checkedAt={checkedAt} />
-        <Kpis f={f} applicationsOnLinkedIn={liApps?.length ?? null} />
+        <Kpis f={f} applicationsOnLinkedIn={liApps?.length ?? null} failed={Boolean(pipeline.error) || failures.includes("pipeline")} />
       </div>
 
       {needs.open.length || needs.hidden.length ? (
