@@ -74,7 +74,7 @@ describe("dashboard: no false all clear", () => {
 
   it("does not blame a closed posting on a saved job when scoring failed", () => {
     const html = render({ pipeline: { data: { all: [rec({ postingUrl: "https://jobs.example.com/9" })], stale: [] } }, failures: ["ranking"] });
-    expect(html).toContain("scoring didn&#x27;t finish this time");
+    expect(html).toContain(">Not rated · scoring didn&#x27;t finish<");
     expect(html).not.toContain("could not be read (it may have closed)");
   });
 
@@ -122,5 +122,42 @@ describe("closed jobs can be reopened", () => {
   it("gives a closed row the stage control", () => {
     const html = render({ pipeline: { data: { all: [rec({ id: 9, title: "Old Role", stage: "closed" })], stale: [] } } });
     expect(html).toContain("Stage for Old Role");
+  });
+});
+
+describe("Your jobs as one full-width list", () => {
+  const all = [
+    rec({ id: 1, title: "Saved Role", company: "Savco", stage: "saved", postingUrl: "https://www.linkedin.com/jobs/view/1", jobKey: "a" }),
+    rec({ id: 2, title: "Second Saved", company: "Savco", stage: "saved", postingUrl: "https://www.linkedin.com/jobs/view/2", jobKey: "b" }),
+    rec({ id: 3, title: "Applied Role", company: "Appco", stage: "applied", appliedOn: "2026-11-20", jobKey: "c" }),
+    rec({ id: 4, title: "Interview Role", company: "Intco", stage: "interview", jobKey: "d" }),
+  ];
+  const html = render({ pipeline: { data: { all, stale: [] } } });
+  const jobs = html.slice(html.indexOf(">Your jobs<"));
+
+  it("puts heard-back, then applied (open), before saved", () => {
+    const at = (t: string) => jobs.indexOf(t);
+    expect(at("Interview Role")).toBeGreaterThan(-1);
+    expect(at("Interview Role")).toBeLessThan(at("Applied Role"));
+    expect(at("Applied Role")).toBeLessThan(at("Saved Role"));
+    expect(jobs).toMatch(/<details[^>]*open=""[^>]*>\s*<summary[^>]*>\s*<h3[^>]*>Applied, waiting/);
+  });
+
+  it("uses a small chip for unrated LinkedIn jobs, with one explanation at the top", () => {
+    expect(jobs.match(/>Not rated · LinkedIn</g)?.length).toBe(2);
+    expect(jobs.match(/LinkedIn needs a sign-in/g)?.length).toBe(1);
+    expect(jobs).not.toContain("Not rated yet:");
+  });
+
+  it("keeps real headings, labelled stage controls and row anchors", () => {
+    expect(jobs).toMatch(/<h3[^>]*>Saved/);
+    expect(jobs).toContain("Stage for Applied Role");
+    expect(jobs).toContain('id="job-3"');
+  });
+
+  it("shows replies from email as a full-width strip above Your jobs", () => {
+    const strip = html.indexOf("Replies from email");
+    expect(strip).toBeGreaterThan(-1);
+    expect(strip).toBeLessThan(html.indexOf(">Your jobs<"));
   });
 });

@@ -115,109 +115,156 @@ function Fold({ label, count, children }: { label: string; count: number; childr
   );
 }
 
-function JobRow({ j, score, scoringFailed = false }: { j: PipelineRecord; score?: Scored; scoringFailed?: boolean }) {
+type Unrated = "linkedin" | "unreadable" | "scoring";
+
+const UNRATED_CHIP: Record<Unrated, string> = {
+  linkedin: "Not rated · LinkedIn",
+  unreadable: "Not rated · posting not readable",
+  scoring: "Not rated · scoring didn't finish",
+};
+
+const UNRATED_NOTE: Record<Unrated, string> = {
+  linkedin: "Not rated · LinkedIn: LinkedIn needs a sign-in, so those postings cannot be read here. Paste one into Check a job to rate it.",
+  unreadable: "Not rated · posting not readable: the posting could not be read (it may have closed).",
+  scoring: "Not rated · scoring didn't finish: scoring did not finish this time. Reload to try again.",
+};
+
+/** Columns on wide screens: job | chance of a reply | fit | stage. Rows stack on small screens. */
+const JOB_GRID = "lg:grid lg:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_13rem] lg:items-center lg:gap-x-6";
+
+function unratedOf(j: PipelineRecord, score: Scored | undefined, scoringFailed: boolean): Unrated | null {
   const saved = j.stage === "saved" || j.stage === "fit-checked";
+  if (!saved || score) return null;
+  return needsSignIn(j.postingUrl) ? "linkedin" : scoringFailed ? "scoring" : "unreadable";
+}
+
+function JobRow({ j, score, unrated, today }: { j: PipelineRecord; score?: Scored; unrated: Unrated | null; today: string }) {
+  const followUp = j.nextFollowUp && ["applied", "replied", "interview", "offer"].includes(j.stage) ? j.nextFollowUp : null;
   return (
-    <li id={`job-${j.id}`} className="flex scroll-mt-28 items-start justify-between gap-3 py-2.5">
-      <span className="min-w-0">
+    <li id={`job-${j.id}`} className={`scroll-mt-28 py-3 ${JOB_GRID}`}>
+      <div className="min-w-0">
         <a href={j.postingUrl} target="_blank" rel="noreferrer" className="font-medium hover:underline">
           {j.title}
         </a>
-        <br />
-        <span className="text-xs text-[var(--muted)]">
+        <p className="text-xs text-[var(--muted)]">
           {j.company}
           {j.appliedOn ? ` · applied ${j.appliedOn}` : ""}
           {j.referralStatus === "referred" ? " · referral" : ""}
-        </span>
-        {saved ? (
-          score ? (
-            <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-              <span className="flex items-center gap-2">Chance of a reply <ScoreMeter score={score.score} label="Chance of a reply" /></span>
-              <span className="flex items-center gap-2 text-[var(--muted)]">How well you fit <ScoreMeter score={score.fit} label="How well your background fits" /></span>
-            </span>
-          ) : (
-            <span className="mt-1 block text-xs text-[var(--muted)]">
-              Not rated yet: {needsSignIn(j.postingUrl) ? "LinkedIn needs a sign-in, so I cannot read it. Paste the posting into Check a job to rate it." : scoringFailed ? "scoring didn't finish this time. Reload to try again." : "the posting could not be read (it may have closed)."}
-            </span>
-          )
-        ) : null}
-      </span>
-      <StageControl id={j.id} stage={j.stage} title={j.title} />
+          {followUp ? (followUp <= today ? ` · follow-up due ${followUp}` : ` · follow up ${followUp}`) : ""}
+        </p>
+      </div>
+      {score ? (
+        <>
+          <div className="mt-1.5 flex items-center gap-2 text-xs lg:mt-0">
+            <span aria-hidden className="text-[var(--muted)] lg:hidden">Reply</span>
+            <ScoreMeter score={score.score} label="Chance of a reply" />
+          </div>
+          <div className="mt-1 flex items-center gap-2 text-xs lg:mt-0">
+            <span aria-hidden className="text-[var(--muted)] lg:hidden">Fit</span>
+            <ScoreMeter score={score.fit} label="How well your background fits" />
+          </div>
+        </>
+      ) : unrated ? (
+        <div className="mt-1.5 lg:col-span-2 lg:mt-0">
+          <span className="badge badge-neutral text-xs">{UNRATED_CHIP[unrated]}</span>
+        </div>
+      ) : (
+        <div className="hidden lg:col-span-2 lg:block" aria-hidden />
+      )}
+      <div className="mt-2 flex lg:mt-0 lg:justify-end">
+        <StageControl id={j.id} stage={j.stage} title={j.title} />
+      </div>
     </li>
   );
 }
 
-/** Jobs you already applied to are tucked away: you know what you sent. Saved jobs and anything that got an answer stay in view. */
-function Jobs({ all, scores, scoringFailed }: { all: PipelineRecord[]; scores: Map<string, Scored>; scoringFailed: boolean }) {
+function JobGroup({ title, jobs, scores, scoringFailed, today, open = true }: { title: string; jobs: PipelineRecord[]; scores: Map<string, Scored>; scoringFailed: boolean; today: string; open?: boolean }) {
+  if (!jobs.length) return null;
+  return (
+    <details open={open} className="mt-6 first:mt-4">
+      <summary className="cursor-pointer">
+        <h3 className="inline font-medium">
+          {title} <span className="font-normal text-[var(--muted)]">({jobs.length})</span>
+        </h3>
+      </summary>
+      <div aria-hidden className={`mt-2 hidden border-b border-[var(--glass-border)] pb-1 text-xs text-[var(--muted)] ${JOB_GRID}`}>
+        <span>Job</span>
+        <span>Chance of a reply</span>
+        <span>How well you fit</span>
+        <span className="text-right">Stage</span>
+      </div>
+      <ul className="divide-y divide-[var(--glass-border)]">
+        {jobs.map((j) => {
+          const score = scores.get(j.postingUrl);
+          return <JobRow key={j.id} j={j} score={score} unrated={unratedOf(j, score, scoringFailed)} today={today} />;
+        })}
+      </ul>
+    </details>
+  );
+}
+
+/**
+ * Every tracked job in one full-width list, grouped by where it stands: jobs that heard back, then
+ * applications waiting on an answer (the ones to follow up on), then saved jobs, then closed ones.
+ */
+function Jobs({ all, scores, scoringFailed, today }: { all: PipelineRecord[]; scores: Map<string, Scored>; scoringFailed: boolean; today: string }) {
   if (!all.length) return <Note>No jobs tracked yet. Save one from the matches, or add it through the career-hub tools.</Note>;
-  const order = ["offer", "interview", "replied", "fit-checked", "saved"];
-  const open = all
-    .filter((j) => order.includes(j.stage))
-    .toSorted((a, b) => order.indexOf(a.stage) - order.indexOf(b.stage) || (b.appliedOn ?? "").localeCompare(a.appliedOn ?? ""));
-  const applied = all.filter((j) => j.stage === "applied").toSorted((a, b) => (b.appliedOn ?? "").localeCompare(a.appliedOn ?? ""));
+  const newestApplied = (a: PipelineRecord, b: PipelineRecord) => (b.appliedOn ?? "").localeCompare(a.appliedOn ?? "");
+  const heard = ["offer", "interview", "replied"];
+  const answered = all.filter((j) => heard.includes(j.stage)).toSorted((a, b) => heard.indexOf(a.stage) - heard.indexOf(b.stage) || newestApplied(a, b));
+  const applied = all.filter((j) => j.stage === "applied").toSorted(newestApplied);
+  const saved = all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").toSorted((a, b) => Number(a.stage === "saved") - Number(b.stage === "saved"));
   const closed = all.filter((j) => j.stage === "closed");
+  const kinds = new Set(saved.map((j) => unratedOf(j, scores.get(j.postingUrl), scoringFailed)).filter((k): k is Unrated => k !== null));
+  const group = { scores, scoringFailed, today };
   return (
     <>
       <StageBar jobs={all} />
-      {open.length ? (
-        <ul className="mt-4 divide-y divide-[var(--glass-border)]">{open.map((j) => <JobRow key={j.id} j={j} score={scores.get(j.postingUrl)} scoringFailed={scoringFailed} />)}</ul>
-      ) : (
-        <Note>Nothing to act on here. Saved jobs and any job that answered you show up in this list.</Note>
-      )}
-      {applied.length ? (
-        <Fold label="Applied, no answer yet" count={applied.length}>
-          <ul className="divide-y divide-[var(--glass-border)]">{applied.map((j) => <JobRow key={j.id} j={j} />)}</ul>
-        </Fold>
+      {kinds.size ? (
+        <ul className="mt-4 space-y-1 text-xs text-[var(--muted)]">
+          {(["linkedin", "unreadable", "scoring"] as const).filter((k) => kinds.has(k)).map((k) => <li key={k}>{UNRATED_NOTE[k]}</li>)}
+        </ul>
       ) : null}
-      {closed.length ? (
-        <Fold label="Closed (rejected, filled, or no reply)" count={closed.length}>
-          <ul className="divide-y divide-[var(--glass-border)]">
-            {closed.map((j) => (
-              <li key={j.id} id={`job-${j.id}`} className="flex scroll-mt-28 items-start justify-between gap-3 py-2">
-                <span className="min-w-0">
-                  <span className="font-medium">{j.title}</span> · {j.company}
-                </span>
-                <StageControl id={j.id} stage={j.stage} title={j.title} />
-              </li>
-            ))}
-          </ul>
-        </Fold>
-      ) : null}
+      <JobGroup title="Heard back" jobs={answered} {...group} />
+      <JobGroup title="Applied, waiting" jobs={applied} {...group} />
+      <JobGroup title="Saved" jobs={saved} {...group} />
+      <JobGroup title="Closed (rejected, filled, or no reply)" jobs={closed} {...group} open={false} />
     </>
   );
 }
 
-function Replies({ mail }: { mail: Loaded<MailItem[]> }) {
-  if (mail.error) return <Note>Gmail: {mail.error}</Note>;
+/** "Replies from email" as one full-width line of counts, with each kind of mail one click away. */
+function RepliesStrip({ mail, checkedAt, newestMail }: { mail: Loaded<MailItem[]>; checkedAt: string; newestMail?: string }) {
   const items = (mail.data ?? []).toSorted((a, b) => b.date.localeCompare(a.date));
-  if (!items.length) return <Note>No job-related mail in the last 60 days.</Note>;
   const by = (...st: MailStatus[]) => items.filter((m) => st.includes(m.status));
   const waiting = by("applied");
   const rejected = by("rejected");
   const other = by("other");
   const hidden = by("noise").length;
+  const list = (ms: MailItem[]) => <ul className="divide-y divide-[var(--glass-border)]">{ms.map((m) => <MailRow key={m.id} m={m} />)}</ul>;
   return (
-    <>
-      <p className="text-[var(--muted)]">
-        {waiting.length} waiting · {rejected.length} rejected
-      </p>
-      {waiting.length ? (
-        <Fold label="Waiting on a reply" count={waiting.length}>
-          <ul className="divide-y divide-[var(--glass-border)]">{waiting.map((m) => <MailRow key={m.id} m={m} />)}</ul>
-        </Fold>
+    <section aria-labelledby="replies-h" className="glass rounded-3xl px-6 py-4 sm:px-8">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <h2 id="replies-h" className="font-display text-lg font-medium tracking-tight">
+          <span aria-hidden className="mr-2">📬</span>Replies from email
+        </h2>
+        <p className="text-sm text-[var(--muted)]">
+          {mail.error
+            ? `Gmail: ${mail.error}`
+            : items.length
+              ? `${waiting.length} waiting · ${rejected.length} rejected · ${other.length} other${hidden ? ` · ${hidden} newsletters and event emails hidden` : ""}`
+              : "No job-related mail in the last 60 days."}
+        </p>
+        <Stamp items={[["Checked", checkedAt], ["Newest email", newestMail]]} />
+      </div>
+      {items.length ? (
+        <div className="flex flex-wrap gap-x-6 text-sm">
+          {waiting.length ? <Fold label="Waiting on a reply" count={waiting.length}>{list(waiting)}</Fold> : null}
+          {rejected.length ? <Fold label="Rejections" count={rejected.length}>{list(rejected)}</Fold> : null}
+          {other.length ? <Fold label="Other mail" count={other.length}>{list(other)}</Fold> : null}
+        </div>
       ) : null}
-      {rejected.length ? (
-        <Fold label="Rejections" count={rejected.length}>
-          <ul className="divide-y divide-[var(--glass-border)]">{rejected.map((m) => <MailRow key={m.id} m={m} />)}</ul>
-        </Fold>
-      ) : null}
-      {other.length ? (
-        <Fold label="Other mail" count={other.length}>
-          <ul className="divide-y divide-[var(--glass-border)]">{other.map((m) => <MailRow key={m.id} m={m} />)}</ul>
-        </Fold>
-      ) : null}
-      {hidden ? <p className="mt-3 text-xs text-[var(--muted)]">{hidden} newsletters and event emails hidden.</p> : null}
-    </>
+    </section>
   );
 }
 
@@ -1009,10 +1056,10 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
       ) : null}
 
       <Section id="job-search" title="Your job search" subtitle="Every application you have tracked, and what your inbox says back.">
-        <div className="grid items-start gap-8 lg:grid-cols-[1.25fr_1fr]">
-          <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its stage." stamp={[["Checked", checkedAt], ["Last change", lastChange]]}><Jobs all={all} scores={new Map((ranked?.all ?? []).map((s) => [s.url, s]))} scoringFailed={failures.includes("ranking")} /></Card>
-          <Card title="Replies from email" emoji="📬" subtitle="What companies have written back, sorted from your inbox." stamp={[["Checked", checkedAt], ["Newest email", newestMail]]}><Replies mail={mail} /></Card>
-        </div>
+        <RepliesStrip mail={mail} checkedAt={checkedAt} newestMail={newestMail} />
+        <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its two scores and its stage." stamp={[["Checked", checkedAt], ["Last change", lastChange]]}>
+          <Jobs all={all} scores={new Map((ranked?.all ?? []).map((s) => [s.url, s]))} scoringFailed={failures.includes("ranking")} today={today} />
+        </Card>
       </Section>
 
       <Section id="matches" title="Jobs for you" subtitle="Full-time roles pulled from your newsletters and job alerts. The top picks come first, and every job found is listed below them with the same two scores.">
