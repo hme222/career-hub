@@ -161,3 +161,12 @@ describe("Your jobs as one full-width list", () => {
     expect(strip).toBeLessThan(html.indexOf(">Your jobs<"));
   });
 });
+
+describe("Your jobs when the pipeline could not be read", () => {
+  it("does not say no jobs are tracked; it says the list could not be checked", () => {
+    const html = render({ pipeline: { error: "Took longer than 25 seconds." }, failures: ["pipeline"] });
+    const jobs = html.slice(html.indexOf(">Your jobs<"));
+    expect(jobs).not.toContain("No jobs tracked yet");
+    expect(jobs).toContain("Couldn&#x27;t check your job list just now, so this list may be incomplete.");
+  });
+});

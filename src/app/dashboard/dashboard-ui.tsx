@@ -207,7 +207,8 @@ function JobGroup({ title, jobs, scores, scoringFailed, today, open = true }: { 
  * Every tracked job in one full-width list, grouped by where it stands: jobs that heard back, then
  * applications waiting on an answer (the ones to follow up on), then saved jobs, then closed ones.
  */
-function Jobs({ all, scores, scoringFailed, today }: { all: PipelineRecord[]; scores: Map<string, Scored>; scoringFailed: boolean; today: string }) {
+function Jobs({ all, scores, scoringFailed, pipelineFailed, today }: { all: PipelineRecord[]; scores: Map<string, Scored>; scoringFailed: boolean; pipelineFailed: boolean; today: string }) {
+  if (pipelineFailed) return <Incomplete note={couldNotCheck(["pipeline"]) ?? ""} />;
   if (!all.length) return <Note>No jobs tracked yet. Save one from the matches, or add it through the career-hub tools.</Note>;
   const newestApplied = (a: PipelineRecord, b: PipelineRecord) => (b.appliedOn ?? "").localeCompare(a.appliedOn ?? "");
   const heard = ["offer", "interview", "replied"];
@@ -1058,7 +1059,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
       <Section id="job-search" title="Your job search" subtitle="Every application you have tracked, and what your inbox says back.">
         <RepliesStrip mail={mail} checkedAt={checkedAt} newestMail={newestMail} />
         <Card title="Your jobs" emoji="📋" subtitle="Each job you saved or applied to, with its two scores and its stage." stamp={[["Checked", checkedAt], ["Last change", lastChange]]}>
-          <Jobs all={all} scores={new Map((ranked?.all ?? []).map((s) => [s.url, s]))} scoringFailed={failures.includes("ranking")} today={today} />
+          <Jobs all={all} scores={new Map((ranked?.all ?? []).map((s) => [s.url, s]))} scoringFailed={failures.includes("ranking")} pipelineFailed={Boolean(pipeline.error) || failures.includes("pipeline")} today={today} />
         </Card>
       </Section>
 
