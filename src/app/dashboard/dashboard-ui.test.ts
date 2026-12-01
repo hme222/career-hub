@@ -170,3 +170,16 @@ describe("Your jobs when the pipeline could not be read", () => {
     expect(jobs).toContain("Couldn&#x27;t check your job list just now, so this list may be incomplete.");
   });
 });
+
+describe("blocked jobs on the dashboard", () => {
+  it("say why on the row and never read 'Apply soon'", () => {
+    const jobs = [listing({ company: "Globex Health", url: "https://x/5", yearsExperience: "6" }), listing({ company: "Initech Health", url: "https://x/ok" })];
+    const ranked = rankListings(jobs, { now: new Date("2026-11-16T12:00:00Z"), warm: new Map(), applied: new Set(), trackedKeys: new Set(), postings: new Map() });
+    const html = render({ alerts: { data: { jobs, suspicious: 0, issues: 0 } }, ranked });
+    const row = html.slice(html.indexOf("Globex Health"), html.indexOf("Why these scores", html.indexOf("Globex Health")));
+    expect(row).toContain("Asks for 6+ years, more than your resume shows.");
+    expect(row).not.toContain("Apply soon");
+    const best = html.slice(html.indexOf("Worth applying to now"), html.indexOf("Next best"));
+    expect(best).not.toContain("Globex Health");
+  });
+});

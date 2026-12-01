@@ -2,7 +2,7 @@ import { listingCheck } from "@/lib/fit/listing";
 import { FIT_MEANING, skillMatches } from "./fit";
 import { roleFamily, type Listing } from "./parse";
 import { DECISION_LINE, type Decision } from "./decide";
-import { MEANING, scoreListing, type ScoreContext, type Scored } from "./score";
+import { scoreListing, type ScoreContext, type Scored } from "./score";
 
 /**
  * "Is this job worth applying to?" for one posting the owner pastes in. The same
@@ -179,7 +179,7 @@ export function assessPosting(
     company,
     verdict,
     headline,
-    reply: { score: scored.score, meaning: MEANING[scored.score], reasons: replyReasons, raise: scored.raise },
+    reply: { score: scored.score, meaning: scored.meaning, reasons: replyReasons, raise: scored.raise },
     fit: { score: scored.fit, meaning: FIT_MEANING[scored.fit], reasons: scored.fitReasons },
     knockouts,
     matched: has,

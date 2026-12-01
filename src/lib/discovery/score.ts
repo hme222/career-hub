@@ -53,6 +53,8 @@ export type Scored = Listing & {
   yearsAsked: number | null;
   /** 5+ years asked, contract or part-time, or a posting that looks fake (see blockersOf). */
   blocked: boolean;
+  /** Why it is blocked, in one short line; null when it is not. */
+  blockReason: string | null;
 };
 
 /** The years figure both the dashboard and Check a job use. */
@@ -69,6 +71,9 @@ export const MEANING: Record<number, string> = {
   2: "Long shot.",
   1: "Very unlikely.",
 };
+
+/** The reply meaning for a job a blocker rules out, in place of "Good odds... Apply soon." */
+export const BLOCKED_MEANING = "Good odds for a cold reply, but a requirement on the posting comes first.";
 
 export const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 
@@ -158,11 +163,19 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
   const score = Math.min(cap, Math.max(1, pts));
   const b = blockersOf({ yearsAsked: asked, employment: l.employment, text: ctx.fullPosting ? text : null });
   const blocked = b.years || b.interim || b.ghost;
+  const blockReason = b.years
+    ? `Asks for ${asked}+ years, more than your resume shows.`
+    : b.interim
+      ? "Contract or part-time, and you need a full-time role."
+      : b.ghost
+        ? "Several signs the listing may not be a real opening."
+        : null;
   const next = decide({ fit: fit.score, reply: score, alreadyApplied, warm: Boolean(warmth), yearsAsked: asked, blocked });
   return {
     ...l,
     score,
-    meaning: MEANING[score],
+    // A blocked job is never described as a good cold bet.
+    meaning: blocked && score >= 4 ? BLOCKED_MEANING : MEANING[score],
     fit: fit.score,
     fitMeaning: FIT_MEANING[fit.score],
     fitReasons: fit.reasons,
@@ -174,6 +187,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     closedUnapplied,
     yearsAsked: asked,
     blocked,
+    blockReason,
   };
 }
 
@@ -183,7 +197,8 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
  * good there is nothing to raise, so it is the plain meaning of the score. The full reasoning stays under
  * "Why these scores".
  */
-export function adviceLine(s: Pick<Scored, "raise" | "meaning">): string {
+export function adviceLine(s: Pick<Scored, "raise" | "meaning" | "blockReason">): string {
+  if (s.blockReason) return s.blockReason;
   return s.raise.find((r) => r.startsWith("A referral or a named contact")) ?? s.raise[0] ?? s.meaning;
 }
 
@@ -203,12 +218,13 @@ export function rankListings(
   const full = open.filter((s) => s.employment === "full-time");
   const interim = open.filter((s) => s.employment === "interim").toSorted(order).slice(0, 5);
   const skipped = all.length - open.length;
-  const top = full.filter((s) => s.score >= 4).toSorted(order);
+  // A blocked job never counts as a best match; it can still show under Next best with its reason.
+  const top = full.filter((s) => s.score >= 4 && !s.blocked).toSorted(order);
   // When few jobs reach 4, show the next best by reply chance then fit so the list is not nearly empty.
   const nearest = full
-    .filter((s) => s.score < 4 && s.score >= 2)
+    .filter((s) => (s.score < 4 || s.blocked) && s.score >= 2)
     .toSorted(order)
     .slice(0, Math.max(0, 8 - top.length));
   if (top.length) return { best: top, fallback: false, skipped, interim, all, nearest };
-  return { best: full.filter((s) => s.score === 3).toSorted(order).slice(0, 10), fallback: true, skipped, interim, all, nearest: [] };
+  return { best: full.filter((s) => s.score === 3 && !s.blocked).toSorted(order).slice(0, 10), fallback: true, skipped, interim, all, nearest: [] };
 }

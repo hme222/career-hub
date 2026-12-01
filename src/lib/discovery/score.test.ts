@@ -148,3 +148,26 @@ describe("fake-listing check: only with the full posting (Check a job)", () => {
     expect(scoreListing(job({ company: "Globex", employment: "interim" }), ctx()).blocked).toBe(true);
   });
 });
+
+describe("blocked jobs say why, and never read as a good cold bet", () => {
+  const strong = "Junior role. Figma prototyping, usability testing, user interviews, accessibility, design systems, workflow design. You will join our team and report to the design lead. Pay range $90,000 to $110,000.";
+  const blockedJob = () => scoreListing(job({ company: "Acme Health", employment: "interim", url: "https://x/b" }), ctx({ postings: new Map([["https://x/b", strong]]) }));
+  it("gives a short reason line and uses it as the advice", () => {
+    const s = blockedJob();
+    expect(s.score).toBeGreaterThanOrEqual(4);
+    expect(s.blocked).toBe(true);
+    expect(s.blockReason).toBe("Contract or part-time, and you need a full-time role.");
+    expect(adviceLine(s)).toBe(s.blockReason);
+    expect(s.meaning).not.toMatch(/Apply soon/);
+  });
+  it("names the years asked", () => {
+    expect(scoreListing(job({ company: "Globex", yearsExperience: "6" }), ctx()).blockReason).toBe("Asks for 6+ years, more than your resume shows.");
+    expect(scoreListing(job(), ctx()).blockReason).toBeNull();
+  });
+  it("keeps a blocked job out of the best matches", () => {
+    const fiveYears = job({ company: "Acme Health", yearsExperience: "5", url: "https://x/5" });
+    const r = rankListings([fiveYears, job({ company: "Initech Health", url: "https://x/ok" })], ctx());
+    expect(r.best.map((s) => s.url)).toEqual(["https://x/ok"]);
+    expect(r.all.find((s) => s.url === "https://x/5")!.blocked).toBe(true);
+  });
+});

@@ -152,6 +152,7 @@ function JobRow({ j, score, unrated, today }: { j: PipelineRecord; score?: Score
           {j.referralStatus === "referred" ? " · referral" : ""}
           {followUp ? (followUp <= today ? ` · follow-up due ${followUp}` : ` · follow up ${followUp}`) : ""}
         </p>
+        {score?.blockReason ? <p className="text-xs">{score.blockReason}</p> : null}
       </div>
       {score ? (
         <>
