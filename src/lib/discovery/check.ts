@@ -94,7 +94,7 @@ export function assessPosting(
     family: family ?? "Digital Product Designer",
     employment,
   };
-  const scored: Scored = scoreListing(listing, { ...ctx, postings: new Map([[key, text]]) });
+  const scored: Scored = scoreListing(listing, { ...ctx, postings: new Map([[key, text]]), fullPosting: true });
   // Same years figure and blockers as the dashboard: both come from scoreListing.
   const years = scored.yearsAsked;
   const pay = payRange(text);

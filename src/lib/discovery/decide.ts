@@ -18,9 +18,13 @@
 import { listingCheck } from "@/lib/fit/listing";
 
 /**
- * What can stop a job outright, read only from the listing and its posting text, so the dashboard and
- * Check a job block the same jobs: 5 or more years asked, contract or part-time work, or (when the
- * posting text was read) a listing with several signs it is not a real opening.
+ * What can stop a job outright: 5 or more years asked, contract or part-time work, or a listing with several
+ * signs it is not a real opening.
+ *
+ * Same inputs, same call: the dashboard and Check a job both reach decide() through scoreListing with these
+ * blockers. The dashboard only lacks the fake-listing input: its posting text is one field fetched from the
+ * job board, not the full posting (pay and team lines often sit elsewhere), so it passes `text: null` and the
+ * fake-listing check runs only on Check a job, which has the whole posting. Years and contract work block on both.
  */
 export function blockersOf(i: { yearsAsked: number | null; employment: "full-time" | "interim"; text: string | null }): {
   years: boolean;

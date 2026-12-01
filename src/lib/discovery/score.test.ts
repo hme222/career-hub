@@ -132,3 +132,19 @@ describe("adviceLine", () => {
     expect(adviceLine(s)).toBe("Apply within a few days of a listing appearing.");
   });
 });
+
+describe("fake-listing check: only with the full posting (Check a job)", () => {
+  const thin = "Product designer. Figma, prototyping, usability testing, user interviews, accessibility, design systems.";
+  it("does not block a dashboard job: the dashboard's fetched text is not the full posting", () => {
+    const s = scoreListing(job({ company: "Globex", url: "https://x/g" }), ctx({ postings: new Map([["https://x/g", thin]]) }));
+    expect(s.blocked).toBe(false);
+  });
+  it("blocks the same text when it is the full posting", () => {
+    const s = scoreListing(job({ company: "Globex", url: "https://x/g" }), ctx({ postings: new Map([["https://x/g", thin]]), fullPosting: true }));
+    expect(s.blocked).toBe(true);
+  });
+  it("still blocks 5+ years and contract work on the dashboard", () => {
+    expect(scoreListing(job({ company: "Globex", yearsExperience: "6" }), ctx()).blocked).toBe(true);
+    expect(scoreListing(job({ company: "Globex", employment: "interim" }), ctx()).blocked).toBe(true);
+  });
+});

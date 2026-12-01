@@ -25,6 +25,11 @@ export type ScoreContext = {
   trackedKeys: Set<string>;
   /** Job keys she closed straight from Saved, without applying: kept out of the lists, but not "already applied". */
   closedKeys?: Set<string>;
+  /**
+   * True only on Check a job, where the posting text is the whole posting. The dashboard's fetched text is one
+   * ATS field (pay and team lines often sit elsewhere), so the fake-listing check would fire for structural reasons.
+   */
+  fullPosting?: boolean;
   /** Posting text by listing link, for the listings whose posting could be read. */
   postings: Map<string, string>;
 };
@@ -151,7 +156,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
 
   const cap = warmth ? 5 : 4;
   const score = Math.min(cap, Math.max(1, pts));
-  const b = blockersOf({ yearsAsked: asked, employment: l.employment, text });
+  const b = blockersOf({ yearsAsked: asked, employment: l.employment, text: ctx.fullPosting ? text : null });
   const blocked = b.years || b.interim || b.ghost;
   const next = decide({ fit: fit.score, reply: score, alreadyApplied, warm: Boolean(warmth), yearsAsked: asked, blocked });
   return {
