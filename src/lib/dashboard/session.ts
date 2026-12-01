@@ -1,12 +1,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { OWNER_SESSION_COOKIE } from "@/lib/owner-cookie";
 
 /**
  * Single-owner session: a signed cookie set after Google sign-in, valid only
  * if the Google account matches OWNER_EMAIL. No database involved.
  */
 
-const COOKIE = "hub_session";
+const COOKIE = OWNER_SESSION_COOKIE;
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
 
 function secret(): string {

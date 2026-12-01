@@ -6,6 +6,7 @@ import { siteConfig } from "@/content/site";
 import { isHosted } from "@/lib/hosted/mode";
 import { headerLinks } from "./header-links";
 import { HostedControls } from "./hosted-nav";
+import { OwnerAccountButton, SignInButtonFallback } from "./owner-account-button";
 
 export function SiteHeader() {
   const { links, signOut } = headerLinks(isHosted());
@@ -21,7 +22,7 @@ export function SiteHeader() {
             <HostedControls signOut={signOutAction} />
           </Suspense>
         ) : (
-          <nav aria-label="Primary">
+          <nav aria-label="Primary" className="flex items-center gap-2">
             <ul className="flex items-center gap-1 text-sm">
               {links.map((item, i) => (
                 <li key={item.href} className={i > 0 ? "hidden sm:block" : undefined}>
@@ -34,6 +35,9 @@ export function SiteHeader() {
                 </li>
               ))}
             </ul>
+            <Suspense fallback={<SignInButtonFallback />}>
+              <OwnerAccountButton />
+            </Suspense>
           </nav>
         )}
       </div>
