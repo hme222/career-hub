@@ -18,6 +18,7 @@ const FORBIDDEN = [
   /^src\/app\/admin\//,
   /^src\/lib\/discovery\/page-reader\./,
   /^src\/lib\/packets\//,
+  /^src\/lib\/package\//,
   /^src\/lib\/programs\//,
 ];
 const FORBIDDEN_MODULES = ["node:sqlite", "node:fs", "node:fs/promises", "fs"];
