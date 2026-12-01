@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * The hosted pages must not reach owner-only code, even through another import. This walks every
  * import (direct and indirect) of every file under src/app/h/, src/lib/hosted/, src/app/sign-in/ and src/app/auth/,
  * plus the root layout and the proxy, and fails on the first path that
- * touches the owner dashboard, the page reader, packets or programs, and fails if the hosted code itself
+ * touches the owner dashboard, the Friends admin page or its service-role module, the page reader, packets or programs, and fails if the hosted code itself
  * uses local files or SQLite.
  */
 
@@ -14,6 +14,8 @@ const SRC = path.resolve(__dirname, "../..");
 const FORBIDDEN = [
   /^src\/lib\/dashboard\//,
   /^src\/app\/dashboard\//,
+  /^src\/lib\/admin\//,
+  /^src\/app\/admin\//,
   /^src\/lib\/discovery\/page-reader\./,
   /^src\/lib\/packets\//,
   /^src\/lib\/programs\//,

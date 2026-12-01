@@ -50,6 +50,9 @@ describe("proxy, hosted mode", () => {
     "/jobs",
     "/jobs/some-role",
     "/check",
+    "/admin",
+    "/admin/",
+    "/Admin",
     "/hx",
     "/authx",
     // bypass variants
@@ -147,7 +150,7 @@ describe("proxy, HUB_MODE unset (the owner's local hub, unchanged)", () => {
     vi.stubEnv("HUB_MODE", undefined);
     for (const supabaseUrl of [undefined, "https://ref.supabase.example.test"]) {
       vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", supabaseUrl);
-      for (const path of ["/", "/dashboard", "/packets", "/api/auth/google", "/jobs/x", "/favicon.ico"]) {
+      for (const path of ["/", "/dashboard", "/admin", "/packets", "/api/auth/google", "/jobs/x", "/favicon.ico"]) {
         expect((await run(path)).status, path).toBe(200);
       }
       for (const path of ["/h", "/h/profile", "/sign-in", "/auth/callback"]) {
@@ -229,7 +232,7 @@ describe("proxy, hosted mode, Server Action POSTs", () => {
 
   it("404s owner paths for POST, with or without an action header, as for GET", async () => {
     vi.stubEnv("HUB_MODE", "hosted");
-    for (const path of ["/", "/dashboard", "/packets", "/jobs", "/jobs/some-role", "/check", "/profile", "/api/auth/google/callback", "/api/auth/signout"]) {
+    for (const path of ["/", "/dashboard", "/admin", "/packets", "/jobs", "/jobs/some-role", "/check", "/profile", "/api/auth/google/callback", "/api/auth/signout"]) {
       const f = factory(validUser);
       expect((await handleProxy(actionPost(path, SESSION), f)).status, `${path} action`).toBe(404);
       const plain = new NextRequest(`https://hub.example.test${path}`, { method: "POST", headers: { cookie: SESSION }, body: "x" });
