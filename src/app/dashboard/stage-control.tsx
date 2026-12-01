@@ -6,6 +6,7 @@ import { CLOSED_REASONS, STAGE_LABELS, type ClosedReason } from "@/lib/hosted/jo
 import { PIPELINE_STAGES, type PipelineStage } from "@/lib/jobs/types";
 import { changeJobStage, type StageResult } from "./actions";
 import { useStageNotice } from "./stage-notice";
+import { syncStage } from "./stage-sync";
 
 /**
  * Changes a job's stage from its dashboard row. Picking a stage saves at once; picking Closed first asks why
@@ -17,13 +18,12 @@ export function StageControl({ id, stage, title }: { id: number; stage: Pipeline
   const router = useRouter();
   const uid = useId();
   const notice = useStageNotice();
-  const [current, setCurrent] = useState(stage);
-  // When the page refreshes with a new stage (say after Undo), follow it.
-  const [shown, setShown] = useState(stage);
-  if (stage !== shown) {
-    setShown(stage);
-    setCurrent(stage);
-  }
+  // The select follows a refreshed stage and an Undo from the page notice, even one that lands before the refresh.
+  const [sync, setSync] = useState(() => ({ current: stage, shown: stage, undoSeen: notice?.undone?.n ?? 0 }));
+  const synced = syncStage(sync, { id, prop: stage, undone: notice?.undone ?? null });
+  if (synced !== sync) setSync(synced);
+  const current = synced.current;
+  const setCurrent = (to: PipelineStage) => setSync((s) => ({ ...s, current: to }));
   const [closing, setClosing] = useState(false);
   const [reason, setReason] = useState<ClosedReason | "">("");
   const [last, setLast] = useState<StageResult | null>(null);

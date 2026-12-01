@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { STAGE_LABELS, type ClosedReason } from "@/lib/hosted/jobs-view";
 import type { PipelineStage } from "@/lib/jobs/types";
 import { changeJobStage } from "./actions";
+import type { Undone } from "./stage-sync";
 
 /**
  * "Moved <title> to <stage> · Undo", for the whole page. A stage change can move a job to another list,
@@ -28,7 +29,7 @@ export function undoForm(n: StageNotice): FormData {
   return fd;
 }
 
-const Ctx = createContext<{ show: (n: StageNotice) => void } | null>(null);
+const Ctx = createContext<{ show: (n: StageNotice) => void; undone: Undone } | null>(null);
 
 /** Null outside the dashboard's provider; the stage control then keeps its own row-level Undo. */
 export const useStageNotice = () => useContext(Ctx);
@@ -37,6 +38,8 @@ export function StageNoticeProvider({ children }: { children: React.ReactNode })
   const router = useRouter();
   const [notice, setNotice] = useState<(StageNotice & { at: number }) | null>(null);
   const [error, setError] = useState(false);
+  // The last undo that saved, so the row's select can follow it even before the page refresh lands.
+  const [undone, setUndone] = useState<Undone>(null);
   const [pending, start] = useTransition();
 
   useEffect(() => {
@@ -49,6 +52,7 @@ export function StageNoticeProvider({ children }: { children: React.ReactNode })
     start(async () => {
       try {
         await changeJobStage(undoForm(n));
+        setUndone((u) => ({ id: n.id, stage: n.previous, n: (u?.n ?? 0) + 1 }));
         setNotice(null);
         setError(false);
         router.refresh();
@@ -58,7 +62,7 @@ export function StageNoticeProvider({ children }: { children: React.ReactNode })
     });
 
   return (
-    <Ctx.Provider value={{ show: (n) => { setError(false); setNotice({ ...n, at: Date.now() }); } }}>
+    <Ctx.Provider value={{ show: (n) => { setError(false); setNotice({ ...n, at: Date.now() }); }, undone }}>
       {children}
       <div role="status" aria-live="polite" className="fixed bottom-4 left-4 z-40 max-w-[min(26rem,calc(100vw-12rem))] sm:bottom-6 sm:left-6">
         {notice ? (
