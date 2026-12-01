@@ -161,7 +161,11 @@ describe("blocked jobs say why, and never read as a good cold bet", () => {
     expect(s.meaning).not.toMatch(/Apply soon/);
   });
   it("names the years asked", () => {
-    expect(scoreListing(job({ company: "Globex", yearsExperience: "6" }), ctx()).blockReason).toBe("Asks for 6+ years, more than your resume shows.");
+    // "+" only when the listing or posting said so; the wording is fit.ts's.
+    expect(scoreListing(job({ company: "Globex", yearsExperience: "6" }), ctx()).blockReason).toBe("Asks for 6 years in the field, which your resume does not show.");
+    expect(scoreListing(job({ company: "Globex", yearsExperience: "6+" }), ctx()).blockReason).toBe("Asks for 6+ years in the field, which your resume does not show.");
+    const text = "You bring 7 years or more of product design experience. You will join our team.";
+    expect(scoreListing(job({ company: "Globex", url: "https://x/7" }), ctx({ postings: new Map([["https://x/7", text]]) })).blockReason).toBe("Asks for 7+ years in the field, which your resume does not show.");
     expect(scoreListing(job(), ctx()).blockReason).toBeNull();
   });
   it("keeps a blocked job out of the best matches", () => {

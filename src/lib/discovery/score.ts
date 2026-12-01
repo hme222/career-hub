@@ -1,6 +1,6 @@
 import { jobKey } from "@/lib/jobs/job-key";
 import { blockersOf, decide, type Decision } from "./decide";
-import { FIT_MEANING, fitFor, HEALTH_POSTING_MIN, healthCount, yearsAsked, type FitBasis } from "./fit";
+import { FIT_MEANING, fitFor, HEALTH_POSTING_MIN, healthCount, readYears, yearsPhrase, type FitBasis } from "./fit";
 import type { Listing } from "./parse";
 
 /**
@@ -51,6 +51,8 @@ export type Scored = Listing & {
   closedUnapplied: boolean;
   /** Years of experience asked: the listing's own figure, else read from the posting text; null when neither says. */
   yearsAsked: number | null;
+  /** The listing or posting asked for that many years "or more" ("5+"), not an exact figure. */
+  yearsOrMore: boolean;
   /** 5+ years asked, contract or part-time, or a posting that looks fake (see blockersOf). */
   blocked: boolean;
   /** Why it is blocked, in one short line; null when it is not. */
@@ -58,10 +60,10 @@ export type Scored = Listing & {
 };
 
 /** The years figure both the dashboard and Check a job use. */
-export function yearsFor(l: Pick<Listing, "yearsExperience">, text: string | null): number | null {
+export function yearsFor(l: Pick<Listing, "yearsExperience">, text: string | null): { years: number; orMore: boolean } | null {
   const own = l.yearsExperience?.match(/\d+/)?.[0];
-  if (own !== undefined) return Number(own);
-  return text ? yearsAsked(text) : null;
+  if (own !== undefined) return { years: Number(own), orMore: /\+|or more|plus/i.test(l.yearsExperience ?? "") };
+  return text ? readYears(text) : null;
 }
 
 export const MEANING: Record<number, string> = {
@@ -126,7 +128,8 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     reasons.push("Health setting, where your MSK and Epic experience reads as relevant.");
   }
 
-  const asked = yearsFor(l, text);
+  const yearsRead = yearsFor(l, text);
+  const asked = yearsRead?.years ?? null;
   const years = asked ?? 0;
   if (years >= 8) {
     pts -= 2;
@@ -136,7 +139,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     reasons.push(`Asks for ${years} years of experience.`);
   } else if (years >= 3) {
     pts -= 1;
-    reasons.push(`Asks for ${years}+ years, and screens often filter on it.`);
+    reasons.push(`Asks for ${yearsPhrase(years, yearsRead?.orMore ?? false)}, and screens often filter on it.`);
   }
 
   const fit = fitFor(l, text);
@@ -164,7 +167,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
   const b = blockersOf({ yearsAsked: asked, employment: l.employment, text: ctx.fullPosting ? text : null });
   const blocked = b.years || b.interim || b.ghost;
   const blockReason = b.years
-    ? `Asks for ${asked}+ years, more than your resume shows.`
+    ? `Asks for ${yearsPhrase(asked ?? 0, yearsRead?.orMore ?? false)} in the field, which your resume does not show.`
     : b.interim
       ? "Contract or part-time, and you need a full-time role."
       : b.ghost
@@ -186,6 +189,7 @@ export function scoreListing(l: Listing, ctx: ScoreContext): Scored {
     alreadyApplied,
     closedUnapplied,
     yearsAsked: asked,
+    yearsOrMore: yearsRead?.orMore ?? false,
     blocked,
     blockReason,
   };

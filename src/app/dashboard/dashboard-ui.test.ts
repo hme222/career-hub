@@ -177,7 +177,7 @@ describe("blocked jobs on the dashboard", () => {
     const ranked = rankListings(jobs, { now: new Date("2026-11-16T12:00:00Z"), warm: new Map(), applied: new Set(), trackedKeys: new Set(), postings: new Map() });
     const html = render({ alerts: { data: { jobs, suspicious: 0, issues: 0 } }, ranked });
     const row = html.slice(html.indexOf("Globex Health"), html.indexOf("Why these scores", html.indexOf("Globex Health")));
-    expect(row).toContain("Asks for 6+ years, more than your resume shows.");
+    expect(row).toContain("Asks for 6 years in the field, which your resume does not show.");
     expect(row).not.toContain("Apply soon");
     const best = html.slice(html.indexOf("Worth applying to now"), html.indexOf("Ruled out for now"));
     expect(html.indexOf("Ruled out for now")).toBeGreaterThan(-1);

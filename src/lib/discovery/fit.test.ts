@@ -1,8 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { fitFor, yearsAsked } from "./fit";
+import { fitFor, readYears, yearsAsked, yearsPhrase } from "./fit";
 import { postingApi } from "./postings";
 
 const L = { title: "Product Designer", company: "Acme", family: "Digital Product Designer" as const };
+
+describe("readYears", () => {
+  it("says whether the posting asked for that many or more", () => {
+    expect(readYears("5+ years of product design experience")).toEqual({ years: 5, orMore: true });
+    expect(readYears("We want [3+] years designing digital products.")).toEqual({ years: 3, orMore: true });
+    expect(readYears("7 years or more of UX research")).toEqual({ years: 7, orMore: true });
+    expect(readYears("6 years of product design experience")).toEqual({ years: 6, orMore: false });
+    expect(readYears("Requires 0–2 years of relevant UX research experience.")).toEqual({ years: 2, orMore: false });
+    expect(readYears("Founded 12 years ago.")).toBeNull();
+  });
+  it("phrases it with + only when the posting did", () => {
+    expect(yearsPhrase(6, true)).toBe("6+ years");
+    expect(yearsPhrase(6, false)).toBe("6 years");
+  });
+});
 
 describe("yearsAsked", () => {
   it("finds the years figure near design words, including [3+] in brackets", () => {

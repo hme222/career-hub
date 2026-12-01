@@ -60,13 +60,29 @@ export const HEALTH_POSTING_MIN = 3;
 
 /** The largest "N+ years" figure that sits near design, research or product words. */
 export function yearsAsked(text: string): number | null {
-  const found: number[] = [];
-  for (const m of text.matchAll(/\[?(\d{1,2})\s*\+?\s*\]?\s*\+?\s*(?:(?:-|\u2013|to)\s*(\d{1,2})\s*)?years?[^.\n]{0,80}/gi)) {
-    const around = m[0] + text.slice(Math.max(0, (m.index ?? 0) - 60), m.index);
-    if (/\b(design\w*|research\w*|ux|ui|product\w*|interaction|usability|experience)\b/i.test(around)) found.push(Number(m[2] ?? m[1]));
-  }
-  return found.length ? Math.max(...found) : null;
+  return readYears(text)?.years ?? null;
 }
+
+/**
+ * The same figure as yearsAsked, plus whether the posting asked for that many or more ("5+", "[3+]",
+ * "7 years or more", "at least 6 years"). An exact or ranged figure ("6 years", "3-5 years") is not "or more".
+ */
+export function readYears(text: string): { years: number; orMore: boolean } | null {
+  let best: { years: number; orMore: boolean } | null = null;
+  for (const m of text.matchAll(/\[?(\d{1,2})\s*\+?\s*\]?\s*\+?\s*(?:(?:-|\u2013|to)\s*(\d{1,2})\s*)?years?[^.\n]{0,80}/gi)) {
+    const before = text.slice(Math.max(0, (m.index ?? 0) - 60), m.index);
+    if (!/\b(design\w*|research\w*|ux|ui|product\w*|interaction|usability|experience)\b/i.test(m[0] + before)) continue;
+    const years = Number(m[2] ?? m[1]);
+    const head = m[0].slice(0, m[0].search(/years?/i));
+    const orMore = m[2] === undefined && (head.includes("+") || /^years?\s+(?:or more|plus)\b/i.test(m[0].slice(head.length)) || /\b(at least|minimum of|min\.?)\s*$/i.test(before));
+    if (!best || years > best.years) best = { years, orMore };
+    else if (years === best.years) best = { years, orMore: best.orMore || orMore };
+  }
+  return best;
+}
+
+/** "6+ years" only when the posting said "+" or "or more"; otherwise "6 years". Shared wording for fit, reply and /check. */
+export const yearsPhrase = (years: number, orMore: boolean): string => `${years}${orMore ? "+" : ""} years`;
 
 function level(title: string): "entry" | "mid" | "senior" | "lead" {
   if (/\b(lead|manager|head|founding)\b/i.test(title)) return "lead";
@@ -107,14 +123,15 @@ export function fitFor(l: Pick<Listing, "title" | "company" | "family">, posting
     return { score: Math.min(5, Math.max(1, pts)), basis: "title", reasons };
   }
 
-  const years = yearsAsked(postingText);
-  if (years !== null) {
+  const read = readYears(postingText);
+  const years = read?.years ?? null;
+  if (read && years !== null) {
     if (years >= 5) {
       pts -= 2;
-      reasons.push(`Asks for ${years}+ years in the field, which your resume does not show.`);
+      reasons.push(`Asks for ${yearsPhrase(years, read.orMore)} in the field, which your resume does not show.`);
     } else if (years >= 3) {
       pts -= 1;
-      reasons.push(`Asks for ${years}+ years in the field. Your UX work is projects and a study, not a titled role.`);
+      reasons.push(`Asks for ${yearsPhrase(years, read.orMore)} in the field. Your UX work is projects and a study, not a titled role.`);
     } else if (years <= 2) {
       pts += 1;
       reasons.push(`Asks for ${years} years or fewer, and accepts projects or independent work.`);

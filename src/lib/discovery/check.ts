@@ -1,5 +1,5 @@
 import { listingCheck } from "@/lib/fit/listing";
-import { FIT_MEANING, skillMatches } from "./fit";
+import { FIT_MEANING, skillMatches, yearsPhrase } from "./fit";
 import { roleFamily, type Listing } from "./parse";
 import { DECISION_LINE, type Decision } from "./decide";
 import { scoreListing, type ScoreContext, type Scored } from "./score";
@@ -106,7 +106,7 @@ export function assessPosting(
   const knockouts: Assessment["knockouts"] = [
     {
       item: "Years of experience",
-      posting: years === null ? "Not stated" : `${years}+ years`,
+      posting: years === null ? "Not stated" : yearsPhrase(years, scored.yearsOrMore),
       status: years === null ? "info" : years >= 5 ? "block" : years >= 3 ? "watch" : "ok",
       note:
         years === null
@@ -183,7 +183,7 @@ export function assessPosting(
     fit: { score: scored.fit, meaning: FIT_MEANING[scored.fit], reasons: scored.fitReasons },
     knockouts,
     matched: has,
-    gaps: [...(years !== null && years >= 3 ? [`${years}+ years in the field, which your resume does not show`] : []), ...lacks],
+    gaps: [...(years !== null && years >= 3 ? [`${yearsPhrase(years, scored.yearsOrMore)} in the field, which your resume does not show`] : []), ...lacks],
     listing: { verdict: ghost.verdict, signals: ghost.signals },
     alreadyTracked: scored.alreadyApplied || scored.closedUnapplied,
     notTargetRole,
