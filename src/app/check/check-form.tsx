@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import type { Assessment, Status, Verdict } from "@/lib/discovery/check";
 import { SaveButton, ScoreMeter } from "../dashboard/visuals";
 import { checkJob, type CheckState } from "./actions";
+import { DraftPackage } from "./draft-package";
 
 const VERDICT_STYLE: Record<Verdict, { badge: string; emoji: string }> = {
   "Apply now": { badge: "badge-mint", emoji: "✅" },
@@ -118,7 +119,7 @@ export function Result({ a, url }: { a: Assessment; url?: string }) {
   );
 }
 
-export function CheckForm() {
+export function CheckForm({ aiReady }: { aiReady: boolean }) {
   const [state, action, pending] = useActionState<CheckState, FormData>(checkJob, null);
   return (
     <div>
@@ -149,6 +150,9 @@ export function CheckForm() {
         </p>
       ) : null}
       {state?.result ? <Result a={state.result} url={state.url} /> : null}
+      {state?.result && state.postingText ? (
+        <DraftPackage key={`${state.result.title}|${state.result.checkedOn}|${state.postingText.length}`} assessment={state.result} postingText={state.postingText} url={state.url} exists={Boolean(state.packageExists)} aiReady={aiReady} />
+      ) : null}
     </div>
   );
 }

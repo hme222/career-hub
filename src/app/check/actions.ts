@@ -1,11 +1,14 @@
 "use server";
 
+import path from "node:path";
 import { getJobMail } from "@/lib/dashboard/gmail";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { assessPosting, type Assessment } from "@/lib/discovery/check";
 import { buildContext } from "@/lib/discovery/context";
 import { readPostingDetails } from "@/lib/discovery/postings";
 import { openPipeline } from "@/lib/jobs/pipeline";
+import { existingPacketSlug } from "@/lib/package/draft-package";
+import { jobIdFor } from "@/lib/package/ids";
 import { guardPostingText } from "@/lib/security/posting-guard";
 
 /**
@@ -21,6 +24,10 @@ export type CheckState = {
   url?: string;
   /** Instruction-shaped or tampering signals found in the pasted text; shown, never followed. */
   guardNotes?: string[];
+  /** The posting text as read (cut to 30,000 characters). "Draft my package" sends it back so the job id stays the same. */
+  postingText?: string;
+  /** A packet for this job is already saved, so drafting again needs a confirm. */
+  packageExists?: boolean;
 } | null;
 
 const firstLine = (t: string): string =>
@@ -68,5 +75,7 @@ export async function checkJob(_prev: CheckState, formData: FormData): Promise<C
   const mail = await getJobMail().catch(() => []);
   const today = new Date().toISOString().slice(0, 10);
   const result = assessPosting({ title, company, text, url }, buildContext(jobs, mail, new Map()), today);
-  return { result, url, guardNotes };
+  const postingText = text.slice(0, 30_000);
+  const packageExists = await existingPacketSlug(path.join(process.cwd(), "application-docs"), jobIdFor(url, postingText)).then((s) => s !== null, () => false);
+  return { result, url, guardNotes, postingText, packageExists };
 }

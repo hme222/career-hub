@@ -37,7 +37,8 @@ export function atsJobId(url: string | undefined): string | null {
 
 /** The ATS id, else the first 8 hex of sha256 of the posting text. Always letters and digits only. */
 export function jobIdFor(url: string | undefined, text: string): string {
-  return atsJobId(url) ?? createHash("sha256").update(text).digest("hex").slice(0, 8);
+  // A form round trip turns line feeds into CRLF, so line endings are normalized before hashing.
+  return atsJobId(url) ?? createHash("sha256").update(text.replace(/\r\n?/g, "\n")).digest("hex").slice(0, 8);
 }
 
 function slug(s: string, max: number): string {

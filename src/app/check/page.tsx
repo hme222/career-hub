@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
+import { aiConfigured } from "@/lib/ai/ask-claude";
 import { googleConfigured } from "@/lib/dashboard/gmail";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
 import { CheckForm } from "./check-form";
@@ -27,7 +28,7 @@ async function CheckView() {
       </p>
       <p className="mt-2 text-sm text-[var(--muted)]"><a href="/dashboard" className="underline">Back to the dashboard</a></p>
       <div className="mt-8">
-        <CheckForm />
+        <CheckForm aiReady={aiConfigured()} />
       </div>
     </div>
   );

@@ -33,6 +33,10 @@ describe("jobIdFor", () => {
     expect(jobIdFor("https://acme.com/careers", "hello")).toBe(a);
     expect(jobIdFor(undefined, "hello!")).not.toBe(a);
   });
+  it("gives the same id for the same text after a form round trip turned line feeds into CRLF", () => {
+    expect(jobIdFor(undefined, "line one\r\nline two\r\n")).toBe(jobIdFor(undefined, "line one\nline two\n"));
+    expect(jobIdFor(undefined, "a\rb")).toBe(jobIdFor(undefined, "a\nb"));
+  });
 });
 
 describe("packetSlug", () => {
