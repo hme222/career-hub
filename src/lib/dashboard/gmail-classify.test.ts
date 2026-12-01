@@ -23,6 +23,35 @@ describe("classify", () => {
     expect(classify("Notification: Navigating the Hiring Manager Interview @ Wed Nov 18, 2026 1pm - 2pm (EST)", "Hillary (Google Calendar) <calendar-notification@google.com>")).toBe("noise");
     expect(classify("Invitation: Interview with Acme @ Thu Nov 19, 2026 2pm", "Jane Recruiter (Google Calendar) <calendar-notification@google.com>")).toBe("interview");
   });
+  it("treats an automatic reply or out-of-office as noise, not an interview", () => {
+    expect(classify("Automatic reply: [EXTERNAL] 20-minute research interview: prior authorization", "Pat <pat@aetna.com>")).toBe("noise");
+    expect(classify("Out of Office: Re: Interview availability", "Pat <pat@acme.com>")).toBe("noise");
+    expect(classify("Auto-Reply: Next steps", "Pat <pat@acme.com>")).toBe("noise");
+  });
+  it("leaves grad-school admissions mail to the Graduate programs card", () => {
+    expect(classify("Your interview begins in 2 hours Hi Hillary, We are looking forward to speaking with you", "Bentley Graduate Admissions <applygrad@bentley.edu>")).toBe("other");
+    expect(classify("Your BusinessCAS application was received Congratulations! We received your BusinessCAS application.", "support@businesscas.myliaison.com")).toBe("other");
+  });
+  it("still treats a university hiring interview as an interview", () => {
+    expect(classify("Interview for UX Designer: please share your availability", "Pat Lee <pat.lee@nyu.edu>")).toBe("interview");
+  });
+  it("treats webinar recordings and mailing lists as noise", () => {
+    expect(classify("Recording available: How to Win the First Five Minutes of Your Interview Watch the replay", "Maven <maven@list.maven.com>")).toBe("noise");
+  });
+  it("treats a bounced email as noise", () => {
+    expect(classify("Undeliverable: 20-minute research interview Delivery has failed to these recipients", "postmaster@tenethealth.com")).toBe("noise");
+    expect(classify("Delivery Status Notification (Failure) Interview follow-up", "Mail Delivery Subsystem <mailer-daemon@googlemail.com>")).toBe("noise");
+  });
+  it("counts a thanks-for-applying note that only mentions next steps as applied", () => {
+    expect(classify("Thanks for your interest in Accenture! Hi Hillary, Thanks for applying for the role of Designer. Our team will review your application and keep you updated about next steps", "Accenture <accenture@myworkday.com>")).toBe("applied");
+  });
+  it("keeps a thanks-for-applying note that asks for an interview as an interview", () => {
+    expect(classify("Thank you for applying: we'd like to schedule a phone screen", "Ana <ana@acme.com>")).toBe("interview");
+    expect(classify("Thanks for applying! Can we set up an interview this week?", "Ana <ana@acme.com>")).toBe("interview");
+  });
+  it("keeps a reply to your research outreach visible", () => {
+    expect(classify("[Send Secure] RE: [EXTERNAL] 20-minute research interview: prior authorization", "Provider Relations <relations@aetna.com>")).toBe("interview");
+  });
   it("does not treat mail from the owner's own part-time employer as a to-do", () => {
     expect(classify("Next steps on your new opportunity at Mercor", "Mercor <team@mercor.com>")).toBe("other");
   });
