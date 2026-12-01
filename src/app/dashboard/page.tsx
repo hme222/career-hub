@@ -6,7 +6,7 @@ import type { ProgramView } from "./programs-ui";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
 import { getAdmissions } from "@/lib/dashboard/admissions";
 import { getNeedsAnswer, splitNeedsAnswer } from "@/lib/dashboard/answered";
-import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, googleConfigured, ReauthRequired } from "@/lib/dashboard/gmail";
+import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getNeedsMail, googleConfigured, mergeMail, ReauthRequired, type MailItem } from "@/lib/dashboard/gmail";
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
@@ -88,8 +88,11 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   });
   // Each follow-up step starts as soon as its own inputs arrive, and has its own deadline.
   // If Gmail threads can't be read (signed out, offline, slow), every offer and interview stays visible.
-  const needsP = mailP.then((m) => {
-    const jobMail = m.data ?? [];
+  // Interview and offer emails have their own search, so newer job mail can't push one past the 30 above.
+  // If that search fails, Needs an answer still works from the 30 newest.
+  const needsMailP = withDeadline(getNeedsMail()).catch(() => [] as MailItem[]);
+  const needsP = Promise.all([mailP, needsMailP]).then(([m, extra]) => {
+    const jobMail = mergeMail(m.data ?? [], extra);
     return withDeadline(getNeedsAnswer(jobMail)).catch(() => splitNeedsAnswer(jobMail, new Map(), {}));
   });
   const rankedP = Promise.all([mailP, alertsP, pipelineP]).then(([m, a, p]) => {

@@ -211,8 +211,31 @@ const OWN_EMPLOYER_SENDER = /mercor/i;
 /** Google Calendar reminders for events already on your own calendar, such as a webinar called "...Interview...". An "Invitation:" from a recruiter is not matched. */
 const CALENDAR_REMINDER_SENDER = /calendar-notification@google\.com/i;
 
+/** Out-of-office and automatic replies, often to your own outreach: they repeat its subject, so they look like an interview. */
+const AUTO_REPLY = /^\s*(automatic reply|auto[- ]?reply|out of (the )?office)\b/i;
+
+/** Bounce messages repeat the subject you sent, so they look like the email that bounced. */
+const BOUNCE_SENDER = /(postmaster@|mailer-daemon@)/i;
+const BOUNCE_TEXT = /^\s*(undeliverable|delivery status notification|mail delivery (failed|subsystem)|returned mail)\b/i;
+
+/** Mailing lists, and webinar recordings or invites whose titles mention interviews. */
+const LIST_SENDER = /@list\./i;
+const WEBINAR = /(recording available|watch the replay|webinar)/i;
+
+/**
+ * Grad-school admissions offices and application services. Their interviews are
+ * admissions interviews, which the Graduate programs card already tracks. Only
+ * admissions mailboxes: a university's hiring team (any .edu) still counts.
+ */
+const ADMISSIONS_SENDER = /(\b(apply|grad|graduate)?admissions?@|\bapplygrad@|\bgradadmit|@[\w.-]*myliaison\.com\b)/i;
+
+/** A real request to meet, as opposed to "we'll keep you updated about next steps". */
+const STRONG_INTERVIEW = /(interview|schedule a (call|chat)|phone screen|set up a (call|time)|your availability|times? that work)/;
+
 export function classify(text: string, from = ""): MailStatus {
-  if (NOISE_SENDER.test(from)) return "noise";
+  if (NOISE_SENDER.test(from) || LIST_SENDER.test(from) || BOUNCE_SENDER.test(from)) return "noise";
+  if (AUTO_REPLY.test(text) || BOUNCE_TEXT.test(text) || WEBINAR.test(text)) return "noise";
+  if (ADMISSIONS_SENDER.test(from)) return "other";
   if (CALENDAR_REMINDER_SENDER.test(from) && /^\s*(notification|reminder)\s*:/i.test(text)) return "noise";
   if (OWN_EMPLOYER_SENDER.test(from)) return "other";
   const t = text.toLowerCase();
@@ -222,10 +245,12 @@ export function classify(text: string, from = ""): MailStatus {
   )
     return "rejected";
   if (/(offer letter|pleased to offer|extend (you )?an offer|job offer)/.test(t)) return "offer";
+  // A thank-you-for-applying note counts as applied unless it actually asks to meet.
+  const applied = /(thank(s| you) for applying|received your application|application (has been )?received|application submitted)/.test(t);
+  if (applied && !STRONG_INTERVIEW.test(t)) return "applied";
   if (/(interview|schedule a (call|chat)|availability|phone screen|next steps)/.test(t))
     return "interview";
-  if (/(thank you for applying|received your application|application (has been )?received|application submitted)/.test(t))
-    return "applied";
+  if (applied) return "applied";
   return "other";
 }
 
@@ -248,8 +273,11 @@ export async function getJobMail(limit = 30): Promise<MailItem[]> {
     token,
     "Gmail list",
   );
-  const ids = list.messages ?? [];
+  return readMessages(list.messages ?? [], token);
+}
 
+/** Reads each listed message's headers and sorts it. One that fails is skipped, so the rest still show. */
+async function readMessages(ids: { id: string; threadId: string }[], token: string): Promise<MailItem[]> {
   const items = await Promise.all(
     ids.map(async ({ id, threadId }): Promise<MailItem | null> => {
       const m = await gmailJsonOrNull<GmailMessage>(
@@ -275,6 +303,43 @@ export async function getJobMail(limit = 30): Promise<MailItem[]> {
     }),
   );
   return items.filter((x): x is MailItem => x !== null).filter(keepMail);
+}
+
+/**
+ * Interview and offer emails get their own search, page by page, so a busy week
+ * of other job mail can never push an unanswered one out of the 30 newest that
+ * getJobMail reads. It is a narrower form of QUERY, so it finds nothing new,
+ * only nothing less. Trash is left out (a deleted interview is not a to-do), and
+ * so is mail you sent: your own outreach is not waiting on you.
+ */
+const NEEDS_QUERY = `${QUERY} -in:trash -from:me (interview OR offer OR availability OR "phone screen" OR "next steps" OR "schedule a call" OR "schedule a chat")`;
+
+/** A safety stop far above a real inbox (60 days of interview and offer mail), so a bad page token cannot loop forever. */
+const NEEDS_MAX_PAGES = 5;
+
+export async function getNeedsMail(): Promise<MailItem[]> {
+  const token = await accessToken();
+  const ids: { id: string; threadId: string }[] = [];
+  let pageToken: string | undefined;
+  for (let page = 0; page < NEEDS_MAX_PAGES; page++) {
+    const params = new URLSearchParams({ q: NEEDS_QUERY, maxResults: "100" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const list = await gmailJson<{ messages?: { id: string; threadId: string }[]; nextPageToken?: string }>(
+      `https://gmail.googleapis.com/gmail/v1/users/me/messages?${params}`,
+      token,
+      "Gmail interview search",
+    );
+    ids.push(...(list.messages ?? []));
+    pageToken = list.nextPageToken;
+    if (!pageToken) break;
+  }
+  return (await readMessages(ids, token)).filter((m) => m.status === "interview" || m.status === "offer");
+}
+
+/** Job mail plus the separate interview and offer search, each email once. */
+export function mergeMail(jobMail: MailItem[], needsMail: MailItem[]): MailItem[] {
+  const seen = new Set(jobMail.map((m) => m.id));
+  return [...jobMail, ...needsMail.filter((m) => !seen.has(m.id))];
 }
 
 /**
