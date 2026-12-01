@@ -30,12 +30,15 @@ export const isInvited: InviteChecker = async (client) => {
 };
 
 export async function supabaseServer() {
+  // Cookies first: under Cache Components this is where `next build` stops
+  // prerendering a hosted route, so a local build without Supabase settings
+  // still succeeds. The settings check below then runs only at request time.
+  const jar = await cookies();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) {
     throw new Error("NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY must be set in hosted mode");
   }
-  const jar = await cookies();
   return createServerClient(url, anonKey, {
     cookies: {
       getAll: () => jar.getAll(),
