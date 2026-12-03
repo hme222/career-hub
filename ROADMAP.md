@@ -2,6 +2,12 @@
 
 Planned features that are **not built yet**. Nothing here affects the current app.
 
+**Status, 2 December 2026.** Part of items 1 and 2 already exists on the hosted surface, so the line above is no longer fully true:
+
+- Built: `/h/jobs?sort=best-fit` ranks a signed-in person's saved roles with `rankRoles` in `src/lib/hosted/rank.ts`. The score is a whole percent from 0 to 100, computed in code from the fit scorecard, shown with reasons and gaps. There is no model call and nothing is stored.
+- Not found when checked: a score on the job cards or job detail page of `/jobs`, a "Best match" sort on `/jobs`, and the public surface with shareable results.
+- Rule for whatever is built next: a match score is always computed in code from structured fields. The model may explain strengths and gaps; it never produces or adjusts the number.
+
 ## 1. Job matching
 
 Match a candidate profile against each job to estimate how well the two line up.
