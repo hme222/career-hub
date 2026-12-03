@@ -1,3 +1,4 @@
+import { isPostingExpired } from "@/lib/jobs/constants";
 import { jobKey } from "@/lib/jobs/job-key";
 import { guardPostingText } from "@/lib/security/posting-guard";
 
@@ -144,7 +145,7 @@ export function parseWellfound(html: string, emailDate: string): Parsed {
   return { listings, suspicious: state.suspicious };
 }
 
-const BOARD_SOURCE = "UX Jobs board";
+export const BOARD_SOURCE = "UX Jobs board";
 const decodeEntities = (t: string) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'");
 
 /** A place in the same hashtag form the newsletter uses, so one location check serves every source. */
@@ -247,4 +248,13 @@ export function originalLinkFromBoardPage(html: string): string | null {
     if (href && !isAggregatorUrl(href)) return href;
   }
   return null;
+}
+
+/**
+ * Drops listings whose date is more than 30 days before `today`. For the board, `emailDate` is the posting date.
+ * For an alert or newsletter it is the day the email arrived, which is never earlier than the posting, so a listing
+ * dropped here was certainly posted more than 30 days ago. A listing with no readable date is kept.
+ */
+export function freshListings(listings: Listing[], today: string): Listing[] {
+  return listings.filter((l) => !isPostingExpired(l.emailDate, today));
 }

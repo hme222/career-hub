@@ -1,7 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const signedIn = vi.fn();
 vi.mock("@/lib/dashboard/session", () => ({ isOwnerSignedIn: () => signedIn() }));
@@ -113,5 +113,72 @@ describe("changeJobStage", () => {
     await actions.changeJobStage(form({ id: String(id), stage: "offer", closedReason: "rejected" }));
     expect(read(id).stage).toBe("offer");
     expect(read(id).notes ?? "").not.toContain("Closed reason");
+  });
+});
+
+describe("setReplyDate", () => {
+  let jobsFile: string;
+  let pipeline: typeof import("@/lib/jobs/pipeline");
+  const withDb = <T,>(fn: (db: ReturnType<typeof pipeline.openPipeline>) => T): T => {
+    const db = pipeline.openPipeline(jobsFile);
+    try {
+      return fn(db);
+    } finally {
+      db.close();
+    }
+  };
+  const base = { title: "Product Designer", company: "Acme", employerDomain: "acme.test", postingUrl: "https://acme.test/jobs/1", source: "manual" } as const;
+  const read = (id: number) => withDb((db) => db.list().find((j) => j.id === id)!);
+
+  beforeEach(async () => {
+    jobsFile = path.join(await mkdtemp(path.join(tmpdir(), "reply-actions-")), "jobs.sqlite");
+    vi.doMock("@/lib/jobs/pipeline", async () => {
+      const real = await vi.importActual<typeof import("@/lib/jobs/pipeline")>("@/lib/jobs/pipeline");
+      return { ...real, openPipeline: () => real.openPipeline(jobsFile) };
+    });
+    vi.resetModules();
+    actions = await import("./actions");
+    pipeline = await vi.importActual<typeof import("@/lib/jobs/pipeline")>("@/lib/jobs/pipeline");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-03T17:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("refuses when not signed in and writes nothing", async () => {
+    const { id } = withDb((db) => db.add({ ...base, stage: "closed", appliedOn: "2026-11-01" }));
+    signedIn.mockResolvedValue(false);
+    await expect(actions.setReplyDate(form({ id: String(id), repliedOn: "2026-11-10" }))).rejects.toThrow("Not authorized.");
+    expect(read(id).repliedOn).toBeUndefined();
+  });
+
+  it("saves a reply date on a closed job, keeps it closed, and removes it again", async () => {
+    const { id } = withDb((db) => db.add({ ...base, stage: "closed", appliedOn: "2026-11-01", notes: "Closed reason: Rejected" }));
+    signedIn.mockResolvedValue(true);
+    expect(await actions.setReplyDate(form({ id: String(id), repliedOn: "2026-11-10" }))).toEqual({ repliedOn: "2026-11-10" });
+    expect(read(id)).toMatchObject({ stage: "closed", repliedOn: "2026-11-10", notes: "Closed reason: Rejected" });
+    expect(await actions.setReplyDate(form({ id: String(id), repliedOn: "" }))).toEqual({ repliedOn: null });
+    expect(read(id).repliedOn).toBeUndefined();
+  });
+
+  it("rejects a date in the future, before the application, or not a real day", async () => {
+    const { id } = withDb((db) => db.add({ ...base, stage: "closed", appliedOn: "2026-11-01" }));
+    signedIn.mockResolvedValue(true);
+    await expect(actions.setReplyDate(form({ id: String(id), repliedOn: "2026-12-04" }))).rejects.toThrow("future");
+    await expect(actions.setReplyDate(form({ id: String(id), repliedOn: "2026-10-31" }))).rejects.toThrow("before you applied");
+    await expect(actions.setReplyDate(form({ id: String(id), repliedOn: "2026-02-30" }))).rejects.toThrow("Unknown date.");
+    await expect(actions.setReplyDate(form({ id: String(id), repliedOn: "Nov 10" }))).rejects.toThrow("Unknown date.");
+    expect(read(id).repliedOn).toBeUndefined();
+    // The edges are allowed: the day you applied, and today.
+    expect(await actions.setReplyDate(form({ id: String(id), repliedOn: "2026-11-01" }))).toEqual({ repliedOn: "2026-11-01" });
+    expect(await actions.setReplyDate(form({ id: String(id), repliedOn: "2026-12-03" }))).toEqual({ repliedOn: "2026-12-03" });
+  });
+
+  it("rejects an unknown job and a job that was never applied to", async () => {
+    const { id } = withDb((db) => db.add({ ...base, stage: "saved" }));
+    signedIn.mockResolvedValue(true);
+    await expect(actions.setReplyDate(form({ id: "9999", repliedOn: "2026-11-10" }))).rejects.toThrow("Unknown job.");
+    await expect(actions.setReplyDate(form({ id: "-1", repliedOn: "2026-11-10" }))).rejects.toThrow("Unknown job.");
+    await expect(actions.setReplyDate(form({ id: String(id), repliedOn: "2026-11-10" }))).rejects.toThrow("not applied to");
+    expect(read(id).repliedOn).toBeUndefined();
   });
 });

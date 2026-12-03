@@ -1,5 +1,5 @@
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { isStale } from "@/lib/jobs/constants";
+import { isStale, REPLIED_STAGES } from "@/lib/jobs/constants";
 import { ADMISSIONS_NUDGE_DAYS } from "./admissions-rules";
 
 /**
@@ -17,7 +17,7 @@ export type Funnel = {
   sent: number;
   /** Sent in the last 30 days. */
   sentLast30: number;
-  /** Open and answered by a person: replied, interview or offer. Rejections are not counted. */
+  /** Sent and answered by a person at any point: in replied, interview or offer now, or closed with a reply date on record. Rejections alone are not counted. */
   replied: number;
   interviews: number;
   offers: number;
@@ -34,7 +34,8 @@ export type Funnel = {
 export function funnel(all: PipelineRecord[], today: string): Funnel {
   const past = ["applied", "replied", "interview", "offer"];
   const sentRecs = all.filter((j) => j.appliedOn || past.includes(j.stage));
-  const replied = all.filter((j) => ["replied", "interview", "offer"].includes(j.stage)).length;
+  // Ever answered: in a replied stage now, or a reply date was recorded before the job was closed.
+  const replied = sentRecs.filter((j) => REPLIED_STAGES.includes(j.stage) || Boolean(j.repliedOn)).length;
   const weekly: Funnel["weekly"] = [];
   for (let w = 7; w >= 0; w--) {
     const start = addDays(today, -7 * w - 6);
@@ -53,6 +54,16 @@ export function funnel(all: PipelineRecord[], today: string): Funnel {
     replyRate: sentRecs.length >= 10 ? replied / sentRecs.length : null,
     weekly,
   };
+}
+
+/** True when the application was sent: it has an applied date, or is past the applied stage. Same rule as the funnel. */
+export function wasSent(j: Pick<PipelineRecord, "stage" | "appliedOn">): boolean {
+  return Boolean(j.appliedOn) || ["applied", "replied", "interview", "offer"].includes(j.stage);
+}
+
+/** Closed applications that were sent and have no reply date on record. These are the ones the reply rate cannot see. */
+export function closedMissingReply(all: PipelineRecord[]): PipelineRecord[] {
+  return all.filter((j) => j.stage === "closed" && wasSent(j) && !j.repliedOn);
 }
 
 /** The words beside the weekly pace chart: this week, the 8-week average and the best week. */

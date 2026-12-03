@@ -45,7 +45,9 @@ function validate(p: Partial<PipelineInput>): void {
   }
 }
 
-const COLUMNS: Record<keyof PipelineInput, string> = {
+// postedOn and repliedOn are local-only for now: the hosted table has no such columns yet, so they are never written here.
+type HostedKey = Exclude<keyof PipelineInput, "postedOn" | "repliedOn">;
+const COLUMNS: Record<HostedKey, string> = {
   title: "title",
   company: "company",
   employerDomain: "employer_domain",
@@ -128,7 +130,7 @@ export function supabaseStores(client: SupabaseClient): Stores {
       const existing = await byKey(u, key);
       if (existing) return existing;
       const row: Row = { user_id: u, job_key: key };
-      for (const k of Object.keys(COLUMNS) as (keyof PipelineInput)[]) row[COLUMNS[k]] = input[k] ?? null;
+      for (const k of Object.keys(COLUMNS) as HostedKey[]) row[COLUMNS[k]] = input[k] ?? null;
       const { data, error } = await client.from("pipeline_items").insert(row).select("*").single();
       if (error) {
         // Two tabs adding the same posting at once: the unique (user_id, job_key) index lets one win.
@@ -161,7 +163,7 @@ export function supabaseStores(client: SupabaseClient): Stores {
         effective.nextFollowUp = addDays(applied, FOLLOW_UP_DAYS);
       }
       const set: Row = {};
-      for (const k of (Object.keys(effective) as (keyof PipelineInput)[]).filter((k) => Object.hasOwn(COLUMNS, k))) {
+      for (const k of (Object.keys(effective) as HostedKey[]).filter((k) => Object.hasOwn(COLUMNS, k))) {
         set[COLUMNS[k]] = effective[k] ?? null;
       }
       // Nothing to change (empty patch or only unknown keys): hand back the current row untouched.

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { dismissThread, undoDismiss } from "@/lib/dashboard/dismissed";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
+import { BOARD_SOURCE } from "@/lib/discovery/parse";
 import { closedReasonOf, type ClosedReason } from "@/lib/hosted/jobs-view";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { isClosedReason, isPipelineStage, stageChange } from "@/lib/jobs/stage-change";
@@ -51,6 +52,8 @@ export async function addToPipeline(formData: FormData): Promise<SaveResult> {
       postingUrl: url,
       source: "alert",
       stage: "saved",
+      // Only the board states when a role was posted. An alert or newsletter date is the email date, so it is not stored as one.
+      ...(source === BOARD_SOURCE && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { postedOn: date } : {}),
       notes: `Saved from ${source}${date ? ` (${date})` : ""}. Not applied. Employer domain not confirmed.`,
     });
   } finally {
@@ -101,6 +104,39 @@ export async function changeJobStage(formData: FormData): Promise<StageResult> {
     if (!job) throw new Error("Unknown job.");
     db.update(id, stageChange(job, stage, reason));
     return { stage, previous: job.stage, previousReason: job.stage === "closed" ? closedReasonOf(job.notes?.split("\n")[0]) : undefined };
+  } finally {
+    db.close();
+  }
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Records, changes or removes the date a person first wrote back about one application (owner only).
+ * Reads only `id` and `repliedOn`; an empty `repliedOn` removes the date. The date is a fact the owner states:
+ * it must be a real day, not in the future, and not before the application was sent. A job that was never sent
+ * cannot have a reply date.
+ */
+export async function setReplyDate(formData: FormData): Promise<{ repliedOn: string | null }> {
+  if (!(await isOwnerSignedIn())) throw new Error("Not authorized.");
+  const id = Number(formData.get("id"));
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Unknown job.");
+  const raw = String(formData.get("repliedOn") ?? "").trim();
+  if (raw && (!ISO_DAY.test(raw) || Number.isNaN(Date.parse(`${raw}T00:00:00Z`)) || new Date(`${raw}T00:00:00Z`).toISOString().slice(0, 10) !== raw)) {
+    throw new Error("Unknown date.");
+  }
+
+  const db = openPipeline();
+  try {
+    const job = db.list().find((j) => j.id === id);
+    if (!job) throw new Error("Unknown job.");
+    if (raw) {
+      if (!job.appliedOn && !["applied", "replied", "interview", "offer"].includes(job.stage)) throw new Error("This job was not applied to.");
+      if (raw > new Date().toISOString().slice(0, 10)) throw new Error("That date is in the future.");
+      if (job.appliedOn && raw < job.appliedOn) throw new Error("That date is before you applied.");
+    }
+    const saved = db.update(id, { repliedOn: raw || undefined });
+    return { repliedOn: saved.repliedOn ?? null };
   } finally {
     db.close();
   }

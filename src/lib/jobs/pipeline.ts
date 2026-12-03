@@ -1,7 +1,7 @@
 import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { addDays, FOLLOW_UP_DAYS, STALE_DAYS, STALE_STAGES } from "./constants";
+import { addDays, FOLLOW_UP_DAYS, REPLIED_STAGES, STALE_DAYS, STALE_STAGES } from "./constants";
 import { jobKey } from "./job-key";
 import { PIPELINE_STAGES, type PipelineRecord } from "./types";
 
@@ -32,6 +32,8 @@ const COLUMNS: Record<keyof Input, string> = {
   referralStatus: "referral_status",
   appliedOn: "applied_on",
   nextFollowUp: "next_follow_up",
+  postedOn: "posted_on",
+  repliedOn: "replied_on",
   notes: "notes",
 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -40,7 +42,7 @@ function validate(p: Patch): void {
   if (p.stage !== undefined && !PIPELINE_STAGES.includes(p.stage)) {
     throw new Error(`Unknown stage: expected one of ${PIPELINE_STAGES.join(", ")}.`);
   }
-  for (const k of ["appliedOn", "nextFollowUp"] as const) {
+  for (const k of ["appliedOn", "nextFollowUp", "postedOn", "repliedOn"] as const) {
     const v = p[k];
     if (v !== undefined && !ISO_DATE.test(v)) throw new Error(`${k} must be an ISO date (YYYY-MM-DD).`);
   }
@@ -63,6 +65,8 @@ function toRecord(r: Row): PipelineRecord {
     referralStatus: opt(r.referral_status) as PipelineRecord["referralStatus"],
     appliedOn: opt(r.applied_on),
     nextFollowUp: opt(r.next_follow_up),
+    postedOn: opt(r.posted_on),
+    repliedOn: opt(r.replied_on),
     notes: opt(r.notes),
     jobKey: (r.job_key ?? "") as string,
     createdAt: r.created_at as string,
@@ -84,7 +88,7 @@ export type Pipeline = {
 
 function migrate(db: DatabaseSync): void {
   const cols = (db.prepare("PRAGMA table_info(jobs)").all() as { name: string }[]).map((c) => c.name);
-  for (const [name, type] of [["job_key", "TEXT"], ["updated_at", "TEXT"]] as const) {
+  for (const [name, type] of [["job_key", "TEXT"], ["updated_at", "TEXT"], ["posted_on", "TEXT"], ["replied_on", "TEXT"]] as const) {
     if (cols.includes(name)) continue;
     try {
       db.exec(`ALTER TABLE jobs ADD COLUMN ${name} ${type}`);
@@ -115,7 +119,7 @@ export function openPipeline(file: string = DEFAULT_JOBS_PATH, opts: { now?: () 
     title TEXT NOT NULL, company TEXT NOT NULL, employer_domain TEXT NOT NULL,
     posting_url TEXT NOT NULL, description TEXT, source TEXT NOT NULL, stage TEXT NOT NULL,
     contact_name TEXT, contact_relationship TEXT, referral_status TEXT,
-    applied_on TEXT, next_follow_up TEXT, notes TEXT,
+    applied_on TEXT, next_follow_up TEXT, posted_on TEXT, replied_on TEXT, notes TEXT,
     created_at TEXT NOT NULL
   )`);
   migrate(db);
@@ -144,6 +148,10 @@ export function openPipeline(file: string = DEFAULT_JOBS_PATH, opts: { now?: () 
         const applied = patch.appliedOn ?? current.appliedOn ?? now().toISOString().slice(0, 10);
         if (patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = applied;
         effective.nextFollowUp = addDays(applied, FOLLOW_UP_DAYS);
+      }
+      // The first move into a replied stage records the reply date. It is a fact, so closing the job later keeps it.
+      if (patch.stage && REPLIED_STAGES.includes(patch.stage) && current.repliedOn === undefined && patch.repliedOn === undefined) {
+        effective.repliedOn = now().toISOString().slice(0, 10);
       }
       const keys = (Object.keys(effective) as (keyof Input)[]).filter((k) => Object.hasOwn(COLUMNS, k));
       const sets = [...keys.map((k) => `${COLUMNS[k]} = ?`), "updated_at = ?"];
