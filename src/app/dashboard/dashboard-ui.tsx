@@ -10,6 +10,7 @@ import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/ad
 import { closedMissingReply, followUpsDue, funnel, paceSummary, todayQueue, wasSent, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
+import type { GaMetric, GaReport } from "@/lib/dashboard/ga-report";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus } from "@/lib/dashboard/gmail";
 import type { NeedsAnswer } from "@/lib/dashboard/answered";
 import { DoneButton } from "./done-button";
@@ -279,7 +280,7 @@ function RepliesStrip({ mail, checkedAt, newestMail }: { mail: Loaded<MailItem[]
   );
 }
 
-const FAMILIES = ["UX Researcher", "UX Engineer", "Digital Product Designer"] as const;
+const FAMILIES = ["UX Researcher", "UX Engineer", "Digital Product Designer", "Bridge role"] as const;
 
 function host(url: string): string {
   try {
@@ -644,6 +645,73 @@ function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> 
   );
 }
 
+const GA_LABELS = [
+  ["activeUsers", "Active users"],
+  ["newUsers", "New users"],
+  ["avgEngagement", "Avg engagement time"],
+  ["events", "Events"],
+] as const;
+
+function GaReports({ reports }: { reports: Loaded<GaReport[]> }) {
+  const list = reports.data ?? [];
+  const latest = list[0];
+  if (!latest) return <Note>{reports.error ? `Google Analytics emails: ${reports.error}` : "No Google Analytics report emails in the last 180 days."}</Note>;
+  const stated = GA_LABELS.flatMap(([key, label]) => (latest.metrics[key] ? [[label, latest.metrics[key] as GaMetric] as const] : []));
+  return (
+    <>
+      <p className="text-sm text-[var(--muted)]">
+        {latest.period ? `Report for ${latest.period}` : "Latest report"} · email from {latest.date.slice(0, 10)}
+      </p>
+      {stated.length ? (
+        <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {stated.map(([label, m]) => (
+            <div key={label}>
+              <dt className="text-xs text-[var(--muted)]">{label}</dt>
+              <dd className="font-display text-2xl font-semibold leading-tight tracking-tight">{m.value}</dd>
+              <dd className="text-xs text-[var(--muted)]">{m.change ? `${m.change} vs previous period, per Google` : "Change not stated"}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <Note>This report email did not state the headline figures.</Note>
+      )}
+      {latest.pages.length ? (
+        <table className="mt-4 w-full text-left text-sm">
+          <caption className="sr-only">Pages in the latest Google Analytics report</caption>
+          <thead className="text-xs text-[var(--muted)]">
+            <tr>
+              <th scope="col" className="py-1 pr-3 font-normal">Page</th>
+              <th scope="col" className="py-1 pr-3 text-right font-normal">Views</th>
+              <th scope="col" className="py-1 pr-3 text-right font-normal">Active users</th>
+              <th scope="col" className="py-1 text-right font-normal">Bounce rate</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--glass-border)]">
+            {latest.pages.map((p, i) => (
+              <tr key={`${i}-${p.title}`}>
+                <th scope="row" className="py-1.5 pr-3 font-normal">{p.title}</th>
+                <td className="py-1.5 pr-3 text-right tabular-nums">{p.views.toLocaleString()}</td>
+                <td className="py-1.5 pr-3 text-right tabular-nums">{p.activeUsers.toLocaleString()}</td>
+                <td className="py-1.5 text-right tabular-nums">{p.bounceRate}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {list.length > 1 ? (
+        <ul className="mt-3 text-xs text-[var(--muted)]">
+          {list.slice(1, 13).map((r) => (
+            <li key={r.id}>
+              {r.period ?? r.date.slice(0, 10)}: {r.metrics.activeUsers ? `${r.metrics.activeUsers.value} active users` : "active users not stated"}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="mt-3 text-xs text-[var(--muted)]">Google sends only its top pages by email, so this is not the full list. Google Analytics and Vercel count visits differently and their numbers will not match.</p>
+    </>
+  );
+}
+
 function LinkedInApplications({ apps, today }: { apps: LinkedInApplication[]; today: string }) {
   const s = summarize(apps, today);
   const max = Math.max(1, ...s.months.map((m) => m.count));
@@ -977,6 +1045,8 @@ export type DashboardProps = {
   unlistedSchools: string[];
   keyDates: KeyDate[];
   liMail: Loaded<LinkedInMailStat[]>;
+  /** Google Analytics report emails, newest first. */
+  gaReports: Loaded<GaReport[]>;
   /** From LinkedIn's data export, if imported. */
   liApps: LinkedInApplication[] | null;
   alerts: Loaded<Discovery>;
@@ -998,7 +1068,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools, keyDates, liMail, liApps, alerts, stats, linkedin, pipeline, ranked, failures, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools, keyDates, liMail, gaReports, liApps, alerts, stats, linkedin, pipeline, ranked, failures, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const tracked = new Set(all.map((j) => j.jobKey));
   const newest = (dates: (string | undefined)[]) => dates.filter((d): d is string => Boolean(d)).toSorted().at(-1);
@@ -1139,6 +1209,9 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
       <Section id="audience" title="Who is finding you" subtitle="How many people visit your portfolio and see your LinkedIn posts, and what that suggests.">
         <Card title="Portfolio performance" emoji="👀" subtitle="Visits to hillaryesposito.com over the last 30 days, from Vercel." stamp={[["Checked", checkedAt], ["Latest day of data", newestVisit]]}>
           <Portfolio stats={stats} today={today} appliedOn={all.flatMap((j) => (j.appliedOn ? [j.appliedOn] : []))} />
+        </Card>
+        <Card title="Google Analytics report" emoji="📊" subtitle="Figures from Google's own report emails, copied as written and kept on this Mac. Nothing here is calculated by the hub." stamp={[["Checked", checkedAt], ["Newest report email", gaReports.data?.[0]?.date]]}>
+          <GaReports reports={gaReports} />
         </Card>
         <Card title="LinkedIn analytics" emoji="📈" subtitle="LinkedIn shares few numbers by email. A full export adds more." stamp={[["Checked", checkedAt], ["Newest analytics email", newestLi], ["Applications imported", liAppsAt]]}><LinkedIn data={linkedin} mail={liMail} apps={mergeApplied(liApps ?? [], all)} today={today} /></Card>
       </Section>

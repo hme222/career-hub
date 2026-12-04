@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { dismissThread, undoDismiss } from "@/lib/dashboard/dismissed";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
-import { BOARD_SOURCE } from "@/lib/discovery/parse";
+import { BOARD_SOURCE, COMPANY_SOURCE } from "@/lib/discovery/parse";
 import { closedReasonOf, type ClosedReason } from "@/lib/hosted/jobs-view";
 import { openPipeline } from "@/lib/jobs/pipeline";
 import { isClosedReason, isPipelineStage, stageChange } from "@/lib/jobs/stage-change";
@@ -52,8 +52,8 @@ export async function addToPipeline(formData: FormData): Promise<SaveResult> {
       postingUrl: url,
       source: "alert",
       stage: "saved",
-      // Only the board states when a role was posted. An alert or newsletter date is the email date, so it is not stored as one.
-      ...(source === BOARD_SOURCE && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { postedOn: date } : {}),
+      // Only the board and company careers pages state when a role was posted. An alert or newsletter date is the email date, so it is not stored as one.
+      ...((source === BOARD_SOURCE || source === COMPANY_SOURCE) && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { postedOn: date } : {}),
       notes: `Saved from ${source}${date ? ` (${date})` : ""}. Not applied. Employer domain not confirmed.`,
     });
   } finally {

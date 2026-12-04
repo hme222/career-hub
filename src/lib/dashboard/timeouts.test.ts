@@ -9,6 +9,7 @@ vi.mock("@/lib/security/token-store", () => ({
   saveRefreshToken: vi.fn(async () => {}),
 }));
 vi.mock("@/lib/discovery/board", () => ({ getBoardListings: vi.fn(async () => ({ listings: [], suspicious: 0 })) }));
+vi.mock("@/lib/discovery/companies", () => ({ getCompanyListings: vi.fn(async () => ({ listings: [], suspicious: 0 })) }));
 
 const gmail = await import("./gmail");
 const { getAdmissions } = await import("./admissions");

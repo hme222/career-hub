@@ -9,7 +9,9 @@ import { guardPostingText } from "@/lib/security/posting-guard";
  * counted but never shown. Pure functions; the Gmail fetch lives in gmail.ts.
  */
 
-export type RoleFamily = "UX Researcher" | "UX Engineer" | "Digital Product Designer";
+/** The three target roles, plus "Bridge role": adjacent work (instructional design, training, enablement, research or design operations, clinical operations) that the owner's background fits. */
+export type RoleFamily = "UX Researcher" | "UX Engineer" | "Digital Product Designer" | "Bridge role";
+export const BRIDGE_FAMILY = "Bridge role" satisfies RoleFamily;
 
 export type Employment = "full-time" | "interim";
 
@@ -56,11 +58,20 @@ const TOO_SENIOR = /\b(director|vice president|vp|head of|chief|principal|staff|
 /** The owner needs a full-time role. Contract, part-time, seasonal and freelance listings are kept as "interim" options and ranked below full-time ones. */
 const NOT_FULL_TIME = /\b(contract(or)?|part[- ]time|freelance|temporary|temp|seasonal|fixed[- ]term|per diem|consultant)\b/i;
 
+/**
+ * "Staff" in these two forms is not a level above the owner's range: a role
+ * hired at "Senior / Staff" takes seniors, and "Member of Design Staff" is one
+ * employer's name for a designer.
+ */
+const STAFF_NOT_A_LEVEL = /\b(senior|sr\.?)\s*(\/|or|to|-|–)\s*staff\b|\bstaff\s*(\/|or)\s*(senior|sr\.?)(?![\w])|\bmember of (the )?[\w ]{0,30}?\bstaff\b/gi;
+const BRIDGE = /\b(instructional|curriculum|learning( experience)?)\s+design(er)?\b|\btrain(er|ing)\s+(specialist|facilitator|coordinator|lead|manager|program manager)\b|\b(corporate|clinical|technical)\s+trainer\b|\blearning\s*(and|&)\s*development\b|\benablement\b|\b(research|design)\s+(operations|ops)\b|\bclinical\s+operations\b/i;
+
 export function roleFamily(title: string): RoleFamily | null {
-  if (TOO_SENIOR.test(title)) return null;
+  if (TOO_SENIOR.test(title.replace(STAFF_NOT_A_LEVEL, "senior"))) return null;
   if (/\b(ux|ui|design|prototyp\w*|front[- ]?end)\s+(engineer|developer)\b|\bdesign technologist\b|\bexperience engineer\b/i.test(title)) return "UX Engineer";
   if (/\b(ux|user experience|user|design|product|usability)\s+research(er)?\b|\bresearcher\b.*\b(ux|user|design|product)\b/i.test(title)) return "UX Researcher";
   if (/\b(ux|ui|user experience|product|interaction|service|digital|content)\b.{0,24}\bdesign(er)?\b/i.test(title)) return "Digital Product Designer";
+  if (BRIDGE.test(title)) return BRIDGE_FAMILY;
   return null;
 }
 
@@ -257,4 +268,63 @@ export function originalLinkFromBoardPage(html: string): string | null {
  */
 export function freshListings(listings: Listing[], today: string): Listing[] {
   return listings.filter((l) => !isPostingExpired(l.emailDate, today));
+}
+
+/** Roles read straight from an employer's own job board (see companies.ts). The date on these is the posting date the employer states. */
+export const COMPANY_SOURCE = "Company careers page";
+const BOARD_SLUG = /^[a-z0-9][a-z0-9_.-]{0,59}$/i;
+const rowsOf = (json: unknown): Record<string, unknown>[] => {
+  const jobs = json && typeof json === "object" ? (json as { jobs?: unknown }).jobs : null;
+  return Array.isArray(jobs) ? jobs.filter((r): r is Record<string, unknown> => Boolean(r) && typeof r === "object") : [];
+};
+const text = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/**
+ * A Greenhouse board's public job list. The link is built from the board name
+ * and the numeric job id, never taken from the response, and a role with no
+ * stated first-published date is left out (an "updated" date is not a posting date).
+ */
+export function parseGreenhouseBoard(json: unknown, company: string, slug: string): Parsed {
+  const listings: Listing[] = [];
+  const state = { suspicious: 0 };
+  if (!BOARD_SLUG.test(slug)) return { listings, suspicious: 0 };
+  for (const o of rowsOf(json)) {
+    const when = Date.parse(text(o.first_published));
+    if (!Number.isSafeInteger(o.id) || (o.id as number) <= 0 || !text(o.title) || Number.isNaN(when)) continue;
+    accept(listings, state, {
+      title: text(o.title),
+      company,
+      location: text((o.location as { name?: unknown } | null)?.name),
+      url: `https://job-boards.greenhouse.io/${slug}/jobs/${o.id as number}`,
+      source: COMPANY_SOURCE,
+      emailDate: new Date(when).toISOString(),
+    });
+  }
+  return { listings, suspicious: state.suspicious };
+}
+
+/** An Ashby board's public job list. Same rules: built link, stated publish date, unlisted roles skipped. */
+export function parseAshbyBoard(json: unknown, company: string, slug: string): Parsed {
+  const listings: Listing[] = [];
+  const state = { suspicious: 0 };
+  if (!BOARD_SLUG.test(slug)) return { listings, suspicious: 0 };
+  for (const o of rowsOf(json)) {
+    const id = text(o.id);
+    const when = Date.parse(text(o.publishedAt));
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || !text(o.title) || Number.isNaN(when) || o.isListed === false) continue;
+    const others = Array.isArray(o.secondaryLocations) ? o.secondaryLocations.map((s) => text((s as { location?: unknown } | null)?.location)) : [];
+    const places = [text(o.location), ...others].filter(Boolean).join("; ");
+    const remote = o.isRemote === true || /remote/i.test(text(o.workplaceType));
+    const country = text((o.address as { postalAddress?: { addressCountry?: unknown } } | null)?.postalAddress?.addressCountry);
+    accept(listings, state, {
+      title: text(o.title),
+      company,
+      location: `${places}${remote ? " (Remote)" : ""}${country ? `, ${country}` : ""}`,
+      url: `https://jobs.ashbyhq.com/${slug}/${id.toLowerCase()}`,
+      source: COMPANY_SOURCE,
+      emailDate: new Date(when).toISOString(),
+      type: text(o.employmentType) || undefined,
+    });
+  }
+  return { listings, suspicious: state.suspicious };
 }

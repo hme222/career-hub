@@ -20,9 +20,15 @@ export const FAMILY_CATEGORIES: Record<RoleFamily, JobCategory> = {
     name: "UX Engineer",
     description: "Design engineering and front-end UX roles.",
   },
+  "Bridge role": {
+    slug: "bridge-roles",
+    name: "Bridge role",
+    description: "Adjacent roles: instructional design, training, enablement, research or design operations, clinical operations.",
+  },
 };
 
-export const CATEGORIES: JobCategory[] = Object.values(FAMILY_CATEGORIES);
+/** The public board's areas are the three target roles; bridge roles are shown on the private dashboard only. */
+export const CATEGORIES: JobCategory[] = Object.values(FAMILY_CATEGORIES).filter((c) => c.slug !== "bridge-roles");
 
 function slugify(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

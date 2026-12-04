@@ -1,7 +1,10 @@
 import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { getBoardListings } from "@/lib/discovery/board";
-import { dedupeListings, freshListings, parseUxJobsWeekly, parseWellfound, roleFamily, type Listing, type Parsed } from "@/lib/discovery/parse";
+import { getCompanyListings } from "@/lib/discovery/companies";
+import { dedupeListings, freshListings, htmlToText, parseUxJobsWeekly, parseWellfound, roleFamily, type Listing, type Parsed } from "@/lib/discovery/parse";
+import { readGaHistory, saveGaReports } from "./ga-history";
+import { gaPeriodFromSubject, parseGaReport, type GaReport } from "./ga-report";
 import { loadRefreshToken, saveRefreshToken } from "@/lib/security/token-store";
 
 /**
@@ -423,8 +426,8 @@ const DISCOVERY_SOURCES: { q: string; max: number; parse: (html: string, date: s
  */
 export async function getDiscoveredJobs(): Promise<Discovery> {
   const token = await accessToken();
-  // The alerts and the board do not depend on the newsletters, so all three run at once.
-  const [fetched, alerts, board] = await Promise.all([
+  // The alerts, the board and the watched companies do not depend on the newsletters, so all four run at once.
+  const [fetched, alerts, board, companies] = await Promise.all([
     Promise.all(
       DISCOVERY_SOURCES.map(async (src) => {
         const list = await gmailJson<{ messages?: { id: string }[] }>(
@@ -442,6 +445,7 @@ export async function getDiscoveredJobs(): Promise<Discovery> {
     ),
     getAlertJobs().catch(() => [] as AlertJob[]),
     getBoardListings(new Date(), { waitMs: BOARD_WAIT_MS }).catch(() => ({ listings: [] as Listing[], suspicious: 0 })),
+    getCompanyListings(new Date(), { waitMs: BOARD_WAIT_MS }).catch(() => ({ listings: [] as Listing[], suspicious: 0 })),
   ]);
   const parsed = fetched.flat().filter((x): x is Parsed => x !== null);
   const fromAlerts: Listing[] = alerts.flatMap((a) => {
@@ -449,8 +453,8 @@ export async function getDiscoveredJobs(): Promise<Discovery> {
     return family ? [{ title: a.title, company: "", location: "", url: a.url, source: a.source, emailDate: a.emailDate, family, employment: "full-time" as const }] : [];
   });
   return {
-    jobs: freshListings(dedupeListings([...parsed.flatMap((p) => p.listings), ...fromAlerts, ...board.listings]), new Date().toISOString().slice(0, 10)),
-    suspicious: parsed.reduce((n, p) => n + p.suspicious, 0) + board.suspicious,
+    jobs: freshListings(dedupeListings([...parsed.flatMap((p) => p.listings), ...fromAlerts, ...board.listings, ...companies.listings]), new Date().toISOString().slice(0, 10)),
+    suspicious: parsed.reduce((n, p) => n + p.suspicious, 0) + board.suspicious + companies.suspicious,
     issues: parsed.length,
   };
 }
@@ -487,4 +491,51 @@ export async function getLinkedInMailStats(): Promise<LinkedInMailStat[]> {
     }),
   );
   return items.filter((x): x is LinkedInMailStat => x !== null).toSorted((a, b) => b.date.localeCompare(a.date));
+}
+
+/**
+ * Google Analytics performance-report emails for the portfolio, as Gmail has them now.
+ * Only mail from Google's own analytics address is read, and only the figures
+ * the email states are kept (see ga-report.ts).
+ */
+async function readGaReportsFromGmail(): Promise<GaReport[]> {
+  const token = await accessToken();
+  const list = await gmailJson<{ messages?: { id: string }[] }>(
+    `https://gmail.googleapis.com/gmail/v1/users/me/messages?${new URLSearchParams({
+      q: 'from:analytics-noreply@google.com subject:"performance report" newer_than:180d',
+      maxResults: "8",
+      includeSpamTrash: "true", // a report you deleted still has the numbers; the query matches one Google sender only
+    })}`,
+    token,
+    "Gmail Google Analytics",
+  );
+  const items = await Promise.all(
+    (list.messages ?? []).map(async ({ id }): Promise<GaReport | null> => {
+      const m = await gmailJsonOrNull<GmailMessage>(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, token);
+      if (!m) return null;
+      const header = (name: string) => m.payload?.headers?.find((x) => x.name.toLowerCase() === name)?.value ?? "";
+      // The search matched the sender; check the header too, so a forwarded or look-alike message is not read as a report.
+      if (!/<analytics-noreply@google\.com>\s*$|^analytics-noreply@google\.com$/i.test(header("from").trim())) return null;
+      const body = parseGaReport(htmlToText(htmlOf(m.payload)));
+      return body ? { id, date: new Date(Number(m.internalDate)).toISOString(), period: gaPeriodFromSubject(header("subject")), ...body } : null;
+    }),
+  );
+  return items.filter((x): x is GaReport => x !== null).toSorted((a, b) => b.date.localeCompare(a.date));
+}
+
+/**
+ * Every report the hub has ever read, newest first: what Gmail has now, added
+ * to the record saved on this Mac. If Gmail cannot be read, the saved record
+ * is shown on its own; if there is no saved record either, the error is passed on.
+ */
+export async function getGaReports(): Promise<GaReport[]> {
+  let fresh: GaReport[];
+  try {
+    fresh = await readGaReportsFromGmail();
+  } catch (e) {
+    const saved = await readGaHistory();
+    if (saved.length) return saved;
+    throw e;
+  }
+  return saveGaReports(fresh);
 }

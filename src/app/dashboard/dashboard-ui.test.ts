@@ -36,6 +36,7 @@ const baseProps = (o: Partial<DashboardProps> = {}): DashboardProps => ({
   unlistedSchools: [],
   keyDates: [],
   liMail: { data: [] },
+  gaReports: { data: [] },
   liApps: null,
   alerts: { data: { jobs: [], suspicious: 0, issues: 0 } },
   stats: null,

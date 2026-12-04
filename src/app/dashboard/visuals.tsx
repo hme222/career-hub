@@ -192,6 +192,7 @@ const FAMILY_BADGE: Record<string, string> = {
   "UX Researcher": "badge-mint",
   "UX Engineer": "badge-peach",
   "Digital Product Designer": "badge-lilac",
+  "Bridge role": "badge-pink",
 };
 
 export function FamilyBadge({ family }: { family: string }) {

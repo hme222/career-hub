@@ -6,7 +6,7 @@ import type { ProgramView } from "./programs-ui";
 import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
 import { getAdmissions } from "@/lib/dashboard/admissions";
 import { getNeedsAnswer, splitNeedsAnswer } from "@/lib/dashboard/answered";
-import { getDiscoveredJobs, getJobMail, getLinkedInMailStats, getNeedsMail, googleConfigured, mergeMail, ReauthRequired, type MailItem } from "@/lib/dashboard/gmail";
+import { getDiscoveredJobs, getGaReports, getJobMail, getLinkedInMailStats, getNeedsMail, googleConfigured, mergeMail, ReauthRequired, type MailItem } from "@/lib/dashboard/gmail";
 import { getLinkedInExport } from "@/lib/dashboard/linkedin";
 import { applicationsImportedAt, loadApplications } from "@/lib/dashboard/linkedin-applications";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
@@ -116,10 +116,11 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       () => ({ ranked: null, failed: true }),
     );
   });
-  const [mail, admissions, liMail, liApps, alerts, stats, linkedin, pipeline, needsResult, rankedResult] = await Promise.all([
+  const [mail, admissions, liMail, gaReports, liApps, alerts, stats, linkedin, pipeline, needsResult, rankedResult] = await Promise.all([
     mailP,
     load(() => getAdmissions(today)),
     load(() => getLinkedInMailStats()),
+    load(() => getGaReports()),
     loadApplications(),
     alertsP,
     vercelConfigured() ? load(() => getPortfolioStats()) : Promise.resolve(null),
@@ -165,6 +166,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       unlistedSchools={unlistedSchools}
       keyDates={keyDateList}
       liMail={liMail}
+      gaReports={gaReports}
       liApps={liApps}
       alerts={alerts}
       stats={stats}
