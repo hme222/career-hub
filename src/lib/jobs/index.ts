@@ -1,6 +1,7 @@
 import { getBoardListings, resolveOriginalLinks } from "@/lib/discovery/board";
 import { getPostings } from "@/lib/discovery/postings";
 import { CATEGORIES, listingsToJobs } from "./board-jobs";
+import { isPostingExpired } from "./constants";
 import type { Job, JobCategory, JobFilters } from "./types";
 
 /**
@@ -22,7 +23,9 @@ async function allJobs(): Promise<Job[]> {
     const originals = await resolveOriginalLinks(listings.map((l) => l.url)).catch(() => new Map<string, string>());
     const urls = listings.flatMap((l) => [originals.get(l.url), l.url].filter((u): u is string => Boolean(u)));
     const texts = await getPostings(urls, { max: 70, budgetMs: 8000 }).catch(() => new Map<string, string>());
-    return sortNewestFirst(listingsToJobs(listings, texts, originals));
+    const today = new Date().toISOString().slice(0, 10);
+    // Roles posted more than 30 days ago are left off the board.
+    return sortNewestFirst(listingsToJobs(listings, texts, originals)).filter((job) => !isPostingExpired(job.postedAt, today));
   } catch {
     return [];
   }

@@ -97,6 +97,10 @@ export type PipelineRecord = {
   appliedOn?: string;
   /** ISO date YYYY-MM-DD */
   nextFollowUp?: string;
+  /** ISO date YYYY-MM-DD the employer or board published the posting. Absent when not known; never guessed from the date it was saved. */
+  postedOn?: string;
+  /** ISO date YYYY-MM-DD a person first wrote back. A stored fact: it stays when the job is later closed. */
+  repliedOn?: string;
   notes?: string;
   /** Deterministic company+title key used to spot the same posting arriving twice. */
   jobKey: string;

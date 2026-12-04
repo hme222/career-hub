@@ -3,10 +3,11 @@ import { AskDock } from "./ask-dock";
 import { STAGE_LABEL } from "@/lib/programs/types";
 import { ProgramList, type ProgramView } from "./programs-ui";
 import { Card, FamilyBadge, SaveButton, ScoreMeter, Section, Stamp, StageBar, StatTile } from "./visuals";
+import { ReplyControl } from "./reply-control";
 import { StageControl } from "./stage-control";
 import { StageNoticeProvider } from "./stage-notice";
 import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/admissions-rules";
-import { followUpsDue, funnel, paceSummary, todayQueue, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
+import { closedMissingReply, followUpsDue, funnel, paceSummary, todayQueue, wasSent, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus } from "@/lib/dashboard/gmail";
@@ -151,7 +152,9 @@ function JobRow({ j, score, unrated, today }: { j: PipelineRecord; score?: Score
           {j.appliedOn ? ` · applied ${j.appliedOn}` : ""}
           {j.referralStatus === "referred" ? " · referral" : ""}
           {followUp ? (followUp <= today ? ` · follow-up due ${followUp}` : ` · follow up ${followUp}`) : ""}
+          {j.repliedOn && j.stage !== "closed" ? ` · replied ${j.repliedOn}` : ""}
         </p>
+        {j.stage === "closed" && wasSent(j) ? <ReplyControl id={j.id} title={j.title} repliedOn={j.repliedOn} appliedOn={j.appliedOn} today={today} /> : null}
         {score?.blockReason && (j.stage === "saved" || j.stage === "fit-checked") ? <p className="text-xs">{score.blockReason}</p> : null}
       </div>
       {score ? (
@@ -217,6 +220,7 @@ function Jobs({ all, scores, scoringFailed, pipelineFailed, today }: { all: Pipe
   const applied = all.filter((j) => j.stage === "applied").toSorted(newestApplied);
   const saved = all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").toSorted((a, b) => Number(a.stage === "saved") - Number(b.stage === "saved"));
   const closed = all.filter((j) => j.stage === "closed");
+  const missingReply = closedMissingReply(all).length;
   const kinds = new Set(saved.map((j) => unratedOf(j, scores.get(j.postingUrl), scoringFailed)).filter((k): k is Unrated => k !== null));
   const group = { scores, scoringFailed, today };
   return (
@@ -230,6 +234,11 @@ function Jobs({ all, scores, scoringFailed, pipelineFailed, today }: { all: Pipe
       <JobGroup title="Heard back" jobs={answered} {...group} />
       <JobGroup title="Applied, waiting" jobs={applied} {...group} />
       <JobGroup title="Saved" jobs={saved} {...group} />
+      {missingReply ? (
+        <p className="mt-6 text-xs text-[var(--muted)]">
+          {missingReply} closed {missingReply === 1 ? "application has" : "applications have"} no reply date. If a person wrote back before one closed, open Closed below and add the date so the reply rate counts it. Leave it empty when nobody replied.
+        </p>
+      ) : null}
       <JobGroup title="Closed (rejected, filled, or no reply)" jobs={closed} {...group} open={false} />
     </>
   );

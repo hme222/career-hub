@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { isClosedReason, isPipelineStage, stageChange } from "./stage-change";
 
 describe("stageChange", () => {
+  it("closes an expired saved job with the Posting expired reason and keeps its notes", () => {
+    expect(isClosedReason("expired")).toBe(true);
+    expect(stageChange({ stage: "saved", notes: "Saved from UX Jobs board (2026-10-01)." }, "closed", "expired")).toEqual({
+      stage: "closed",
+      notes: "Closed reason: Posting expired\nSaved from UX Jobs board (2026-10-01).",
+    });
+  });
   it("only changes the stage when no reason is involved and notes stay as they are", () => {
     expect(stageChange({ stage: "applied", notes: "Saved from LinkedIn." }, "interview")).toEqual({ stage: "interview" });
     expect(stageChange({ stage: "saved", notes: undefined }, "applied")).toEqual({ stage: "applied" });

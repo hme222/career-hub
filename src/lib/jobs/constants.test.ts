@@ -44,3 +44,39 @@ describe("isStale", () => {
     expect(isStale({ stage: "replied", updatedAt: "2026-05-25T00:00:00.000Z" }, today, 10)).toBe(false);
   });
 });
+
+import { expiredSaved, isPostingExpired, POSTING_MAX_AGE_DAYS } from "./constants";
+
+describe("isPostingExpired", () => {
+  // Worked by hand: November has 30 days, so 3 Nov to 3 Dec is exactly 30 days and 2 Nov to 3 Dec is 31.
+  const today = "2026-12-03";
+  it("keeps a posting that is exactly 30 days old and expires one that is 31", () => {
+    expect(POSTING_MAX_AGE_DAYS).toBe(30);
+    expect(isPostingExpired("2026-11-03", today)).toBe(false);
+    expect(isPostingExpired("2026-11-02", today)).toBe(true);
+  });
+  it("reads only the date part of a timestamp", () => {
+    expect(isPostingExpired("2026-11-03T23:59:00.000Z", today)).toBe(false);
+    expect(isPostingExpired("2026-11-02T00:00:01.000Z", today)).toBe(true);
+  });
+  it("never expires an unknown or unreadable date", () => {
+    expect(isPostingExpired(undefined, today)).toBe(false);
+    expect(isPostingExpired("", today)).toBe(false);
+    expect(isPostingExpired("not a date", today)).toBe(false);
+  });
+});
+
+describe("expiredSaved", () => {
+  const today = "2026-12-03";
+  it("returns only saved jobs with a stored posting date older than 30 days", () => {
+    const jobs = [
+      { id: 1, stage: "saved", postedOn: "2026-10-01" },
+      { id: 2, stage: "fit-checked", postedOn: "2026-11-02" },
+      { id: 3, stage: "saved", postedOn: "2026-11-20" },
+      { id: 4, stage: "saved" },
+      { id: 5, stage: "applied", postedOn: "2026-09-01" },
+      { id: 6, stage: "closed", postedOn: "2026-09-01" },
+    ] as const;
+    expect(expiredSaved([...jobs], today).map((j) => j.id)).toEqual([1, 2]);
+  });
+});

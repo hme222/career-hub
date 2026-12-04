@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { followUpsDue, funnel, keyDates, paceSummary, todayQueue } from "./overview";
+import { closedMissingReply, followUpsDue, funnel, keyDates, paceSummary, todayQueue, wasSent } from "./overview";
 
 describe("paceSummary", () => {
   const weeks = (counts: number[]) => counts.map((count, i) => ({ weekStart: `2026-10-${String(i + 1).padStart(2, "0")}`, count }));
@@ -25,6 +25,29 @@ describe("funnel", () => {
     expect(f.replyRate).toBeNull();
     const many = [...Array.from({ length: 9 }, () => rec({ stage: "closed", appliedOn: "2026-05-01" })), rec({ stage: "replied", appliedOn: "2026-06-01" })];
     expect(funnel(many, today).replyRate).toBe(0.1);
+  });
+  it("still counts a reply after the job is closed, and never counts a closed job with no reply date", () => {
+    // Worked by hand: 10 sent. Answered at some point: 1 in interview now + 1 closed with a reply date = 2. Rate 2 / 10 = 0.2.
+    const jobs = [
+      ...Array.from({ length: 7 }, (_, i) => rec({ id: i + 1, stage: "applied", appliedOn: "2026-11-01" })),
+      rec({ id: 8, stage: "interview", appliedOn: "2026-10-01" }),
+      rec({ id: 9, stage: "closed", appliedOn: "2026-09-01", repliedOn: "2026-09-10" }),
+      rec({ id: 10, stage: "closed", appliedOn: "2026-09-01" }),
+    ];
+    const f = funnel(jobs, today);
+    expect(f.sent).toBe(10);
+    expect(f.replied).toBe(2);
+    expect(f.replyRate).toBeCloseTo(0.2);
+    expect(f.waiting).toBe(7);
+    expect(f.closed).toBe(2);
+  });
+  it("ignores a reply date on a job that was never sent", () => {
+    const jobs = [
+      ...Array.from({ length: 10 }, (_, i) => rec({ id: i + 1, stage: "applied", appliedOn: "2026-11-01" })),
+      rec({ id: 11, stage: "closed", repliedOn: "2026-09-10" }),
+    ];
+    expect(funnel(jobs, today).replied).toBe(0);
+    expect(funnel(jobs, today).replyRate).toBe(0);
   });
   it("does not count saved jobs as sent", () => {
     expect(funnel([rec({ stage: "saved" }), rec({ stage: "fit-checked" })], today)).toMatchObject({ sent: 0, saved: 2 });
@@ -109,5 +132,21 @@ describe("followUpsDue", () => {
   it("lists the most overdue first", () => {
     const all = [rec({ id: 1, stage: "applied", nextFollowUp: "2026-11-17", updatedAt: "2026-11-07" }), rec({ id: 2, stage: "applied", nextFollowUp: "2026-11-12", updatedAt: "2026-11-02" })];
     expect(followUpsDue(all, today).map((j) => j.id)).toEqual([2, 1]);
+  });
+});
+
+describe("closedMissingReply", () => {
+  it("lists only closed jobs that were sent and have no reply date", () => {
+    // Worked by hand: ids 1 and 2 qualify. 3 has a reply date, 4 was never sent, 5 is still open.
+    const jobs = [
+      rec({ id: 1, stage: "closed", appliedOn: "2026-09-01" }),
+      rec({ id: 2, stage: "closed", appliedOn: "2026-10-01" }),
+      rec({ id: 3, stage: "closed", appliedOn: "2026-09-01", repliedOn: "2026-09-10" }),
+      rec({ id: 4, stage: "closed" }),
+      rec({ id: 5, stage: "applied", appliedOn: "2026-11-01" }),
+    ];
+    expect(closedMissingReply(jobs).map((j) => j.id)).toEqual([1, 2]);
+    expect(wasSent(jobs[3])).toBe(false);
+    expect(wasSent(jobs[4])).toBe(true);
   });
 });

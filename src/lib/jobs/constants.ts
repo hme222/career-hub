@@ -11,6 +11,12 @@ export const STALE_DAYS = 60;
 /** Open applications: only these stages can go stale. */
 export const STALE_STAGES: readonly PipelineStage[] = ["applied", "replied", "interview"];
 
+/** A posting older than this many days is treated as expired: hidden from job lists, and a saved job is closed. */
+export const POSTING_MAX_AGE_DAYS = 30;
+
+/** Stages that mean a person wrote back. A rejection is a closed job, not a reply. */
+export const REPLIED_STAGES: readonly PipelineStage[] = ["replied", "interview", "offer"];
+
 const DAY_MS = 86_400_000;
 
 export function addDays(iso: string, days: number): string {
@@ -26,4 +32,21 @@ export function daysUntilFollowUp(item: { nextFollowUp?: string | null }, today:
 /** An open application (applied, replied, interview) with no change for `days` days, judged on the date part of `updatedAt`. */
 export function isStale(item: { stage: PipelineStage; updatedAt: string }, today: string, days: number = STALE_DAYS): boolean {
   return STALE_STAGES.includes(item.stage) && item.updatedAt.slice(0, 10) <= addDays(today, -days);
+}
+
+/**
+ * True when the posting date is known and more than `days` days before `today` (both ISO dates; only the date part is read).
+ * An unknown or unreadable date is never expired: a missing fact is not evidence that a posting is old.
+ */
+export function isPostingExpired(postedOn: string | undefined | null, today: string, days: number = POSTING_MAX_AGE_DAYS): boolean {
+  if (!postedOn) return false;
+  const posted = Date.parse(`${postedOn.slice(0, 10)}T00:00:00Z`);
+  const now = Date.parse(`${today.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(posted) || Number.isNaN(now)) return false;
+  return Math.round((now - posted) / DAY_MS) > days;
+}
+
+/** Saved jobs (saved or fit-checked, never applied to) whose stored posting date has expired. Jobs with no posting date are left alone. */
+export function expiredSaved<T extends { stage: PipelineStage; postedOn?: string }>(records: T[], today: string): T[] {
+  return records.filter((j) => (j.stage === "saved" || j.stage === "fit-checked") && isPostingExpired(j.postedOn, today));
 }

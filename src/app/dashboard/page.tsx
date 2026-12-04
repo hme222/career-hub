@@ -18,7 +18,9 @@ import { listPackets } from "@/lib/packets/packets";
 import { splitPackets } from "@/lib/packets/status";
 import { keyDates } from "@/lib/dashboard/overview";
 import { loadPrograms, matchesSchool } from "@/lib/programs/store";
+import { expiredSaved } from "@/lib/jobs/constants";
 import { openPipeline } from "@/lib/jobs/pipeline";
+import { stageChange } from "@/lib/jobs/stage-change";
 import { readProfile } from "@/lib/profile/store";
 import { checkSessionSecret } from "@/lib/security/env-check";
 import { getPortfolioStats, vercelConfigured } from "@/lib/dashboard/vercel";
@@ -82,6 +84,8 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   const pipelineP = load(async (): Promise<PipelineData> => {
     const db = openPipeline();
     try {
+      // A saved job whose stored posting date is more than 30 days old is closed as "Posting expired". Jobs with no posting date are left alone.
+      for (const job of expiredSaved(db.list(), today)) db.update(job.id, stageChange(job, "closed", "expired"));
       return { all: db.list(), stale: db.stale(today) };
     } finally {
       db.close();

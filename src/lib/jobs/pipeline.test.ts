@@ -20,6 +20,46 @@ beforeEach(async () => {
 afterEach(() => db.close());
 
 describe("pipeline", () => {
+  it("records the reply date on the first move into a replied stage and keeps it when the job is closed", () => {
+    const clock = openPipeline(file, { now: () => new Date("2026-12-03T15:00:00Z") });
+    try {
+      const r = clock.add({ ...base });
+      expect(r.repliedOn).toBeUndefined();
+      clock.update(r.id, { stage: "applied", appliedOn: "2026-11-20" });
+      expect(clock.update(r.id, { stage: "replied" }).repliedOn).toBe("2026-12-03");
+      expect(clock.update(r.id, { stage: "interview" }).repliedOn).toBe("2026-12-03");
+      expect(clock.update(r.id, { stage: "closed" })).toMatchObject({ stage: "closed", repliedOn: "2026-12-03" });
+    } finally {
+      clock.close();
+    }
+  });
+  it("keeps a reply date that is given explicitly, and stores a posting date", () => {
+    const r = db.add({ ...base, postedOn: "2026-11-10" });
+    expect(r.postedOn).toBe("2026-11-10");
+    expect(db.update(r.id, { stage: "replied", repliedOn: "2026-11-25" }).repliedOn).toBe("2026-11-25");
+    expect(() => db.update(r.id, { postedOn: "Nov 10" })).toThrow(/ISO date/);
+    expect(() => db.update(r.id, { repliedOn: "yesterday" })).toThrow(/ISO date/);
+  });
+  it("adds the new columns to a database created before they existed, without touching existing rows", () => {
+    const old = path.join(path.dirname(file), "old.sqlite");
+    const raw = new DatabaseSync(old);
+    raw.exec(`CREATE TABLE jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, company TEXT NOT NULL, employer_domain TEXT NOT NULL,
+      posting_url TEXT NOT NULL, description TEXT, source TEXT NOT NULL, stage TEXT NOT NULL, contact_name TEXT, contact_relationship TEXT,
+      referral_status TEXT, applied_on TEXT, next_follow_up TEXT, notes TEXT, created_at TEXT NOT NULL)`);
+    raw.exec(`INSERT INTO jobs (title, company, employer_domain, posting_url, source, stage, applied_on, created_at)
+      VALUES ('Designer', 'Acme', 'acme.com', 'https://acme.com/j', 'manual', 'closed', '2026-06-01', '2026-06-01T00:00:00.000Z')`);
+    raw.close();
+    const migrated = openPipeline(old);
+    try {
+      const [job] = migrated.list();
+      expect(job).toMatchObject({ title: "Designer", stage: "closed", appliedOn: "2026-06-01" });
+      expect(job.postedOn).toBeUndefined();
+      expect(job.repliedOn).toBeUndefined();
+      expect(migrated.update(job.id, { repliedOn: "2026-06-12" }).repliedOn).toBe("2026-06-12");
+    } finally {
+      migrated.close();
+    }
+  });
   it("adds, lists and updates a record", () => {
     const r = db.add({ ...base, contactName: "Sam Lee", referralStatus: "asked" });
     expect(r.id).toBeGreaterThan(0);

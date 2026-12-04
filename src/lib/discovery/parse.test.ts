@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedupeListings, htmlToText, locationOk, parseBoardCards, parseBoardFeed, parseUxJobsWeekly, parseWellfound, roleFamily } from "./parse";
+import { dedupeListings, freshListings, htmlToText, locationOk, parseBoardCards, parseBoardFeed, parseUxJobsWeekly, parseWellfound, roleFamily } from "./parse";
 
 const UX = `<div>
 <p>#NewYorkCity, NY &#127482;&#127480;</p>
@@ -141,5 +141,14 @@ describe("parseBoardFeed", () => {
   it("returns nothing for something that is not a feed", () => {
     expect(parseBoardFeed("nope").listings).toEqual([]);
     expect(parseBoardFeed({ jobs: [null, 3, { title: "UX Designer" }] }).listings).toEqual([]);
+  });
+});
+
+describe("freshListings", () => {
+  // Worked by hand against 3 Dec 2026: 3 Nov is 30 days back (kept), 2 Nov is 31 (dropped).
+  const at = (emailDate: string) => ({ title: "Product Designer", company: "Acme", location: "", url: `https://acme.com/${emailDate}`, source: "UX Jobs board", emailDate, family: "Digital Product Designer", employment: "full-time" }) as Parameters<typeof freshListings>[0][number];
+  it("drops listings dated more than 30 days ago and keeps undated ones", () => {
+    const kept = freshListings([at("2026-12-01T09:00:00.000Z"), at("2026-11-03T09:00:00.000Z"), at("2026-11-02T09:00:00.000Z"), at("2026-08-15T09:00:00.000Z"), at("")], "2026-12-03");
+    expect(kept.map((l) => l.emailDate)).toEqual(["2026-12-01T09:00:00.000Z", "2026-11-03T09:00:00.000Z", ""]);
   });
 });

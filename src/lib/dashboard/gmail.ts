@@ -1,7 +1,7 @@
 import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { getBoardListings } from "@/lib/discovery/board";
-import { dedupeListings, parseUxJobsWeekly, parseWellfound, roleFamily, type Listing, type Parsed } from "@/lib/discovery/parse";
+import { dedupeListings, freshListings, parseUxJobsWeekly, parseWellfound, roleFamily, type Listing, type Parsed } from "@/lib/discovery/parse";
 import { loadRefreshToken, saveRefreshToken } from "@/lib/security/token-store";
 
 /**
@@ -449,7 +449,7 @@ export async function getDiscoveredJobs(): Promise<Discovery> {
     return family ? [{ title: a.title, company: "", location: "", url: a.url, source: a.source, emailDate: a.emailDate, family, employment: "full-time" as const }] : [];
   });
   return {
-    jobs: dedupeListings([...parsed.flatMap((p) => p.listings), ...fromAlerts, ...board.listings]),
+    jobs: freshListings(dedupeListings([...parsed.flatMap((p) => p.listings), ...fromAlerts, ...board.listings]), new Date().toISOString().slice(0, 10)),
     suspicious: parsed.reduce((n, p) => n + p.suspicious, 0) + board.suspicious,
     issues: parsed.length,
   };

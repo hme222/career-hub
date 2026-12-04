@@ -21,7 +21,7 @@ export const STAGE_LABELS: Record<PipelineStage, string> = {
 export const STAGE_FILTER_LABELS: Record<StageFilter, string> = { active: "Active", closed: "Closed", all: "All" };
 export const SOURCE_LABELS: Record<Source, string> = { manual: "Pasted by me", email: "From email", alert: "From an alert", site: "From a site" };
 
-export const CLOSED_REASONS = { rejected: "Rejected", withdrawn: "I withdrew", filled: "Position filled", other: "Other" } as const;
+export const CLOSED_REASONS = { rejected: "Rejected", withdrawn: "I withdrew", filled: "Position filled", expired: "Posting expired", other: "Other" } as const;
 export type ClosedReason = keyof typeof CLOSED_REASONS;
 const CLOSED_PREFIX = "Closed reason: ";
 
