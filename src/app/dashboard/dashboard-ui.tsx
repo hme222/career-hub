@@ -12,6 +12,7 @@ import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-men
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { GaMetric, GaReport } from "@/lib/dashboard/ga-report";
 import type { Discovery, LinkedInMailStat, MailItem, MailStatus } from "@/lib/dashboard/gmail";
+import { packetsNeedingYou } from "@/lib/packets/status";
 import type { NeedsAnswer } from "@/lib/dashboard/answered";
 import { DoneButton } from "./done-button";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
@@ -1047,6 +1048,14 @@ function KeyDates({ dates, programs, today }: { dates: KeyDate[]; programs: Prog
   );
 }
 
+/** The hub's own scores for the posting a packet was written for, so both signals sit side by side. Null when that posting is not scored. */
+export function hubRating(posting: string | null | undefined, ranked: { all: { url: string; score: number; fit: number }[] } | null): string | null {
+  if (!posting || !ranked) return null;
+  const clean = (u: string) => u.split(/[?#]/)[0].replace(/\/+$/, "").toLowerCase();
+  const hit = ranked.all.find((r) => clean(r.url) === clean(posting));
+  return hit ? `The hub rates this ${hit.score}/5 for a reply and ${hit.fit}/5 for fit.` : null;
+}
+
 export type DashboardProps = {
   mail: Loaded<MailItem[]>;
   /** Offer and interview emails still waiting on you, and the ones you answered or marked Done. */
@@ -1072,7 +1081,7 @@ export type DashboardProps = {
   staleNotes?: string[];
   firstName: string;
   /** Application packets ready to review. */
-  packets: { slug: string; title: string; verdictLabel: string }[];
+  packets: { slug: string; title: string; verdictLabel: string; verdictLine?: string; posting?: string | null }[];
   /** When this page loaded its live data (ISO). */
   checkedAt: string;
   /** When .data/linkedin-applications.json was last imported (ISO), if it exists. */
@@ -1100,7 +1109,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
     keyDates,
     quiet: stale.length,
     followUps: followUpsDue(all, today),
-    packetsReady: packets.length,
+    packetsReady: packetsNeedingYou(packets).length,
     today,
   });
   const todayStatus = todayState(queue, failures);
@@ -1201,9 +1210,13 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
           <Card id="packets" title="Ready to review before you apply" emoji="📝" subtitle="A fit read, a cover letter, and a resume for each. Drafts only; nothing is sent.">
             <ul className="divide-y divide-[var(--glass-border)]">
               {packets.map((p) => (
-                <li key={p.slug} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <a href={`/packets#${p.slug}`} className="font-medium hover:underline">{p.title}</a>
-                  <span className="badge badge-neutral">{p.verdictLabel} fit</span>
+                <li key={p.slug} className="py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <a href={`/packets#${p.slug}`} className="font-medium hover:underline">{p.title}</a>
+                    <span className="badge badge-neutral">{p.verdictLabel} fit</span>
+                  </div>
+                  {p.verdictLine ? <p className="mt-1 text-sm text-[var(--muted)]">{p.verdictLine}</p> : null}
+                  {hubRating(p.posting, ranked) ? <p className="mt-1 text-xs text-[var(--muted)]">{hubRating(p.posting, ranked)}</p> : null}
                 </li>
               ))}
             </ul>

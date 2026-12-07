@@ -19,3 +19,12 @@ export function splitPackets<P extends { pipelineId: string | null }>(packets: P
   }
   return { review, applied };
 }
+
+/**
+ * Packets worth a place on Today. A packet whose own verdict is "Stretch"
+ * says to expect silence, so it stays listed but does not count as something
+ * that needs you today.
+ */
+export function packetsNeedingYou<P extends { verdictLabel: string }>(packets: P[]): P[] {
+  return packets.filter((p) => p.verdictLabel !== "Stretch");
+}

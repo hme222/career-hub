@@ -286,3 +286,17 @@ describe("staleNotesFor", () => {
     expect(notes[0]).toContain("Gmail list did not answer within 10 seconds");
   });
 });
+
+describe("hubRating", () => {
+  const ranked = { all: [{ url: "https://jobs.ashbyhq.com/pureapp/59b9?utm=x", score: 1, fit: 1 }] };
+  it("shows the hub's own scores for the packet's posting, ignoring query strings and trailing slashes", async () => {
+    const { hubRating } = await import("./dashboard-ui");
+    expect(hubRating("https://jobs.ashbyhq.com/pureapp/59b9/", ranked)).toBe("The hub rates this 1/5 for a reply and 1/5 for fit.");
+  });
+  it("says nothing when the posting is not scored or there is no posting", async () => {
+    const { hubRating } = await import("./dashboard-ui");
+    expect(hubRating("https://example.com/x", ranked)).toBeNull();
+    expect(hubRating(null, ranked)).toBeNull();
+    expect(hubRating("https://jobs.ashbyhq.com/pureapp/59b9", null)).toBeNull();
+  });
+});

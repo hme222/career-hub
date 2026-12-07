@@ -188,7 +188,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       failures={failures}
       staleNotes={staleNotes}
       firstName={firstName}
-      packets={splitPackets(await listPackets(), all).review.map((p) => ({ slug: p.slug, title: p.title, verdictLabel: p.verdictLabel }))}
+      packets={splitPackets(await listPackets(), all).review.map((p) => ({ slug: p.slug, title: p.title, verdictLabel: p.verdictLabel, verdictLine: p.verdictLine, posting: p.posting }))}
       today={today}
       checkedAt={new Date().toISOString()}
       liAppsAt={await applicationsImportedAt()}
