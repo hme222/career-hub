@@ -76,15 +76,36 @@ const isTimeout = (e: unknown): boolean =>
  * GET a Gmail API address and parse the JSON, inside GOOGLE_TIMEOUT_MS. Throws
  * a short, readable error on a timeout or an error status; never echoes the body.
  */
+let inFlight = 0;
+
+/** What a timeout log line says. Path only: the query string can hold search terms from the mailbox. */
+export function timeoutLogLine(url: string, ms: number, others: number, elapsedMs: number): string {
+  let where = "unknown";
+  try {
+    where = new URL(url).pathname;
+  } catch {
+    // keep "unknown"
+  }
+  return `[gmail] timed out: ${where} after ${elapsedMs}ms (limit ${ms}ms), ${others} other Gmail request${others === 1 ? "" : "s"} in flight`;
+}
+
 export async function gmailJson<T = unknown>(url: string, token: string, label = "Gmail", ms = GOOGLE_TIMEOUT_MS): Promise<T> {
+  const started = Date.now();
+  inFlight++;
   try {
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(ms) });
     if (res.status === 401) forgetAccessToken(); // the next load asks Google for a fresh one
     if (!res.ok) throw new Error(`${label} error ${res.status}`);
     return (await res.json()) as T;
   } catch (e) {
-    if (isTimeout(e)) throw new Error(`${label} did not answer within ${Math.round(ms / 1000)} seconds`);
+    if (isTimeout(e)) {
+      // Server log only, so the page's messages stay as they are. Shows whether stalls come when many requests run at once.
+      console.warn(timeoutLogLine(url, ms, inFlight - 1, Date.now() - started));
+      throw new Error(`${label} did not answer within ${Math.round(ms / 1000)} seconds`);
+    }
     throw e;
+  } finally {
+    inFlight--;
   }
 }
 

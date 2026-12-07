@@ -135,3 +135,18 @@ describe("loaders fall back instead of hanging", () => {
     expect(r.open.map((m) => m.id)).toEqual(["a"]);
   });
 });
+
+describe("timeoutLogLine", () => {
+  it("names the path and the number of other requests, and leaves out the query", () => {
+    const line = gmail.timeoutLogLine("https://gmail.googleapis.com/gmail/v1/users/me/messages?q=from:secret%40x.com", 10000, 3, 10012);
+    expect(line).toBe("[gmail] timed out: /gmail/v1/users/me/messages after 10012ms (limit 10000ms), 3 other Gmail requests in flight");
+    expect(line).not.toContain("secret");
+  });
+  it("is logged when a request times out, and the page message is unchanged", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn(timedOut));
+    await expect(gmail.gmailJson("https://gmail.googleapis.com/gmail/v1/users/me/profile", "t")).rejects.toThrow("Gmail did not answer within 10 seconds");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("timed out: /gmail/v1/users/me/profile"));
+    warn.mockRestore();
+  });
+});
