@@ -300,3 +300,12 @@ describe("hubRating", () => {
     expect(hubRating("https://jobs.ashbyhq.com/pureapp/59b9", null)).toBeNull();
   });
 });
+
+describe("staleNeedsReconnect", () => {
+  it("is true when a stale card failed with a 401, false for a timeout", async () => {
+    const { staleNeedsReconnect } = await import("./dashboard-ui");
+    expect(staleNeedsReconnect(["Job emails: showing the copy from Dec 7. Gmail list error 401"])).toBe(true);
+    expect(staleNeedsReconnect(["Job emails: showing the copy from Dec 7. Gmail list did not answer within 10 seconds"])).toBe(false);
+    expect(staleNeedsReconnect([])).toBe(false);
+  });
+});

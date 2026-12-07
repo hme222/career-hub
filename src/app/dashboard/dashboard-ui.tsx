@@ -28,6 +28,11 @@ import { couldNotCheck, jobsForYouState, todayHeadline, todayState, type Source,
 
 export type Loaded<T> = { data?: T; error?: string; reauth?: boolean; staleAt?: string; staleReason?: string };
 
+/** A 401 means Google rejected the sign-in, which reloading will not fix. */
+export function staleNeedsReconnect(notes: string[]): boolean {
+  return notes.some((n) => /\b401\b/.test(n));
+}
+
 /** One plain line per card that is showing its last good copy because the source did not answer. */
 export function staleNotesFor(cards: [string, Loaded<unknown>][]): string[] {
   return cards.flatMap(([name, c]) => (c.staleAt ? [`${name}: showing the copy from ${new Date(c.staleAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. ${c.staleReason ?? "The source did not answer."}`] : []));
@@ -1143,6 +1148,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
           <p className="font-medium">Some cards are showing an older copy because the source did not answer.</p>
           <ul className="mt-1 list-disc pl-5">{staleNotes.map((n) => <li key={n}>{n}</li>)}</ul>
           <a href="/dashboard" className="mt-1 inline-block font-medium underline">Reload</a>
+          {staleNeedsReconnect(staleNotes) ? <Reconnect /> : null}
         </div>
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
