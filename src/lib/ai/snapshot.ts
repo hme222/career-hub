@@ -1,6 +1,7 @@
 import type { LinkedInMailStat, MailItem } from "@/lib/dashboard/gmail";
 import type { LinkedInApplication } from "@/lib/dashboard/linkedin-applications";
 import { summarize } from "@/lib/dashboard/linkedin-applications";
+import { funnel } from "@/lib/dashboard/overview";
 import { caseStudyShare, channels } from "@/lib/dashboard/portfolio-insight";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
 import type { Scored } from "@/lib/discovery/score";
@@ -32,8 +33,21 @@ export type SnapshotInput = {
 
 export function buildSnapshot(i: SnapshotInput): Record<string, unknown> {
   const p = i.portfolio;
+  const f = funnel(i.pipeline, i.today);
   return {
     today: i.today,
+    // Counted by code over the whole pipeline (the list below is cut at 80), so the model quotes a figure instead of counting.
+    counts: {
+      sent: f.sent,
+      sentLast30: f.sentLast30,
+      answeredByAPerson: f.replied,
+      interviews: f.interviews,
+      offers: f.offers,
+      waiting: f.waiting,
+      closed: f.closed,
+      saved: f.saved,
+      replyRatePercent: f.replyRate === null ? null : Math.round(f.replyRate * 100),
+    },
     pipeline: i.pipeline.slice(0, 80).map((j) => ({
       title: cap(j.title),
       company: cap(j.company, 80),

@@ -77,6 +77,20 @@ describe("buildSnapshot", () => {
     expect(text).not.toContain("Reason four");
   });
 
+  it("carries counts computed by code, over the whole pipeline", () => {
+    // One job, applied 2026-11-03, today 2026-11-17 (14 days): sent 1, last 30 days 1, waiting 1, everything else 0.
+    expect(snap.counts).toEqual({ sent: 1, sentLast30: 1, answeredByAPerson: 0, interviews: 0, offers: 0, waiting: 1, closed: 0, saved: 0, replyRatePercent: null });
+  });
+
+  it("counts jobs beyond the 80 it lists, so Claude never has to count a cut-off list", () => {
+    const many = Array.from({ length: 90 }, (_, i) => ({ ...job, id: i + 1 }) as PipelineRecord);
+    const big = buildSnapshot({ today: "2026-11-17", pipeline: many, mail: [], ranked: null, portfolio: null, linkedInStat: null, linkedInApps: null, missingProfileFields: [], packets: [] });
+    expect((big.pipeline as unknown[]).length).toBe(80);
+    expect((big.counts as { sent: number }).sent).toBe(90);
+    // 90 sent is at least 10, so the rate shows: 0 answered of 90 is 0%.
+    expect((big.counts as { replyRatePercent: number }).replyRatePercent).toBe(0);
+  });
+
   it("only says whether there was a referral, not who", () => {
     expect(text).toContain('"hadReferral":true');
   });

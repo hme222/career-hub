@@ -983,6 +983,10 @@ function Kpis({ f, headline, applicationsOnLinkedIn, failed }: { f: Funnel; head
           Counted from your pipeline stages. A real reply is a person writing back (replied, interview or offer); rejections are not counted as replies, and the rate appears once 10 are sent.
           {applicationsOnLinkedIn ? ` Your ${applicationsOnLinkedIn} LinkedIn applications since 2017 have no outcome data, so they are not in the rate.` : ""}
         </p>
+        <p className="mt-2 text-xs">
+          <a className="underline" href="/dashboard/report" download>Download this week&rsquo;s report (Markdown)</a>
+          <span className="text-[var(--muted)]"> Same counts as above, plus anything stale. Made by code from your pipeline; no notes, contacts or links.</span>
+        </p>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { aiConfigured, askClaude, type Turn } from "@/lib/ai/ask-claude";
 import { buildSnapshot } from "@/lib/ai/snapshot";
+import { numberNote, unsupportedNumbers } from "@/lib/ai/check-numbers";
 import {
   answerApplied, answerBest, answerClosed, answerInterim, answerLinkedIn, answerPortfolio, answerProfile, answerWaiting, detectIntent, HELP,
 } from "@/lib/dashboard/ask";
@@ -106,6 +107,7 @@ async function claudeAnswer(question: string, history: Turn[]): Promise<AskState
     source: "claude",
     cost: result.costLabel,
     sent,
+    note: numberNote(unsupportedNumbers(result.text, sent, question)),
     history: [...history, { q: question, a: result.text }].slice(-4),
   };
 }
