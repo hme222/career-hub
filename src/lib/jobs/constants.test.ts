@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysUntilFollowUp, FOLLOW_UP_DAYS, isStale, STALE_DAYS, STALE_STAGES } from "./constants";
+import { daysUntilFollowUp, FOLLOW_UP_DAYS, isLegacyAutoFollowUp, isStale, STALE_DAYS, STALE_STAGES } from "./constants";
 import * as pipeline from "./pipeline";
 
 describe("constants", () => {
@@ -78,5 +78,22 @@ describe("expiredSaved", () => {
       { id: 6, stage: "closed", postedOn: "2026-09-01" },
     ] as const;
     expect(expiredSaved([...jobs], today).map((j) => j.id)).toEqual([1, 2]);
+  });
+});
+
+describe("isLegacyAutoFollowUp", () => {
+  it("recognises a date an older version set 10 days after Applied on a job with no contact", () => {
+    expect(isLegacyAutoFollowUp({ appliedOn: "2026-11-03", nextFollowUp: "2026-11-13" })).toBe(true);
+    expect(isLegacyAutoFollowUp({ appliedOn: "2026-12-25", nextFollowUp: "2027-01-04" })).toBe(true);
+  });
+  it("keeps a date set by hand that does not match the pattern", () => {
+    expect(isLegacyAutoFollowUp({ appliedOn: "2026-11-03", nextFollowUp: "2026-11-20" })).toBe(false);
+  });
+  it("keeps any date on a job that has a contact", () => {
+    expect(isLegacyAutoFollowUp({ appliedOn: "2026-11-03", nextFollowUp: "2026-11-13", contactName: "Sam Lee" })).toBe(false);
+  });
+  it("is false when either date is missing", () => {
+    expect(isLegacyAutoFollowUp({ nextFollowUp: "2026-11-13" })).toBe(false);
+    expect(isLegacyAutoFollowUp({ appliedOn: "2026-11-03" })).toBe(false);
   });
 });

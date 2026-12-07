@@ -1,5 +1,5 @@
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { isStale, REPLIED_STAGES } from "@/lib/jobs/constants";
+import { isLegacyAutoFollowUp, isStale, REPLIED_STAGES } from "@/lib/jobs/constants";
 import { ADMISSIONS_NUDGE_DAYS } from "./admissions-rules";
 
 /**
@@ -122,11 +122,12 @@ const FOLLOW_UP_STAGES: PipelineRecord["stage"][] = ["applied", "replied", "inte
  * Job follow-ups due today or earlier, most overdue first. Same rule as the pipeline's dueFollowUps (a
  * follow-up date on or before today), limited to open applications: applied, replied, interview or offer.
  * Applications that have gone quiet (60+ days, no change) are left out, because Today's quiet item
- * already asks about them.
+ * already asks about them. A date an older version set on its own (10 days after Applied, no contact) is left
+ * out too: most applications have no email or person to follow up with, so it was never a task.
  */
 export function followUpsDue(all: PipelineRecord[], today: string): FollowUp[] {
   return all
-    .filter((j): j is PipelineRecord & { nextFollowUp: string } => Boolean(j.nextFollowUp) && j.nextFollowUp! <= today && FOLLOW_UP_STAGES.includes(j.stage) && !isStale(j, today))
+    .filter((j): j is PipelineRecord & { nextFollowUp: string } => Boolean(j.nextFollowUp) && j.nextFollowUp! <= today && FOLLOW_UP_STAGES.includes(j.stage) && !isStale(j, today) && !isLegacyAutoFollowUp(j))
     .toSorted((a, b) => a.nextFollowUp.localeCompare(b.nextFollowUp) || a.id - b.id)
     .map((j) => ({ id: j.id, title: j.title, company: j.company, nextFollowUp: j.nextFollowUp }));
 }

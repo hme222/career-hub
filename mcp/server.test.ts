@@ -236,12 +236,11 @@ describe("pipeline tools", () => {
     expect((await call("pipeline_list")).json().jobs).toHaveLength(1);
   });
 
-  it("gives a follow-up date when a job is marked applied", async () => {
+  it("records the applied date when a job is marked applied, and sets no follow-up of its own", async () => {
     const { id } = (await call("pipeline_add", job)).json().job;
     const u = (await call("pipeline_update", { id, stage: "applied" })).json().job;
     expect(u.appliedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(u.nextFollowUp).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(u.nextFollowUp > u.appliedOn).toBe(true);
+    expect(u.nextFollowUp).toBeUndefined();
   });
 
   it("lists stale applications", async () => {

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { FOLLOW_UP_DAYS } from "../jobs/pipeline";
 import { memoryStores } from "./memory";
 import { INTERVIEW_CHANGED, INTERVIEW_FINISHED, MAX_ANSWER_CHARS, MAX_COVER_LETTER_CHARS, MAX_FEEDBACK_CHARS, MAX_TRANSCRIPT_TURNS, MAX_VOICE_CHARS, type InterviewTurn } from "./types";
 
@@ -29,15 +28,16 @@ describe("memory pipeline", () => {
     expect(await pipeline.findByKey("a", q)).toBeDefined();
     expect(await pipeline.findByKey("b", q)).toBeUndefined();
   });
-  it("sets a follow-up date when a job becomes applied and reports it as due", async () => {
+  it("sets no follow-up date when a job becomes applied, and reports a date the owner set as due", async () => {
     const { pipeline } = memoryStores();
     const r = await pipeline.add("a", job);
     const u = await pipeline.update("a", r.id, { stage: "applied", appliedOn: "2026-01-01" });
-    expect(u.nextFollowUp).toBe("2026-01-11");
-    expect(FOLLOW_UP_DAYS).toBe(10);
-    expect(await pipeline.dueFollowUps("a", "2026-01-10")).toEqual([]);
-    expect(await pipeline.dueFollowUps("a", "2026-01-11")).toHaveLength(1);
-    expect(await pipeline.dueFollowUps("b", "2026-01-11")).toEqual([]);
+    expect(u.nextFollowUp).toBeUndefined();
+    expect(await pipeline.dueFollowUps("a", "2026-02-01")).toEqual([]);
+    await pipeline.update("a", r.id, { nextFollowUp: "2026-01-20" });
+    expect(await pipeline.dueFollowUps("a", "2026-01-19")).toEqual([]);
+    expect(await pipeline.dueFollowUps("a", "2026-01-20")).toHaveLength(1);
+    expect(await pipeline.dueFollowUps("b", "2026-01-20")).toEqual([]);
   });
   it("filters by stage, rejects bad input, and refuses another user's id", async () => {
     const { pipeline } = memoryStores();

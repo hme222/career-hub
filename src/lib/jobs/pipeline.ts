@@ -144,11 +144,8 @@ export function openPipeline(file: string = DEFAULT_JOBS_PATH, opts: { now?: () 
       const current = byId(id);
       if (!current) throw new Error(`Job ${id} not found.`);
       const effective: Patch = { ...patch };
-      if (patch.stage === "applied" && current.nextFollowUp === undefined && patch.nextFollowUp === undefined) {
-        const applied = patch.appliedOn ?? current.appliedOn ?? now().toISOString().slice(0, 10);
-        if (patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = applied;
-        effective.nextFollowUp = addDays(applied, FOLLOW_UP_DAYS);
-      }
+      // Moving a job to Applied records the date it was applied (a fact). It does not invent a follow-up: most applications have no contact to follow up with.
+      if (patch.stage === "applied" && patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = now().toISOString().slice(0, 10);
       // The first move into a replied stage records the reply date. It is a fact, so closing the job later keeps it.
       if (patch.stage && REPLIED_STAGES.includes(patch.stage) && current.repliedOn === undefined && patch.repliedOn === undefined) {
         effective.repliedOn = now().toISOString().slice(0, 10);

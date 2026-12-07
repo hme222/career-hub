@@ -125,7 +125,7 @@ describe("hosted jobs action: edit", () => {
     const after = (await h.stores.pipeline.get("user-1", job.id))!;
     expect(after.title).toBe("Senior UX Designer");
     expect(after.stage).toBe("applied");
-    expect(after.nextFollowUp).toBeDefined();
+    expect(after.nextFollowUp).toBeUndefined();
   });
 
   it("sends an id that is not this user's to the list, and changes nothing", async () => {
@@ -145,8 +145,8 @@ describe("hosted jobs action: edit", () => {
 
   it("lets an Applied job's follow-up be cleared even though the form resends the stage", async () => {
     const [job] = await h.stores.pipeline.list("user-1");
-    await redirected(saveJob(null, form({ id: String(job.id), ...posting, stage: "applied" })));
-    expect((await h.stores.pipeline.get("user-1", job.id))!.nextFollowUp).toBeDefined();
+    await redirected(saveJob(null, form({ id: String(job.id), ...posting, stage: "applied", nextFollowUp: "2026-12-20" })));
+    expect((await h.stores.pipeline.get("user-1", job.id))!.nextFollowUp).toBe("2026-12-20");
     await redirected(saveJob(null, form({ id: String(job.id), ...posting, stage: "applied", nextFollowUp: "" })));
     expect((await h.stores.pipeline.get("user-1", job.id))!.nextFollowUp).toBeUndefined();
   });

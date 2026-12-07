@@ -214,3 +214,15 @@ describe("repliesHeadline", () => {
     expect(repliesHeadline([...sent(10), rec({ id: 50, stage: "replied", appliedOn: "2026-11-01" })], today)).toBeNull();
   });
 });
+
+describe("followUpsDue ignores dates nobody chose", () => {
+  const today = "2026-12-07";
+  it("leaves out the 10-days-after-Applied date on a job with no contact, and keeps one with a contact or set by hand", () => {
+    const all = [
+      rec({ id: 1, stage: "applied", appliedOn: "2026-11-03", nextFollowUp: "2026-11-13", updatedAt: "2026-11-30" }),
+      rec({ id: 2, stage: "applied", appliedOn: "2026-11-03", nextFollowUp: "2026-11-13", contactName: "Sam Lee", updatedAt: "2026-11-30" }),
+      rec({ id: 3, stage: "applied", appliedOn: "2026-11-03", nextFollowUp: "2026-11-25", updatedAt: "2026-11-30" }),
+    ];
+    expect(followUpsDue(all, today).map((j) => j.id)).toEqual([2, 3]);
+  });
+});

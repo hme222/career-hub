@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, type FormEvent } from "react";
 import { DEFAULT_DRAFT_TONE, DRAFT_TONE_OPTIONS } from "@/lib/hosted/draft-tone";
-import { FOLLOW_UP_DAYS, STALE_DAYS } from "@/lib/jobs/constants";
+import { STALE_DAYS } from "@/lib/jobs/constants";
 import { MAX_DRAFT_CHARS, type FollowUpDraft } from "@/lib/stores/types";
 import type { ApprovalFormState } from "../action-helpers";
 import { approveDraft, editDraft, requestDraft } from "../draft-actions";
@@ -27,7 +27,7 @@ export function RequestDraftForm({ jobId, eligible }: { jobId: number; eligible:
       <p id="d-req-d" className="text-sm text-[var(--muted)]">
         {eligible
           ? "Claude writes a short draft from this job's title, company, stage and contact, plus your first name and headline. It uses a little of your AI allowance. Nothing is sent: you review it, approve it and send it yourself."
-          : `Drafts open once a follow-up is due. Set a follow-up date with Edit at the top of this page, or one is set for you ${FOLLOW_UP_DAYS} days after you move this job to Applied. An applied job with no change for ${STALE_DAYS} days opens drafts too.`}
+          : `Drafts open once a follow-up is due. Set a follow-up date with Edit at the top of this page if you have someone to follow up with. An applied job with no change for ${STALE_DAYS} days opens drafts too.`}
       </p>
       <fieldset disabled={!eligible} className="grid gap-2">
         <legend className="text-sm font-medium">Tone</legend>

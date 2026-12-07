@@ -5,7 +5,11 @@ import type { PipelineStage } from "./types";
  * imports, so hosted code can use them without pulling in the local SQLite file.
  */
 
-/** Follow up this many days after applying, and call an application stale after this many quiet days (thresholds from ai-job-search's /outcome, see NOTICE). */
+/**
+ * Older versions set a follow-up date this many days after Applied without asking. Most applications have no
+ * email or named contact to follow up with, so that date was an assumption. It is kept only to recognise those
+ * old dates (see isLegacyAutoFollowUp). Applications are called stale after STALE_DAYS quiet days (threshold from ai-job-search's /outcome, see NOTICE).
+ */
 export const FOLLOW_UP_DAYS = 10;
 export const STALE_DAYS = 60;
 /** Open applications: only these stages can go stale. */
@@ -21,6 +25,15 @@ const DAY_MS = 86_400_000;
 
 export function addDays(iso: string, days: number): string {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * True for a follow-up date an older version set on its own: exactly FOLLOW_UP_DAYS after the applied date, on a job
+ * with no contact. The owner never chose it, so it is not shown as something to do. A date set by hand that differs
+ * from that pattern, or any date on a job with a contact, is kept.
+ */
+export function isLegacyAutoFollowUp(j: { appliedOn?: string | null; nextFollowUp?: string | null; contactName?: string | null }): boolean {
+  return Boolean(j.appliedOn && j.nextFollowUp && !j.contactName && j.nextFollowUp === addDays(j.appliedOn, FOLLOW_UP_DAYS));
 }
 
 /** Whole days from `today` to the follow-up date (negative when overdue); null when no follow-up is set. Both are ISO dates (YYYY-MM-DD). */

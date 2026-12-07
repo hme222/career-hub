@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Chat, SavedTurn } from "../chats/store";
 import { MAX_CHATS, MAX_TURNS } from "../chats/limits";
-import { addDays, FOLLOW_UP_DAYS, isStale, STALE_DAYS, STALE_STAGES } from "../jobs/constants";
+import { isStale, STALE_DAYS, STALE_STAGES } from "../jobs/constants";
 import { jobKey } from "../jobs/job-key";
 import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
@@ -157,11 +157,8 @@ export function supabaseStores(client: SupabaseClient): Stores {
       const current = await pipeline.get(u, id);
       if (!current) throw new Error(`Job ${id} not found.`);
       const effective: Partial<PipelineInput> = { ...patch };
-      if (patch.stage === "applied" && current.nextFollowUp === undefined && patch.nextFollowUp === undefined) {
-        const applied = patch.appliedOn ?? current.appliedOn ?? new Date().toISOString().slice(0, 10);
-        if (patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = applied;
-        effective.nextFollowUp = addDays(applied, FOLLOW_UP_DAYS);
-      }
+      // Moving a job to Applied records the date it was applied (a fact). It does not invent a follow-up: most applications have no contact to follow up with.
+      if (patch.stage === "applied" && patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = new Date().toISOString().slice(0, 10);
       const set: Row = {};
       for (const k of (Object.keys(effective) as HostedKey[]).filter((k) => Object.hasOwn(COLUMNS, k))) {
         set[COLUMNS[k]] = effective[k] ?? null;

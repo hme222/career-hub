@@ -72,7 +72,7 @@ export function JobForm({ job }: { job?: PipelineRecord }) {
         <div>
           <label htmlFor="f-follow" className="text-sm font-medium">Follow-up date</label>
           <input id="f-follow" name="nextFollowUp" type="date" defaultValue={job?.nextFollowUp ?? ""} aria-describedby="d-follow" className="field mt-1.5" />
-          <p id="d-follow" className="mt-1 text-xs text-[var(--muted)]">Optional. Moving a job to Applied sets one for 10 days later if this is empty.</p>
+          <p id="d-follow" className="mt-1 text-xs text-[var(--muted)]">Optional. Set one only if you have someone to follow up with. Nothing is set for you.</p>
         </div>
       </div>
 

@@ -16,6 +16,7 @@ import type { NeedsAnswer } from "@/lib/dashboard/answered";
 import { DoneButton } from "./done-button";
 import type { LinkedInExport } from "@/lib/dashboard/linkedin";
 import type { PortfolioStats } from "@/lib/dashboard/vercel";
+import { isLegacyAutoFollowUp } from "@/lib/jobs/constants";
 import { jobKey } from "@/lib/jobs/job-key";
 import { needsSignIn } from "@/lib/discovery/saved";
 import type { PipelineRecord } from "@/lib/jobs/types";
@@ -141,7 +142,7 @@ function unratedOf(j: PipelineRecord, score: Scored | undefined, scoringFailed: 
 }
 
 function JobRow({ j, score, unrated, today }: { j: PipelineRecord; score?: Scored; unrated: Unrated | null; today: string }) {
-  const followUp = j.nextFollowUp && ["applied", "replied", "interview", "offer"].includes(j.stage) ? j.nextFollowUp : null;
+  const followUp = j.nextFollowUp && !isLegacyAutoFollowUp(j) && ["applied", "replied", "interview", "offer"].includes(j.stage) ? j.nextFollowUp : null;
   return (
     <li id={`job-${j.id}`} className={`scroll-mt-28 py-3 ${JOB_GRID}`}>
       <div className="min-w-0">

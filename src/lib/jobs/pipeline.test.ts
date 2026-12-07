@@ -144,16 +144,18 @@ describe("follow-up defaults and stale sweep", () => {
     expect(STALE_DAYS).toBe(60);
   });
 
-  it("sets applied date and a follow-up 10 days later when a job is marked applied without one", () => {
+  it("records the applied date when a job is marked applied, and does not invent a follow-up", () => {
     const r = timed.add(base);
     const u = timed.update(r.id, { stage: "applied" });
     expect(u.appliedOn).toBe("2026-11-01");
-    expect(u.nextFollowUp).toBe("2026-11-11");
+    expect(u.nextFollowUp).toBeUndefined();
   });
 
-  it("counts from an explicit applied date and rolls over month and year", () => {
+  it("keeps an explicit applied date and still sets no follow-up", () => {
     const r = timed.add(base);
-    expect(timed.update(r.id, { stage: "applied", appliedOn: "2026-12-25" }).nextFollowUp).toBe("2027-01-04");
+    const u = timed.update(r.id, { stage: "applied", appliedOn: "2026-12-25" });
+    expect(u.appliedOn).toBe("2026-12-25");
+    expect(u.nextFollowUp).toBeUndefined();
   });
 
   it("never overrides a follow-up the owner set", () => {

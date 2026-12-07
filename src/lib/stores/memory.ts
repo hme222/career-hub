@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Chat, SavedTurn } from "../chats/store";
 import { MAX_CHATS, MAX_TURNS } from "../chats/limits";
 import { jobKey } from "../jobs/job-key";
-import { addDays, FOLLOW_UP_DAYS, isStale, STALE_DAYS } from "../jobs/constants";
+import { isStale, STALE_DAYS } from "../jobs/constants";
 import type { PipelineInput } from "../jobs/pipeline";
 import { PIPELINE_STAGES, type PipelineRecord } from "../jobs/types";
 import type { Profile } from "../profile/schema";
@@ -60,11 +60,8 @@ export function memoryStores(opts: { now?: () => Date } = {}): Stores {
       const current = rowsOf(u).find((r) => r.id === id);
       if (!current) throw new Error(`Job ${id} not found.`);
       const effective: Partial<PipelineInput> = Object.fromEntries(Object.entries(patch).filter(([k]) => INPUT_KEYS.has(k)));
-      if (patch.stage === "applied" && current.nextFollowUp === undefined && patch.nextFollowUp === undefined) {
-        const applied = patch.appliedOn ?? current.appliedOn ?? now().toISOString().slice(0, 10);
-        if (patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = applied;
-        effective.nextFollowUp = addDays(applied, FOLLOW_UP_DAYS);
-      }
+      // Moving a job to Applied records the date it was applied (a fact). It does not invent a follow-up: most applications have no contact to follow up with.
+      if (patch.stage === "applied" && patch.appliedOn === undefined && current.appliedOn === undefined) effective.appliedOn = now().toISOString().slice(0, 10);
       if (Object.keys(effective).length === 0) return current;
       const next: PipelineRecord = { ...current, ...effective, updatedAt: now().toISOString() };
       jobs.set(u, rowsOf(u).map((r) => (r.id === id ? next : r)));

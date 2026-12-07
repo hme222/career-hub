@@ -95,7 +95,7 @@ describe("score meter", () => {
 
 describe("Today: follow-ups and packets", () => {
   it("lists an overdue follow-up that links to its job row, and the packets ready to review", () => {
-    const job = rec({ id: 42, title: "UX Researcher", company: "Acme", stage: "applied", appliedOn: "2026-11-15", nextFollowUp: "2026-11-25", updatedAt: "2026-11-15" });
+    const job = rec({ id: 42, title: "UX Researcher", company: "Acme", stage: "applied", appliedOn: "2026-11-15", nextFollowUp: "2026-11-25", contactName: "Sam Lee", updatedAt: "2026-11-15" });
     const html = render({ pipeline: { data: { all: [job], stale: [] } }, packets: [{ slug: "acme", title: "Acme, UX Researcher", verdictLabel: "Good" }] });
     expect(html).toContain('href="#job-42"');
     expect(html).toContain('id="job-42"');
@@ -256,10 +256,20 @@ describe("dashboard: stated pay and a crowded Today", () => {
   });
 
   it("puts old follow-up dates in one calm Today line and leads the numbers with zero replies", () => {
-    const applied = Array.from({ length: 10 }, (_, i) => rec({ id: i + 1, jobKey: `k${i}`, postingUrl: `https://x.com/${i}`, stage: "applied", appliedOn: "2026-10-01", nextFollowUp: "2026-10-11", updatedAt: "2026-11-25" }));
+    const applied = Array.from({ length: 10 }, (_, i) => rec({ id: i + 1, jobKey: `k${i}`, postingUrl: `https://x.com/${i}`, stage: "applied", appliedOn: "2026-10-01", nextFollowUp: "2026-10-20", updatedAt: "2026-11-25" }));
     const html = render({ pipeline: { data: { all: applied, stale: [] } } });
     expect(html).toContain("10 follow-up dates passed more than 14 days ago.");
     expect(html).not.toContain("Follow up with Co about Designer");
     expect(html).toContain("None of your 10 applications has a real reply on record.");
+  });
+});
+
+describe("dashboard: no follow-up nobody chose", () => {
+  it("shows no follow-up line or date for an applied job whose only date was set automatically", () => {
+    const j = rec({ id: 1, stage: "applied", appliedOn: "2026-10-01", nextFollowUp: "2026-10-11", updatedAt: "2026-11-25" });
+    const html = render({ pipeline: { data: { all: [j], stale: [] } } });
+    expect(html).not.toContain("follow-up due");
+    expect(html).not.toContain("follow-up dates passed");
+    expect(html).not.toContain("Follow up with");
   });
 });
