@@ -7,7 +7,8 @@ import { ReplyControl } from "./reply-control";
 import { StageControl } from "./stage-control";
 import { StageNoticeProvider } from "./stage-notice";
 import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/admissions-rules";
-import { closedMissingReply, followUpsDue, funnel, paceSummary, repliesHeadline, todayQueue, wasSent, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
+import { attributionLine, freshness, visitShare } from "@/lib/dashboard/audience";
+import { closedMissingReply, followUpsDue, funnel, paceSummary, repliesHeadline, replyTileNote, todayQueue, wasSent, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { GaMetric, GaReport } from "@/lib/dashboard/ga-report";
@@ -307,6 +308,27 @@ function host(url: string): string {
   }
 }
 
+/** Up to three roles worth acting on, with their scores, under Today. The full list stays in Jobs for you. */
+function BestNext({ ranked }: { ranked: DashboardProps["ranked"] }) {
+  if (!ranked || ranked.fallback || ranked.best.length === 0) return null;
+  const top = ranked.best.slice(0, 3);
+  return (
+    <section aria-label="Best next steps" className="glass rounded-3xl p-5 sm:p-6" data-testid="best-next">
+      <h2 className="font-display text-lg font-medium tracking-tight"><span aria-hidden="true" className="mr-2">🎯</span>Best next steps</h2>
+      <ul className="mt-3 divide-y divide-[var(--glass-border)]">
+        {top.map((j) => (
+          <li key={j.url} className="py-2">
+            <a href={j.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">{j.title}</a>
+            <span className="text-[var(--muted)]"> · {j.company || "Company not listed"} · reply {j.score}/5 · fit {j.fit}/5</span>
+            <p className="text-sm text-[var(--muted)]">{j.next}.</p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-sm"><a href="#matches" className="underline">See all {ranked.best.length} in Jobs for you</a></p>
+    </section>
+  );
+}
+
 function ScoredRow({ j }: { j: Scored }) {
   return (
     <li className="py-6">
@@ -536,7 +558,7 @@ function Bars({ rows, total }: { rows: { label: string; value: number }[]; total
           <div className="flex justify-between gap-3">
             <span className="min-w-0 truncate">{r.label}</span>
             <span className="whitespace-nowrap text-[var(--muted)]">
-              {r.value} · {total ? Math.round((r.value / total) * 100) : 0}%
+              {r.value}{visitShare(r.value, total) === null ? (total ? ` of ${total}` : "") : ` · ${Math.round((r.value / total) * 100)}%`}
             </span>
           </div>
           <div aria-hidden className="mt-1 h-2 rounded-full bg-[var(--glass)]">
@@ -559,6 +581,42 @@ function Kpi({ value, label, note }: { value: string; label: string; note: strin
 }
 
 const shortDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** The short read of the audience section: one number, how much of it is traceable, and how old each source is. */
+function AudienceGlance({ stats, gaDate, liDate, newestVisit, today }: { stats: Loaded<PortfolioStats> | null; gaDate?: string; liDate?: string; newestVisit?: string; today: string }) {
+  const s = stats?.data;
+  const fresh = freshness(
+    [
+      { name: "Vercel traffic", date: newestVisit, maxAgeDays: 2 },
+      { name: "Google Analytics report", date: gaDate, maxAgeDays: 35 },
+      { name: "LinkedIn analytics email", date: liDate, maxAgeDays: 45 },
+    ],
+    today,
+  );
+  const change = s ? periodChange(s.history, today) : null;
+  const line = s ? attributionLine(s.paths, s.pageviews) : null;
+  return (
+    <div className="mb-4 rounded-lg border border-[var(--line)] p-4" data-testid="audience-glance">
+      <p className="font-medium">At a glance</p>
+      {s ? (
+        <p className="mt-1">
+          {s.visitors} visitors in the last 30 days
+          {change?.visitors != null ? ` (${change.visitors >= 0 ? "up" : "down"} ${Math.abs(change.visitors)}% on the 30 days before)` : " (no earlier period to compare yet)"}.
+        </p>
+      ) : (
+        <p className="mt-1 text-[var(--muted)]">No traffic numbers yet.</p>
+      )}
+      {line && <p className="text-[var(--muted)]">{line}</p>}
+      <ul className="mt-2 space-y-0.5 text-[var(--muted)]">
+        {fresh.map((f) => (
+          <li key={f.name} className={f.stale ? "font-medium text-[var(--warn,#b45309)]" : undefined}>
+            {f.text}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function Portfolio({ stats, appliedOn, today }: { stats: Loaded<PortfolioStats> | null; appliedOn: string[]; today: string }) {
   if (!stats)
@@ -953,7 +1011,7 @@ function PaceChart({ weekly }: { weekly: Funnel["weekly"] }) {
   );
 }
 
-function Kpis({ f, headline, applicationsOnLinkedIn, failed }: { f: Funnel; headline: string | null; applicationsOnLinkedIn: number | null; failed: boolean }) {
+function Kpis({ f, headline, applicationsOnLinkedIn, failed, missingReply }: { f: Funnel; headline: string | null; applicationsOnLinkedIn: number | null; failed: boolean; missingReply: number }) {
   // An unread pipeline is not an empty one: show a dash and say why, never zeros.
   if (failed) {
     return (
@@ -973,7 +1031,7 @@ function Kpis({ f, headline, applicationsOnLinkedIn, failed }: { f: Funnel; head
       {headline ? <p className="mb-4 text-xl font-medium">{headline}</p> : null}
       <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
         <StatTile value={f.sent} label="Applications sent" note={`${f.sentLast30} in the last 30 days`} color="var(--sky)" emoji="🚀" />
-        <StatTile value={f.replied} label="Real replies" note={f.replyRate === null ? "too few sent for a rate" : `${Math.round(f.replyRate * 100)}% of ${f.sent} sent`} color="var(--mint)" emoji="💬" />
+        <StatTile value={f.replied} label="Real replies" note={replyTileNote(f, missingReply)} color="var(--mint)" emoji="💬" />
         <StatTile value={f.waiting} label="Waiting on an answer" note="applied, nothing back yet" color="var(--lilac)" emoji="⏳" />
         <StatTile value={f.saved} label="Saved to review" note="not applied to yet" color="var(--pink)" emoji="🔖" />
       </div>
@@ -1149,9 +1207,14 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
       ) : null}
       {staleNotes.length ? (
         <div role="note" className="mb-6 rounded-xl p-3 text-sm" style={{ background: "color-mix(in oklab, var(--butter) 40%, transparent)" }}>
-          <p className="font-medium">Some cards are showing an older copy because the source did not answer.</p>
-          <ul className="mt-1 list-disc pl-5">{staleNotes.map((n) => <li key={n}>{n}</li>)}</ul>
-          <a href="/dashboard" className="mt-1 inline-block font-medium underline">Reload</a>
+          <p className="font-medium">
+            {staleNotes.length} {staleNotes.length === 1 ? "card is" : "cards are"} showing an older copy because the source did not answer.{" "}
+            <a href="/dashboard" className="underline">Reload</a>
+          </p>
+          <details className="mt-1">
+            <summary className="cursor-pointer text-[var(--muted)]">What failed</summary>
+            <ul className="mt-1 list-disc pl-5">{staleNotes.map((n) => <li key={n}>{n}</li>)}</ul>
+          </details>
           {staleNeedsReconnect(staleNotes) ? <Reconnect /> : null}
         </div>
       ) : null}
@@ -1172,7 +1235,8 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
 
       <div id="overview" className="mt-10 grid scroll-mt-28 gap-6">
         <Today items={queue} state={todayStatus} checkedAt={checkedAt} />
-        <Kpis f={f} headline={repliesHeadline(all, today)} applicationsOnLinkedIn={liApps?.length ?? null} failed={Boolean(pipeline.error) || failures.includes("pipeline")} />
+        <BestNext ranked={ranked} />
+        <Kpis f={f} headline={repliesHeadline(all, today)} applicationsOnLinkedIn={liApps?.length ?? null} failed={Boolean(pipeline.error) || failures.includes("pipeline")} missingReply={closedMissingReply(all).length} />
       </div>
 
       {needs.open.length || needs.hidden.length ? (
@@ -1251,6 +1315,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
       </Section>
 
       <Section id="audience" title="Who is finding you" subtitle="How many people visit your portfolio and see your LinkedIn posts, and what that suggests.">
+        <AudienceGlance stats={stats} gaDate={gaReports.data?.[0]?.date} liDate={newestLi} newestVisit={newestVisit} today={today} />
         <Card title="Portfolio performance" emoji="👀" subtitle="Visits to hillaryesposito.com over the last 30 days, from Vercel." stamp={[["Checked", checkedAt], ["Latest day of data", newestVisit]]}>
           <Portfolio stats={stats} today={today} appliedOn={all.flatMap((j) => (j.appliedOn ? [j.appliedOn] : []))} />
         </Card>

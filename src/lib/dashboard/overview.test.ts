@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "@/lib/jobs/types";
-import { closedMissingReply, followUpsDue, funnel, keyDates, paceSummary, repliesHeadline, todayQueue, wasSent } from "./overview";
+import { closedMissingReply, followUpsDue, funnel, keyDates, paceSummary, repliesHeadline, replyTileNote, todayQueue, wasSent } from "./overview";
 
 describe("paceSummary", () => {
   const weeks = (counts: number[]) => counts.map((count, i) => ({ weekStart: `2026-10-${String(i + 1).padStart(2, "0")}`, count }));
@@ -224,5 +224,19 @@ describe("followUpsDue ignores dates nobody chose", () => {
       rec({ id: 3, stage: "applied", appliedOn: "2026-11-03", nextFollowUp: "2026-11-25", updatedAt: "2026-11-30" }),
     ];
     expect(followUpsDue(all, today).map((j) => j.id)).toEqual([2, 3]);
+  });
+});
+
+describe("replyTileNote", () => {
+  const f = (o: object) => ({ sent: 20, replyRate: 0.1, ...o }) as never;
+  it("gives the rate when there is one", () => {
+    expect(replyTileNote(f({}), 0)).toBe("10% of 20 sent");
+  });
+  it("says too few sent when there is no rate", () => {
+    expect(replyTileNote(f({ sent: 4, replyRate: null }), 0)).toBe("too few sent for a rate");
+  });
+  it("warns that closed applications with no reply date make the rate a floor", () => {
+    expect(replyTileNote(f({}), 3)).toBe("10% of 20 sent · 3 closed have no reply date, so this may be low");
+    expect(replyTileNote(f({}), 1)).toBe("10% of 20 sent · 1 closed has no reply date, so this may be low");
   });
 });

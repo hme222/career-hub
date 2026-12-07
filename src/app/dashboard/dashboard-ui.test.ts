@@ -309,3 +309,59 @@ describe("staleNeedsReconnect", () => {
     expect(staleNeedsReconnect([])).toBe(false);
   });
 });
+
+describe("dashboard: who is finding you, at a glance", () => {
+  const stats = (o: Record<string, unknown> = {}) => ({
+    data: {
+      pageviews: 4,
+      visitors: 3,
+      daily: [{ day: "2026-11-29", pageviews: 4, visitors: 3 }],
+      history: [{ day: "2026-11-29", pageviews: 4, visitors: 3 }],
+      topRoutes: [],
+      paths: [{ label: "/r/test", pageviews: 1 }],
+      topReferrers: [],
+      countries: [],
+      ...o,
+    },
+  });
+
+  it("states how much traffic can be tied to an application and shows source ages", () => {
+    const html = render({ stats: stats() as never });
+    expect(html).toContain("1 of 4 page views can be tied to an application");
+    expect(html).toContain("Vercel traffic: 2 days old");
+    expect(html).toContain("Google Analytics report: no data yet");
+  });
+
+  it("does not show a percentage for a handful of visits", () => {
+    const html = render({ stats: stats() as never });
+    expect(html).not.toContain("· 100%");
+    expect(html).toContain("1 of 1");
+  });
+});
+
+describe("dashboard: course-principle strips", () => {
+  it("shows Best next steps from the ranked list, with the full list one link away", () => {
+    const job = { title: "Lead Designer", company: "Globex", url: "https://x/9", score: 4, fit: 5, next: "Ask for a referral", source: "S", emailDate: "2026-11-15T00:00:00.000Z", family: "Digital Product Designer", employment: "full-time" };
+    const ranked = { all: [job], best: [job], nearest: [], blocked: [], interim: [], fallback: false, skipped: 0 };
+    const html = render({ ranked: ranked as never });
+    expect(html).toContain('data-testid="best-next"');
+    expect(html).toContain("Lead Designer");
+    expect(html).toContain("reply 4/5 · fit 5/5");
+    expect(html).toContain('href="#matches"');
+  });
+
+  it("shows no Best next steps when nothing is ranked", () => {
+    expect(render()).not.toContain('data-testid="best-next"');
+  });
+
+  it("warns on the reply tile when closed applications have no reply date", () => {
+    const sent = Array.from({ length: 10 }, (_, i) => rec({ id: i + 1, title: `Role ${i}`, stage: "closed", appliedOn: "2026-11-10", jobKey: `k${i}` }));
+    const html = render({ pipeline: { data: { all: sent, stale: [] } } });
+    expect(html).toContain("10 closed have no reply date, so this may be low");
+  });
+
+  it("puts the stale detail behind a count line", () => {
+    const html = render({ failures: [], alerts: { data: { jobs: [], suspicious: 0, issues: 0 } } });
+    expect(html).not.toContain("What failed");
+  });
+});

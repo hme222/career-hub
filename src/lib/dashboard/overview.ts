@@ -206,3 +206,10 @@ export function repliesHeadline(all: PipelineRecord[], today: string): string | 
     referred ? `${referred} of them went in with a referral.` : "",
   ].filter(Boolean).join(" ");
 }
+
+/** The line under the "Real replies" tile. A missing reply date can only lower the rate, so say that when some are missing. */
+export function replyTileNote(f: Pick<Funnel, "sent" | "replyRate">, missing: number): string {
+  const base = f.replyRate === null ? "too few sent for a rate" : `${Math.round(f.replyRate * 100)}% of ${f.sent} sent`;
+  if (missing <= 0) return base;
+  return `${base} · ${missing} closed ${missing === 1 ? "has" : "have"} no reply date, so this may be low`;
+}
