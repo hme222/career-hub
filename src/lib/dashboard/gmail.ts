@@ -232,13 +232,21 @@ const WEBINAR = /(recording available|watch the replay|webinar)/i;
  */
 const ADMISSIONS_SENDER = /(\b(apply|grad|graduate)?admissions?@|\bapplygrad@|\bgradadmit|@[\w.-]*myliaison\.com\b)/i;
 
+/**
+ * An acceptance into a degree program. Admissions offices often write from a
+ * department address the sender check above does not know, so the wording
+ * counts too: "accepted into" a master's, MS, MFA, graduate program or PhD is a
+ * Graduate programs item, never a job offer. Kept narrow on purpose.
+ */
+const DEGREE_ACCEPTANCE = /\b(accepted|admitted)\s+(in)?to\b[^.]{0,80}\b(m\.?s\.?|m\.?f\.?a\.?|master'?s?|graduate|ph\.?d)\b/i;
+
 /** A real request to meet, as opposed to "we'll keep you updated about next steps". */
 const STRONG_INTERVIEW = /(interview|schedule a (call|chat)|phone screen|set up a (call|time)|your availability|times? that work)/;
 
 export function classify(text: string, from = ""): MailStatus {
   if (NOISE_SENDER.test(from) || LIST_SENDER.test(from) || BOUNCE_SENDER.test(from)) return "noise";
   if (AUTO_REPLY.test(text) || BOUNCE_TEXT.test(text) || WEBINAR.test(text)) return "noise";
-  if (ADMISSIONS_SENDER.test(from)) return "other";
+  if (ADMISSIONS_SENDER.test(from) || DEGREE_ACCEPTANCE.test(text)) return "other";
   if (CALENDAR_REMINDER_SENDER.test(from) && /^\s*(notification|reminder)\s*:/i.test(text)) return "noise";
   if (OWN_EMPLOYER_SENDER.test(from)) return "other";
   const t = text.toLowerCase();

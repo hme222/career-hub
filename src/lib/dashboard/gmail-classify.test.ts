@@ -12,6 +12,14 @@ describe("classify", () => {
     expect(classify("Thank you for applying to Anthropic", "no-reply@us.greenhouse-mail.io")).toBe("applied");
     expect(classify("Thank you for Applying to Amazon!", "noreply@mail.amazon.jobs")).toBe("applied");
   });
+  it("treats an acceptance into a degree program as admissions mail, from any sender", () => {
+    expect(classify("Accepted into Bentley MS in Human Factors - Next steps before January 19th", "Bentley Graduate School <gradprograms@bentley.edu>")).toBe("other");
+    expect(classify("You have been admitted to the Master's in Interaction Design", "Registrar <registrar@school.edu>")).toBe("other");
+  });
+  it("still treats a job offer as an offer", () => {
+    expect(classify("We are pleased to offer you the Product Designer role. Your offer letter is attached.", "Jane <jane@acme.com>")).toBe("offer");
+    expect(classify("You've been accepted to interview with Acme. Next steps: schedule a call", "recruiter@acme.com")).toBe("interview");
+  });
   it("treats an interview request as interview", () => {
     expect(classify("Next steps: schedule a call", "recruiter@acme.com")).toBe("interview");
   });
