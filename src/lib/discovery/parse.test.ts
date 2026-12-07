@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMPANY_SOURCE, dedupeListings, freshListings, htmlToText, locationOk, parseAshbyBoard, parseBoardCards, parseBoardFeed, parseGreenhouseBoard, parseUxJobsWeekly, parseWellfound, roleFamily } from "./parse";
+import { COMPANY_SOURCE, ashbyPay, dedupeListings, greenhousePay, freshListings, htmlToText, locationOk, parseAshbyBoard, parseBoardCards, parseBoardFeed, parseGreenhouseBoard, parseUxJobsWeekly, parseWellfound, roleFamily } from "./parse";
 
 const UX = `<div>
 <p>#NewYorkCity, NY &#127482;&#127480;</p>
@@ -240,5 +240,57 @@ describe("seniority and bridge roles", () => {
     expect(roleFamily("Director, Clinical Operations")).toBeNull();
     expect(roleFamily("Software Engineer, Machine Learning")).toBeNull();
     expect(roleFamily("Personal Trainer")).toBeNull();
+  });
+});
+
+describe("stated pay on company boards", () => {
+  const r = (title: string, min: number, max: number, cur = "USD") => ({ title, min_cents: min * 100, max_cents: max * 100, currency_type: cur, blurb: "" });
+
+  it("shows the New York range when a Greenhouse role lists one range per office", () => {
+    const ranges = [r("New York, NY Salary Range", 163600, 190000), r("Denver, CO Salary Range", 150000, 187500), r("Charlotte, NC Salary Range", 136400, 170500)];
+    expect(greenhousePay(ranges)).toBe("$163.6k–$190k");
+  });
+
+  it("shows the only range when there is just one, whatever it is called", () => {
+    expect(greenhousePay([r("Estimated Compensation Range", 250000, 300000)])).toBe("$250k–$300k");
+  });
+
+  it("says the pay varies when several offices list ranges and none is New York, never a figure for another city", () => {
+    expect(greenhousePay([r("Denver, CO Salary Range", 150000, 187500), r("Charlotte, NC Salary Range", 136400, 170500)])).toBe("varies by location");
+  });
+
+  it("shows nothing when no range is stated, or it is not in US dollars, or it is malformed", () => {
+    expect(greenhousePay([])).toBeUndefined();
+    expect(greenhousePay(undefined)).toBeUndefined();
+    expect(greenhousePay([r("Range", 100000, 120000, "EUR")])).toBeUndefined();
+    expect(greenhousePay([{ title: "x", min_cents: "a", max_cents: null, currency_type: "USD" }])).toBeUndefined();
+    expect(greenhousePay([r("Range", 120000, 100000)])).toBeUndefined();
+  });
+
+  it("treats a small figure as an hourly rate", () => {
+    expect(greenhousePay([{ title: "Hourly", min_cents: 4500, max_cents: 6000, currency_type: "USD" }])).toBe("$45–$60/hr");
+  });
+
+  it("reads an Ashby salary component and ignores equity", () => {
+    const c = { summaryComponents: [{ compensationType: "Salary", interval: "1 YEAR", currencyCode: "USD", minValue: 190400, maxValue: 238000 }, { compensationType: "EquityCashValue", interval: "1 YEAR", currencyCode: "USD", minValue: null, maxValue: null }] };
+    expect(ashbyPay(c)).toBe("$190.4k–$238k");
+  });
+
+  it("shows nothing for an Ashby role with no salary, a non-yearly interval, or odd shapes", () => {
+    expect(ashbyPay(undefined)).toBeUndefined();
+    expect(ashbyPay({ summaryComponents: [{ compensationType: "EquityCashValue" }] })).toBeUndefined();
+    expect(ashbyPay({ summaryComponents: [{ compensationType: "Salary", interval: "1 MONTH", currencyCode: "USD", minValue: 5000, maxValue: 6000 }] })).toBeUndefined();
+    expect(ashbyPay({ summaryComponents: "x" })).toBeUndefined();
+  });
+
+  it("puts the stated pay on the listing and leaves it off when the board states none", () => {
+    const gh = { jobs: [
+      { id: 11, title: "Product Designer", location: { name: "New York, NY" }, first_published: "2026-11-25T15:00:00-05:00", pay_input_ranges: [r("New York, NY Salary Range", 140000, 160000)] },
+      { id: 12, title: "UX Researcher", location: { name: "New York, NY" }, first_published: "2026-11-25T15:00:00-05:00" },
+    ] };
+    const p = parseGreenhouseBoard(gh, "Judi", "judihealth");
+    expect(p.listings.map((l) => [l.title, l.pay])).toEqual([["Product Designer", "$140k–$160k"], ["UX Researcher", undefined]]);
+    const ab = { jobs: [{ id: "0f3c2a1b-0000-4000-8000-000000000001", title: "Product Designer", location: "New York, NY", isListed: true, publishedAt: "2026-11-20T00:00:00Z", compensation: { summaryComponents: [{ compensationType: "Salary", interval: "1 YEAR", currencyCode: "USD", minValue: 120000, maxValue: 150000 }] } }] };
+    expect(parseAshbyBoard(ab, "Headway", "headway").listings[0].pay).toBe("$120k–$150k");
   });
 });

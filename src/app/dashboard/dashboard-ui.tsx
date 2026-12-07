@@ -7,7 +7,7 @@ import { ReplyControl } from "./reply-control";
 import { StageControl } from "./stage-control";
 import { StageNoticeProvider } from "./stage-notice";
 import { ADMISSIONS_NUDGE_DAYS, ADMISSIONS_QUIET_DAYS } from "@/lib/dashboard/admissions-rules";
-import { closedMissingReply, followUpsDue, funnel, paceSummary, todayQueue, wasSent, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
+import { closedMissingReply, followUpsDue, funnel, paceSummary, repliesHeadline, todayQueue, wasSent, type Funnel, type KeyDate } from "@/lib/dashboard/overview";
 import { SideMenu, WithSideMenu, type SideMenuItem } from "@/components/side-menu";
 import type { AdmissionsStatus, AdmissionsThread } from "@/lib/dashboard/admissions";
 import type { GaMetric, GaReport } from "@/lib/dashboard/ga-report";
@@ -219,10 +219,14 @@ function Jobs({ all, scores, scoringFailed, pipelineFailed, today }: { all: Pipe
   const heard = ["offer", "interview", "replied"];
   const answered = all.filter((j) => heard.includes(j.stage)).toSorted((a, b) => heard.indexOf(a.stage) - heard.indexOf(b.stage) || newestApplied(a, b));
   const applied = all.filter((j) => j.stage === "applied").toSorted(newestApplied);
-  const saved = all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").toSorted((a, b) => Number(a.stage === "saved") - Number(b.stage === "saved"));
+  const savedAll = all.filter((j) => j.stage === "saved" || j.stage === "fit-checked").toSorted((a, b) => Number(a.stage === "saved") - Number(b.stage === "saved"));
+  // Jobs with no scores (LinkedIn postings that need a sign-in, unreadable ones) sit in their own folded group, so the scored ones are not buried.
+  const isUnrated = (j: PipelineRecord) => unratedOf(j, scores.get(j.postingUrl), scoringFailed) !== null;
+  const saved = savedAll.filter((j) => !isUnrated(j));
+  const savedUnrated = savedAll.filter(isUnrated);
   const closed = all.filter((j) => j.stage === "closed");
   const missingReply = closedMissingReply(all).length;
-  const kinds = new Set(saved.map((j) => unratedOf(j, scores.get(j.postingUrl), scoringFailed)).filter((k): k is Unrated => k !== null));
+  const kinds = new Set(savedAll.map((j) => unratedOf(j, scores.get(j.postingUrl), scoringFailed)).filter((k): k is Unrated => k !== null));
   const group = { scores, scoringFailed, today };
   return (
     <>
@@ -234,7 +238,8 @@ function Jobs({ all, scores, scoringFailed, pipelineFailed, today }: { all: Pipe
       ) : null}
       <JobGroup title="Heard back" jobs={answered} {...group} />
       <JobGroup title="Applied, waiting" jobs={applied} {...group} />
-      <JobGroup title="Saved" jobs={saved} {...group} />
+      <JobGroup title="Saved, with scores" jobs={saved} {...group} />
+      <JobGroup title="Saved, not scored" jobs={savedUnrated} {...group} open={false} />
       {missingReply ? (
         <p className="mt-6 text-xs text-[var(--muted)]">
           {missingReply} closed {missingReply === 1 ? "application has" : "applications have"} no reply date. If a person wrote back before one closed, open Closed below and add the date so the reply rate counts it. Leave it empty when nobody replied.
@@ -358,7 +363,7 @@ function UnscoredJobs({ d, note, tracked }: { d: Discovery; note: string; tracke
               <span className="text-[var(--muted)]"> · {j.company || "Company not listed"}</span>
               <br />
               <span className="text-xs text-[var(--muted)]">
-                {j.employment === "interim" ? "Interim · " : ""}{j.family} · {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+                {j.employment === "interim" ? "Interim · " : ""}{j.family} · {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}{j.pay ? ` · ${j.pay}` : ""}
               </span>
             </span>
             {tracked.has(jobKey({ company: j.company, title: j.title, url: j.url })) ? <span className="badge badge-mint">In pipeline</span> : <SaveButton job={j} />}
@@ -936,7 +941,7 @@ function PaceChart({ weekly }: { weekly: Funnel["weekly"] }) {
   );
 }
 
-function Kpis({ f, applicationsOnLinkedIn, failed }: { f: Funnel; applicationsOnLinkedIn: number | null; failed: boolean }) {
+function Kpis({ f, headline, applicationsOnLinkedIn, failed }: { f: Funnel; headline: string | null; applicationsOnLinkedIn: number | null; failed: boolean }) {
   // An unread pipeline is not an empty one: show a dash and say why, never zeros.
   if (failed) {
     return (
@@ -953,6 +958,7 @@ function Kpis({ f, applicationsOnLinkedIn, failed }: { f: Funnel; applicationsOn
   }
   return (
     <div>
+      {headline ? <p className="mb-4 text-xl font-medium">{headline}</p> : null}
       <div className="grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
         <StatTile value={f.sent} label="Applications sent" note={`${f.sentLast30} in the last 30 days`} color="var(--sky)" emoji="🚀" />
         <StatTile value={f.replied} label="Real replies" note={f.replyRate === null ? "too few sent for a rate" : `${Math.round(f.replyRate * 100)}% of ${f.sent} sent`} color="var(--mint)" emoji="💬" />
@@ -1132,7 +1138,7 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
 
       <div id="overview" className="mt-10 grid scroll-mt-28 gap-6">
         <Today items={queue} state={todayStatus} checkedAt={checkedAt} />
-        <Kpis f={f} applicationsOnLinkedIn={liApps?.length ?? null} failed={Boolean(pipeline.error) || failures.includes("pipeline")} />
+        <Kpis f={f} headline={repliesHeadline(all, today)} applicationsOnLinkedIn={liApps?.length ?? null} failed={Boolean(pipeline.error) || failures.includes("pipeline")} />
       </div>
 
       {needs.open.length || needs.hidden.length ? (

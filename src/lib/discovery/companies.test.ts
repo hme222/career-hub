@@ -23,6 +23,11 @@ describe("watched company boards", () => {
     expect(new Set(WATCHLIST.map((w) => `${w.ats}:${w.board}`)).size).toBe(WATCHLIST.length);
   });
 
+  it("asks each board for the pay it states", () => {
+    expect(boardAddress({ company: "X", ats: "greenhouse", board: "x" })).toBe("https://boards-api.greenhouse.io/v1/boards/x/jobs?pay_transparency=true");
+    expect(boardAddress({ company: "X", ats: "ashby", board: "x" })).toBe("https://api.ashbyhq.com/posting-api/job-board/x?includeCompensation=true");
+  });
+
   it("refuses a board name that could change the address", () => {
     expect(boardAddress({ company: "X", ats: "greenhouse", board: "a/../b" })).toBeNull();
     expect(boardAddress({ company: "X", ats: "ashby", board: "a?x=1" })).toBeNull();
@@ -31,8 +36,8 @@ describe("watched company boards", () => {
   it("reads each board once, keeps matching roles and counts the boards that failed", async () => {
     const fetchMock = vi.fn(async (...args: [URL | string, RequestInit?]) => {
       const u = String(args[0]);
-      if (u === "https://boards-api.greenhouse.io/v1/boards/acme/jobs") return json({ jobs: [{ id: 123456, title: "Product Designer", location: { name: "New York, NY" }, first_published: "2026-12-01T00:00:00Z" }] });
-      if (u === "https://api.ashbyhq.com/posting-api/job-board/globex") return new Response("nope", { status: 500 });
+      if (u === "https://boards-api.greenhouse.io/v1/boards/acme/jobs?pay_transparency=true") return json({ jobs: [{ id: 123456, title: "Product Designer", location: { name: "New York, NY" }, first_published: "2026-12-01T00:00:00Z" }] });
+      if (u === "https://api.ashbyhq.com/posting-api/job-board/globex?includeCompensation=true") return new Response("nope", { status: 500 });
       throw new Error(`unexpected address ${u}`);
     });
     vi.stubGlobal("fetch", fetchMock);

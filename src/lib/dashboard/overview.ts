@@ -110,6 +110,9 @@ export type TodayItem = { emoji: string; text: string; href: string; urgent: boo
 
 export type FollowUp = { id: number; title: string; company: string; nextFollowUp: string };
 
+/** Up to this many follow-ups get their own line on Today; more are folded into one. */
+export const FOLLOW_UPS_LISTED_SEPARATELY = 3;
+
 const FOLLOW_UP_STAGES: PipelineRecord["stage"][] = ["applied", "replied", "interview", "offer"];
 
 /**
@@ -149,7 +152,17 @@ export function todayQueue(input: {
     const when = k.daysLeft < 0 ? `${-k.daysLeft} days ago` : k.daysLeft === 0 ? "today" : k.daysLeft === 1 ? "tomorrow" : `in ${k.daysLeft} days`;
     items.push({ emoji: k.kind === "nudge" ? "✉️" : "🗓️", text: `${k.school}: ${k.label.toLowerCase()} ${when} (${k.date}).`, href: "#key-dates", urgent: k.daysLeft <= 3 && k.kind !== "nudge" });
   }
-  for (const f of input.followUps) {
+  if (input.followUps.length > FOLLOW_UPS_LISTED_SEPARATELY) {
+    // Followups come most overdue first. Many "Now" lines in a row bury everything else, so fold them into one.
+    const oldest = input.followUps[0];
+    const late = daysBetween(oldest.nextFollowUp, input.today);
+    items.push({
+      emoji: "📨",
+      text: late > 0 ? `${input.followUps.length} follow-ups are due. The oldest is ${oldest.company}, ${late} day${late === 1 ? "" : "s"} overdue.` : `${input.followUps.length} follow-ups are due today.`,
+      href: "#job-search",
+      urgent: late > 0,
+    });
+  } else for (const f of input.followUps) {
     const late = daysBetween(f.nextFollowUp, input.today);
     items.push({
       emoji: "📨",
@@ -164,4 +177,16 @@ export function todayQueue(input: {
   }
   if (input.quiet) items.push({ emoji: "🌙", text: `${input.quiet} application${input.quiet === 1 ? " has" : "s have"} had no change for 60+ days. Close the ones you have moved on from with the stage menu on each job.`, href: "#job-search", urgent: false });
   return items.toSorted((a, b) => Number(b.urgent) - Number(a.urgent));
+}
+
+/**
+ * One plain sentence for the top of the numbers, only when it is the most important fact: ten or more
+ * applications sent and none has had a real reply. Counts come from the same rules as the funnel; the
+ * referral count is applications sent with a referral on record. Nothing is predicted.
+ */
+export function repliesHeadline(all: PipelineRecord[], today: string): string | null {
+  const f = funnel(all, today);
+  if (f.sent < 10 || f.replied > 0) return null;
+  const referred = all.filter((j) => wasSent(j) && j.referralStatus === "referred").length;
+  return `None of your ${f.sent} applications has had a real reply yet.${referred ? ` ${referred} of them went in with a referral.` : ""}`;
 }

@@ -298,9 +298,56 @@ export function parseGreenhouseBoard(json: unknown, company: string, slug: strin
       url: `https://job-boards.greenhouse.io/${slug}/jobs/${o.id as number}`,
       source: COMPANY_SOURCE,
       emailDate: new Date(when).toISOString(),
+      pay: greenhousePay(o.pay_input_ranges),
     });
   }
   return { listings, suspicious: state.suspicious };
+}
+
+
+/** "$163.6k", "$85k", "$55/hr". Whole dollars in, short text out; nothing is rounded to a different figure than stated beyond one decimal of a thousand. */
+function shortMoney(dollars: number, hourly: boolean): string {
+  if (hourly) return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
+  if (dollars < 1000) return `$${dollars}`;
+  const k = Math.round(dollars / 100) / 10;
+  return `$${k}k`;
+}
+
+function rangeText(min: number, max: number, hourly: boolean): string | undefined {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max < min) return undefined;
+  const a = shortMoney(min, hourly);
+  const b = shortMoney(max, hourly);
+  return `${a === b ? a : `${a}\u2013${b}`}${hourly ? "/hr" : ""}`;
+}
+
+/**
+ * Greenhouse lists one pay range per office. Show the New York range when there is one, the only range when
+ * there is just one, and otherwise say it varies, so a Denver figure is never shown as a New York one.
+ */
+export function greenhousePay(ranges: unknown): string | undefined {
+  if (!Array.isArray(ranges) || ranges.length === 0) return undefined;
+  const ok = ranges.filter((r): r is { min_cents: number; max_cents: number; title?: unknown; currency_type?: unknown } => {
+    const o = r as { min_cents?: unknown; max_cents?: unknown; currency_type?: unknown } | null;
+    return Boolean(o) && typeof o!.min_cents === "number" && typeof o!.max_cents === "number" && o!.currency_type === "USD";
+  });
+  if (ok.length === 0) return undefined;
+  const pick = ok.length === 1 ? ok[0] : ok.find((r) => /new york|\bNYC?\b/i.test(text(r.title)));
+  if (!pick) return "varies by location";
+  const min = pick.min_cents / 100;
+  const max = pick.max_cents / 100;
+  const hourly = max < 1000;
+  return rangeText(min, max, hourly);
+}
+
+/** Ashby's salary component (a stated yearly or hourly range), or nothing. Equity and bonus lines are not pay ranges here. */
+export function ashbyPay(compensation: unknown): string | undefined {
+  const parts = (compensation as { summaryComponents?: unknown } | null)?.summaryComponents;
+  if (!Array.isArray(parts)) return undefined;
+  const salary = parts.find((c) => (c as { compensationType?: unknown } | null)?.compensationType === "Salary") as { interval?: unknown; currencyCode?: unknown; minValue?: unknown; maxValue?: unknown } | undefined;
+  if (!salary || salary.currencyCode !== "USD" || typeof salary.minValue !== "number" || typeof salary.maxValue !== "number") return undefined;
+  const interval = text(salary.interval);
+  if (interval !== "1 YEAR" && interval !== "1 HOUR") return undefined;
+  return rangeText(salary.minValue, salary.maxValue, interval === "1 HOUR");
 }
 
 /** An Ashby board's public job list. Same rules: built link, stated publish date, unlisted roles skipped. */
@@ -324,6 +371,7 @@ export function parseAshbyBoard(json: unknown, company: string, slug: string): P
       source: COMPANY_SOURCE,
       emailDate: new Date(when).toISOString(),
       type: text(o.employmentType) || undefined,
+      pay: ashbyPay(o.compensation),
     });
   }
   return { listings, suspicious: state.suspicious };

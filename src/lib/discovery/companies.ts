@@ -56,7 +56,7 @@ const EMPTY: CompanyResult = { listings: [], suspicious: 0, fetchedAt: "", faile
 /** The one address read for a watched company, or null when its board name is not a plain name. */
 export function boardAddress(w: Watched): string | null {
   if (!/^[a-z0-9][a-z0-9_.-]{0,59}$/i.test(w.board)) return null;
-  return w.ats === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${w.board}/jobs` : `https://api.ashbyhq.com/posting-api/job-board/${w.board}`;
+  return w.ats === "greenhouse" ? `https://boards-api.greenhouse.io/v1/boards/${w.board}/jobs?pay_transparency=true` : `https://api.ashbyhq.com/posting-api/job-board/${w.board}?includeCompensation=true`;
 }
 
 async function get(url: string): Promise<unknown> {
