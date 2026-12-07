@@ -255,11 +255,11 @@ describe("dashboard: stated pay and a crowded Today", () => {
     expect(bare).not.toMatch(/\$\d/); // no range is made up for a role that states none
   });
 
-  it("folds many overdue follow-ups into one Today line and leads the numbers with zero replies", () => {
+  it("puts old follow-up dates in one calm Today line and leads the numbers with zero replies", () => {
     const applied = Array.from({ length: 10 }, (_, i) => rec({ id: i + 1, jobKey: `k${i}`, postingUrl: `https://x.com/${i}`, stage: "applied", appliedOn: "2026-10-01", nextFollowUp: "2026-10-11", updatedAt: "2026-11-25" }));
     const html = render({ pipeline: { data: { all: applied, stale: [] } } });
-    expect(html).toContain("10 follow-ups are due. The oldest is Co, 51 days overdue.");
+    expect(html).toContain("10 follow-up dates passed more than 14 days ago.");
     expect(html).not.toContain("Follow up with Co about Designer");
-    expect(html).toContain("None of your 10 applications has had a real reply yet.");
+    expect(html).toContain("None of your 10 applications has a real reply on record.");
   });
 });

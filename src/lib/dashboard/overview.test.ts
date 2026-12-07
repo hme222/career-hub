@@ -151,19 +151,20 @@ describe("closedMissingReply", () => {
   });
 });
 
-describe("many follow-ups on Today", () => {
+describe("follow-ups on Today", () => {
   const today = "2026-12-07";
   const base = { answers: 0, programsWaitingOnYou: [] as string[], keyDates: [], quiet: 0, packetsReady: 0, today };
   const fu = (id: number, company: string, nextFollowUp: string) => ({ id, title: "T", company, nextFollowUp });
 
-  it("keeps up to three follow-ups as separate lines", () => {
-    const q = todayQueue({ ...base, followUps: [fu(1, "A", "2026-11-06"), fu(2, "B", "2026-11-09"), fu(3, "C", "2026-11-13")] });
+  it("keeps up to three recent follow-ups as separate lines", () => {
+    const q = todayQueue({ ...base, followUps: [fu(1, "A", "2026-11-26"), fu(2, "B", "2026-11-28"), fu(3, "C", "2026-12-03")] });
     expect(q).toHaveLength(3);
+    expect(q.every((i) => i.urgent)).toBe(true);
   });
 
-  it("folds four or more into one line that names the oldest and links to the job list", () => {
-    const q = todayQueue({ ...base, followUps: [fu(1, "Mount Sinai", "2026-11-06"), fu(2, "B", "2026-11-09"), fu(3, "C", "2026-11-13"), fu(4, "D", "2026-11-28")] });
-    expect(q).toEqual([{ emoji: "📨", text: "4 follow-ups are due. The oldest is Mount Sinai, 31 days overdue.", href: "#job-search", urgent: true }]);
+  it("folds four or more recent follow-ups into one line that names the oldest and links to the job list", () => {
+    const q = todayQueue({ ...base, followUps: [fu(1, "Flatiron", "2026-12-01"), fu(2, "B", "2026-12-02"), fu(3, "C", "2026-12-03"), fu(4, "D", "2026-12-04")] });
+    expect(q).toEqual([{ emoji: "📨", text: "4 follow-ups are due. The oldest is Flatiron, 6 days overdue.", href: "#job-search", urgent: true }]);
   });
 
   it("is not urgent when the oldest is only due today", () => {
@@ -171,27 +172,42 @@ describe("many follow-ups on Today", () => {
     expect(q[0]).toMatchObject({ text: "4 follow-ups are due today.", urgent: false });
   });
 
+  it("treats a date 14 days late as recent and 15 days late as old", () => {
+    expect(todayQueue({ ...base, followUps: [fu(1, "A", "2026-11-23")] })[0].text).toContain("14 days ago");
+    const old = todayQueue({ ...base, followUps: [fu(1, "A", "2026-11-22")] });
+    expect(old).toEqual([{ emoji: "📨", text: "1 follow-up date passed more than 14 days ago. Open your job search to follow up, reset the date or close the job.", href: "#job-search", urgent: false }]);
+  });
+
+  it("puts old follow-ups in one calm line, never urgent, so a backlog does not bury what is recent", () => {
+    const q = todayQueue({ ...base, followUps: [fu(1, "Mount Sinai", "2026-11-06"), fu(2, "B", "2026-11-09"), fu(3, "C", "2026-11-13"), fu(4, "Flatiron", "2026-11-26")] });
+    expect(q.map((i) => [i.text, i.urgent])).toEqual([
+      ["Follow up with Flatiron about T: it was due 11 days ago (2026-11-26).", true],
+      ["3 follow-up dates passed more than 14 days ago. Open your job search to follow up, reset the date or close the job.", false],
+    ]);
+  });
+
   it("still lists answers and programs waiting on you as their own lines", () => {
-    const q = todayQueue({ ...base, answers: 1, programsWaitingOnYou: ["Bentley University"], followUps: [fu(1, "A", "2026-11-06"), fu(2, "B", "2026-11-09"), fu(3, "C", "2026-11-13"), fu(4, "D", "2026-11-28")] });
+    const q = todayQueue({ ...base, answers: 1, programsWaitingOnYou: ["Bentley University"], followUps: [fu(1, "A", "2026-12-01"), fu(2, "B", "2026-12-02"), fu(3, "C", "2026-12-03"), fu(4, "D", "2026-12-04")] });
     expect(q).toHaveLength(3);
   });
 });
 
 describe("repliesHeadline", () => {
-  const sent = (n: number, o: Partial<PipelineRecord> = {}) => Array.from({ length: n }, (_, i) => rec({ id: i + 1, stage: "closed", appliedOn: "2026-10-01", ...o }));
+  const sent = (n: number, o: Partial<PipelineRecord> = {}) => Array.from({ length: n }, (_, i) => rec({ id: i + 1, stage: "applied", appliedOn: "2026-10-01", ...o }));
   const today = "2026-12-07";
 
   it("says nothing until 10 are sent, because a rate on fewer is noise", () => {
     expect(repliesHeadline(sent(9), today)).toBeNull();
   });
 
-  it("states plainly when none of the sent applications has had a real reply, and counts referrals", () => {
+  it("says none on record, not none, and counts referrals", () => {
     const all = [...sent(9), rec({ id: 99, stage: "applied", appliedOn: "2026-11-01", referralStatus: "referred" })];
-    expect(repliesHeadline(all, today)).toBe("None of your 10 applications has had a real reply yet. 1 of them went in with a referral.");
+    expect(repliesHeadline(all, today)).toBe("None of your 10 applications has a real reply on record. 1 of them went in with a referral.");
   });
 
-  it("leaves out the referral sentence when none was a referral", () => {
-    expect(repliesHeadline(sent(12), today)).toBe("None of your 12 applications has had a real reply yet.");
+  it("says plainly that closed applications with no reply date could be hiding a reply", () => {
+    const all = [...sent(8), ...sent(2, { stage: "closed" }).map((j, i) => ({ ...j, id: 200 + i }))];
+    expect(repliesHeadline(all, today)).toBe("None of your 10 applications has a real reply on record. 2 closed ones have no reply date, so a reply to any of them is not counted yet.");
   });
 
   it("says nothing once any application has had a real reply", () => {

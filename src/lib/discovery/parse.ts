@@ -25,7 +25,10 @@ export type Listing = {
   family: RoleFamily;
   /** Full-time is the priority; contract, part-time and seasonal are shown as interim options. */
   employment: Employment;
+  /** Pay as text for display. For employer boards it is derived from payRange. */
   pay?: string;
+  /** A stated range as numbers, for sorting and comparing. Only employer boards that publish one fill it. */
+  payRange?: PayRange;
   yearsExperience?: string;
 };
 
@@ -298,56 +301,64 @@ export function parseGreenhouseBoard(json: unknown, company: string, slug: strin
       url: `https://job-boards.greenhouse.io/${slug}/jobs/${o.id as number}`,
       source: COMPANY_SOURCE,
       emailDate: new Date(when).toISOString(),
-      pay: greenhousePay(o.pay_input_ranges),
+      ...payFields(greenhouseRange(o.pay_input_ranges)),
     });
   }
   return { listings, suspicious: state.suspicious };
 }
 
 
-/** "$163.6k", "$85k", "$55/hr". Whole dollars in, short text out; nothing is rounded to a different figure than stated beyond one decimal of a thousand. */
-function shortMoney(dollars: number, hourly: boolean): string {
-  if (hourly) return `$${Number.isInteger(dollars) ? dollars : dollars.toFixed(2)}`;
-  if (dollars < 1000) return `$${dollars}`;
-  const k = Math.round(dollars / 100) / 10;
-  return `$${k}k`;
+/** A stated pay range, in whole dollars per year or per hour. Kept as numbers so it can be sorted and compared; the text is derived. */
+export type PayRange = { min: number; max: number; period: "year" | "hour" };
+
+/** "$163.6k", "$85k", "$163,650" (exact when it does not fit tenths of a thousand), "$45" per hour. Never rounds a stated figure. */
+function dollars(n: number, period: PayRange["period"]): string {
+  if (period === "hour" || n < 1000) return `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+  return n % 100 === 0 ? `$${n / 1000}k` : `$${n.toLocaleString("en-US")}`;
 }
 
-function rangeText(min: number, max: number, hourly: boolean): string | undefined {
-  if (!Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max < min) return undefined;
-  const a = shortMoney(min, hourly);
-  const b = shortMoney(max, hourly);
-  return `${a === b ? a : `${a}\u2013${b}`}${hourly ? "/hr" : ""}`;
+export function formatPay(r: PayRange): string {
+  const a = dollars(r.min, r.period);
+  const b = dollars(r.max, r.period);
+  return `${a === b ? a : `${a}\u2013${b}`}${r.period === "hour" ? "/hr" : ""}`;
 }
+
+const validRange = (min: unknown, max: unknown): min is number => typeof min === "number" && typeof max === "number" && Number.isFinite(min) && Number.isFinite(max) && min > 0 && max >= min;
 
 /**
- * Greenhouse lists one pay range per office. Show the New York range when there is one, the only range when
- * there is just one, and otherwise say it varies, so a Denver figure is never shown as a New York one.
+ * Greenhouse lists one pay range per office. Returns the New York range when there is one, the only range when
+ * there is just one, "varies" when several offices list ranges and none is New York (so a Denver figure is never
+ * shown as a New York one), and nothing when no usable range is stated.
  */
-export function greenhousePay(ranges: unknown): string | undefined {
-  if (!Array.isArray(ranges) || ranges.length === 0) return undefined;
-  const ok = ranges.filter((r): r is { min_cents: number; max_cents: number; title?: unknown; currency_type?: unknown } => {
+export function greenhouseRange(ranges: unknown): PayRange | "varies" | undefined {
+  if (!Array.isArray(ranges)) return undefined;
+  const ok = ranges.filter((r): r is { min_cents: number; max_cents: number; title?: unknown } => {
     const o = r as { min_cents?: unknown; max_cents?: unknown; currency_type?: unknown } | null;
-    return Boolean(o) && typeof o!.min_cents === "number" && typeof o!.max_cents === "number" && o!.currency_type === "USD";
+    return Boolean(o) && o!.currency_type === "USD" && validRange(o!.min_cents, o!.max_cents);
   });
   if (ok.length === 0) return undefined;
   const pick = ok.length === 1 ? ok[0] : ok.find((r) => /new york|\bNYC?\b/i.test(text(r.title)));
-  if (!pick) return "varies by location";
+  if (!pick) return "varies";
   const min = pick.min_cents / 100;
   const max = pick.max_cents / 100;
-  const hourly = max < 1000;
-  return rangeText(min, max, hourly);
+  return { min, max, period: max < 1000 ? "hour" : "year" };
 }
 
 /** Ashby's salary component (a stated yearly or hourly range), or nothing. Equity and bonus lines are not pay ranges here. */
-export function ashbyPay(compensation: unknown): string | undefined {
+export function ashbyRange(compensation: unknown): PayRange | undefined {
   const parts = (compensation as { summaryComponents?: unknown } | null)?.summaryComponents;
   if (!Array.isArray(parts)) return undefined;
   const salary = parts.find((c) => (c as { compensationType?: unknown } | null)?.compensationType === "Salary") as { interval?: unknown; currencyCode?: unknown; minValue?: unknown; maxValue?: unknown } | undefined;
-  if (!salary || salary.currencyCode !== "USD" || typeof salary.minValue !== "number" || typeof salary.maxValue !== "number") return undefined;
+  if (!salary || salary.currencyCode !== "USD" || !validRange(salary.minValue, salary.maxValue)) return undefined;
   const interval = text(salary.interval);
   if (interval !== "1 YEAR" && interval !== "1 HOUR") return undefined;
-  return rangeText(salary.minValue, salary.maxValue, interval === "1 HOUR");
+  return { min: salary.minValue as number, max: salary.maxValue as number, period: interval === "1 HOUR" ? "hour" : "year" };
+}
+
+/** The fields a listing carries for a board's pay: the numbers when stated, and the text derived from them. */
+function payFields(r: PayRange | "varies" | undefined): { pay?: string; payRange?: PayRange } {
+  if (!r) return {};
+  return r === "varies" ? { pay: "varies by location" } : { pay: formatPay(r), payRange: r };
 }
 
 /** An Ashby board's public job list. Same rules: built link, stated publish date, unlisted roles skipped. */
@@ -371,7 +382,7 @@ export function parseAshbyBoard(json: unknown, company: string, slug: string): P
       source: COMPANY_SOURCE,
       emailDate: new Date(when).toISOString(),
       type: text(o.employmentType) || undefined,
-      pay: ashbyPay(o.compensation),
+      ...payFields(ashbyRange(o.compensation)),
     });
   }
   return { listings, suspicious: state.suspicious };

@@ -113,6 +113,9 @@ export type FollowUp = { id: number; title: string; company: string; nextFollowU
 /** Up to this many follow-ups get their own line on Today; more are folded into one. */
 export const FOLLOW_UPS_LISTED_SEPARATELY = 3;
 
+/** A follow-up date more than this many days past is old: it still shows, but as one calm line instead of an urgent one. */
+export const FOLLOW_UP_RECENT_DAYS = 14;
+
 const FOLLOW_UP_STAGES: PipelineRecord["stage"][] = ["applied", "replied", "interview", "offer"];
 
 /**
@@ -152,25 +155,31 @@ export function todayQueue(input: {
     const when = k.daysLeft < 0 ? `${-k.daysLeft} days ago` : k.daysLeft === 0 ? "today" : k.daysLeft === 1 ? "tomorrow" : `in ${k.daysLeft} days`;
     items.push({ emoji: k.kind === "nudge" ? "✉️" : "🗓️", text: `${k.school}: ${k.label.toLowerCase()} ${when} (${k.date}).`, href: "#key-dates", urgent: k.daysLeft <= 3 && k.kind !== "nudge" });
   }
-  if (input.followUps.length > FOLLOW_UPS_LISTED_SEPARATELY) {
-    // Followups come most overdue first. Many "Now" lines in a row bury everything else, so fold them into one.
-    const oldest = input.followUps[0];
-    const late = daysBetween(oldest.nextFollowUp, input.today);
+  // A follow-up date is a nudge, not a debt. Recent ones are worth acting on; a pile of old ones is shown as one calm line.
+  const lateBy = (f: FollowUp) => daysBetween(f.nextFollowUp, input.today);
+  const recent = input.followUps.filter((f) => lateBy(f) <= FOLLOW_UP_RECENT_DAYS);
+  const older = input.followUps.length - recent.length;
+  if (recent.length > FOLLOW_UPS_LISTED_SEPARATELY) {
+    const oldest = recent[0];
+    const late = lateBy(oldest);
     items.push({
       emoji: "📨",
-      text: late > 0 ? `${input.followUps.length} follow-ups are due. The oldest is ${oldest.company}, ${late} day${late === 1 ? "" : "s"} overdue.` : `${input.followUps.length} follow-ups are due today.`,
+      text: late > 0 ? `${recent.length} follow-ups are due. The oldest is ${oldest.company}, ${late} day${late === 1 ? "" : "s"} overdue.` : `${recent.length} follow-ups are due today.`,
       href: "#job-search",
       urgent: late > 0,
     });
-  } else for (const f of input.followUps) {
-    const late = daysBetween(f.nextFollowUp, input.today);
-    items.push({
-      emoji: "📨",
-      text: late > 0 ? `Follow up with ${f.company} about ${f.title}: it was due ${late} day${late === 1 ? "" : "s"} ago (${f.nextFollowUp}).` : `Follow up with ${f.company} about ${f.title} today.`,
-      href: `#job-${f.id}`,
-      urgent: late > 0,
-    });
+  } else {
+    for (const f of recent) {
+      const late = lateBy(f);
+      items.push({
+        emoji: "📨",
+        text: late > 0 ? `Follow up with ${f.company} about ${f.title}: it was due ${late} day${late === 1 ? "" : "s"} ago (${f.nextFollowUp}).` : `Follow up with ${f.company} about ${f.title} today.`,
+        href: `#job-${f.id}`,
+        urgent: late > 0,
+      });
+    }
   }
+  if (older) items.push({ emoji: "📨", text: `${older} follow-up date${older === 1 ? "" : "s"} passed more than ${FOLLOW_UP_RECENT_DAYS} days ago. Open your job search to follow up, reset the date or close the job.`, href: "#job-search", urgent: false });
   if (input.packetsReady) {
     const n = input.packetsReady;
     items.push({ emoji: "📝", text: `${n} application packet${n === 1 ? " is" : "s are"} ready to review.`, href: "#packets", urgent: false });
@@ -181,12 +190,18 @@ export function todayQueue(input: {
 
 /**
  * One plain sentence for the top of the numbers, only when it is the most important fact: ten or more
- * applications sent and none has had a real reply. Counts come from the same rules as the funnel; the
- * referral count is applications sent with a referral on record. Nothing is predicted.
+ * applications sent and none has a real reply on record. It says "on record", and counts the closed
+ * applications whose reply date is missing, because a reply to one of those would not be counted yet.
+ * Counts come from the same rules as the funnel. Nothing is predicted.
  */
 export function repliesHeadline(all: PipelineRecord[], today: string): string | null {
   const f = funnel(all, today);
   if (f.sent < 10 || f.replied > 0) return null;
   const referred = all.filter((j) => wasSent(j) && j.referralStatus === "referred").length;
-  return `None of your ${f.sent} applications has had a real reply yet.${referred ? ` ${referred} of them went in with a referral.` : ""}`;
+  const unknown = closedMissingReply(all).length;
+  return [
+    `None of your ${f.sent} applications has a real reply on record.`,
+    unknown ? `${unknown} closed one${unknown === 1 ? " has" : "s have"} no reply date, so a reply to ${unknown === 1 ? "it is" : "any of them is"} not counted yet.` : "",
+    referred ? `${referred} of them went in with a referral.` : "",
+  ].filter(Boolean).join(" ");
 }
