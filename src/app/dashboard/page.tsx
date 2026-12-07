@@ -101,15 +101,18 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   // Interview and offer emails have their own search, so newer job mail can't push one past the 30 above.
   // If that search fails, Needs an answer still works from the 30 newest.
   // A failed read is remembered, so the page never turns it into "nothing needs you".
-  const needsMailP = withDeadline(getNeedsMail()).then(
-    (items) => ({ items, failed: false }),
-    () => ({ items: [] as MailItem[], failed: true }),
-  );
+  // A saved copy of the interview and offer search is safe to fall back on: it can only over-report, never hide one.
+  const needsMailP = loadWithFallback("needs-mail", getNeedsMail, { isReauth: (e) => e instanceof ReauthRequired }).then((l) => ({
+    items: l.data ?? ([] as MailItem[]),
+    failed: Boolean(l.error) || Boolean(l.staleAt),
+    staleAt: l.staleAt,
+    staleReason: l.staleReason,
+  }));
   const needsP = Promise.all([mailP, needsMailP]).then(async ([m, extra]) => {
     const jobMail = mergeMail(m.data ?? [], extra.items);
     // If the thread reads fail, every offer and interview stays open: that over-reports, never under-reports.
     const needs = await withDeadline(getNeedsAnswer(jobMail)).catch(() => splitNeedsAnswer(jobMail, new Map(), {}));
-    return { needs, failed: extra.failed };
+    return { needs, failed: extra.failed, staleAt: extra.staleAt, staleReason: extra.staleReason };
   });
   const rankedP = Promise.all([mailP, alertsP, pipelineP]).then(async ([m, a, p]) => {
     const all = p.data?.all ?? [];
@@ -145,6 +148,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   ];
   const staleNotes = staleNotesFor([
     ["Job emails", mail],
+    ["Interview and offer emails", { staleAt: needsResult.staleAt, staleReason: needsResult.staleReason }],
     ["Job alerts", alerts],
     ["Admissions emails", admissions],
     ["LinkedIn emails", liMail],
