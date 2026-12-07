@@ -25,7 +25,12 @@ import { mergeApplied, summarize, type LinkedInApplication } from "@/lib/dashboa
 import { byApplication, caseStudyShare, channels, insights, periodChange } from "@/lib/dashboard/portfolio-insight";
 import { couldNotCheck, jobsForYouState, todayHeadline, todayState, type Source, type TodayState } from "@/lib/dashboard/sources";
 
-export type Loaded<T> = { data?: T; error?: string; reauth?: boolean };
+export type Loaded<T> = { data?: T; error?: string; reauth?: boolean; staleAt?: string; staleReason?: string };
+
+/** One plain line per card that is showing its last good copy because the source did not answer. */
+export function staleNotesFor(cards: [string, Loaded<unknown>][]): string[] {
+  return cards.flatMap(([name, c]) => (c.staleAt ? [`${name}: showing the copy from ${new Date(c.staleAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}. ${c.staleReason ?? "The source did not answer."}`] : []));
+}
 export type PipelineData = { all: PipelineRecord[]; stale: PipelineRecord[] };
 
 function Note({ children }: { children: React.ReactNode }) {
@@ -1063,6 +1068,8 @@ export type DashboardProps = {
   ranked: (ReturnType<typeof rankListings> & { postingsRead?: number; unread?: { title: string; company: string; url: string }[] }) | null;
   /** Live sources this load could not read (failed or timed out). */
   failures: Source[];
+  /** Cards showing their last good copy, each with its age and why. */
+  staleNotes?: string[];
   firstName: string;
   /** Application packets ready to review. */
   packets: { slug: string; title: string; verdictLabel: string }[];
@@ -1075,7 +1082,7 @@ export type DashboardProps = {
   secretProblem?: string;
 };
 
-export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools, keyDates, liMail, gaReports, liApps, alerts, stats, linkedin, pipeline, ranked, failures, firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
+export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools, keyDates, liMail, gaReports, liApps, alerts, stats, linkedin, pipeline, ranked, failures, staleNotes = [], firstName, packets, checkedAt, liAppsAt, today, secretProblem }: DashboardProps) {
   const { all = [], stale = [] } = pipeline.data ?? {};
   const tracked = new Set(all.map((j) => j.jobKey));
   const newest = (dates: (string | undefined)[]) => dates.filter((d): d is string => Boolean(d)).toSorted().at(-1);
@@ -1121,6 +1128,13 @@ export function DashboardUI({ mail, needs, admissions, programs, unlistedSchools
           {secretProblem} Replace it in .env.local with the output of{" "}
           <code>openssl rand -base64 32</code>, then restart the dev server.
         </p>
+      ) : null}
+      {staleNotes.length ? (
+        <div role="note" className="mb-6 rounded-xl p-3 text-sm" style={{ background: "color-mix(in oklab, var(--butter) 40%, transparent)" }}>
+          <p className="font-medium">Some cards are showing an older copy because the source did not answer.</p>
+          <ul className="mt-1 list-disc pl-5">{staleNotes.map((n) => <li key={n}>{n}</li>)}</ul>
+          <a href="/dashboard" className="mt-1 inline-block font-medium underline">Reload</a>
+        </div>
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <SectionHeading eyebrow="Private · refreshed on every load" title={firstName ? `Hey ${firstName}` : "Today"} as="h1" />

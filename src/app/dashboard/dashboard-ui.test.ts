@@ -273,3 +273,16 @@ describe("dashboard: no follow-up nobody chose", () => {
     expect(html).not.toContain("Follow up with");
   });
 });
+
+describe("staleNotesFor", () => {
+  it("names each card showing an old copy, with when and why, and skips fresh ones", async () => {
+    const { staleNotesFor } = await import("./dashboard-ui");
+    const notes = staleNotesFor([
+      ["Job emails", { data: [], staleAt: "2026-12-07T17:00:00.000Z", staleReason: "Gmail list did not answer within 10 seconds" }],
+      ["Job alerts", { data: [] }],
+    ]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain("Job emails: showing the copy from");
+    expect(notes[0]).toContain("Gmail list did not answer within 10 seconds");
+  });
+});

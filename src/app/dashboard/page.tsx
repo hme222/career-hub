@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { SectionHeading } from "@/components/section-heading";
 import type { ProgramView } from "./programs-ui";
-import { DashboardUI, type Loaded, type PipelineData } from "./dashboard-ui";
+import { DashboardUI, staleNotesFor, type Loaded, type PipelineData } from "./dashboard-ui";
 import { getAdmissions } from "@/lib/dashboard/admissions";
 import { getNeedsAnswer, splitNeedsAnswer } from "@/lib/dashboard/answered";
 import { getDiscoveredJobs, getGaReports, getJobMail, getLinkedInMailStats, getNeedsMail, googleConfigured, mergeMail, ReauthRequired, type MailItem } from "@/lib/dashboard/gmail";
@@ -25,12 +25,17 @@ import { readProfile } from "@/lib/profile/store";
 import { checkSessionSecret } from "@/lib/security/env-check";
 import { getPortfolioStats, vercelConfigured } from "@/lib/dashboard/vercel";
 import { withDeadline } from "@/lib/dashboard/deadline";
+import { loadWithFallback } from "@/lib/dashboard/last-good";
 import type { Source } from "@/lib/dashboard/sources";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
-/** Data for one card, or an error note. Never waits past the loader deadline. */
-async function load<T>(fn: () => Promise<T>): Promise<Loaded<T>> {
+/**
+ * Data for one card, or an error note. Never waits past the loader deadline.
+ * With a key, a failed Gmail read falls back to the last good copy, marked stale.
+ */
+async function load<T>(fn: () => Promise<T>, key?: string): Promise<Loaded<T>> {
+  if (key) return loadWithFallback(key, fn, { isReauth: (e) => e instanceof ReauthRequired });
   try {
     return { data: await withDeadline(fn()) };
   } catch (e) {
@@ -79,8 +84,8 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   }
 
   const today = new Date().toISOString().slice(0, 10);
-  const mailP = load(() => getJobMail());
-  const alertsP = load(() => getDiscoveredJobs());
+  const mailP = load(() => getJobMail(), "job-mail");
+  const alertsP = load(() => getDiscoveredJobs(), "job-alerts");
   const pipelineP = load(async (): Promise<PipelineData> => {
     const db = openPipeline();
     try {
@@ -118,9 +123,9 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   });
   const [mail, admissions, liMail, gaReports, liApps, alerts, stats, linkedin, pipeline, needsResult, rankedResult] = await Promise.all([
     mailP,
-    load(() => getAdmissions(today)),
-    load(() => getLinkedInMailStats()),
-    load(() => getGaReports()),
+    load(() => getAdmissions(today), "admissions"),
+    load(() => getLinkedInMailStats(), "linkedin-mail"),
+    load(() => getGaReports(), "ga-reports"),
     loadApplications(),
     alertsP,
     vercelConfigured() ? load(() => getPortfolioStats()) : Promise.resolve(null),
@@ -133,11 +138,18 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
   const { needs } = needsResult;
   const { ranked } = rankedResult;
   const failures: Source[] = [
-    ...(mail.error || needsResult.failed ? (["gmail"] as const) : []),
-    ...(admissions.error ? (["admissions"] as const) : []),
+    ...(mail.error || mail.staleAt || alerts.staleAt || needsResult.failed ? (["gmail"] as const) : []),
+    ...(admissions.error || admissions.staleAt ? (["admissions"] as const) : []),
     ...(pipeline.error ? (["pipeline"] as const) : []),
     ...(rankedResult.failed ? (["ranking"] as const) : []),
   ];
+  const staleNotes = staleNotesFor([
+    ["Job emails", mail],
+    ["Job alerts", alerts],
+    ["Admissions emails", admissions],
+    ["LinkedIn emails", liMail],
+    ["Google Analytics emails", gaReports],
+  ]);
   const secret = checkSessionSecret(process.env.SESSION_SECRET);
   const all = pipeline.data?.all ?? [];
   const programList = await loadPrograms();
@@ -174,6 +186,7 @@ async function DashboardView({ searchParams }: { searchParams: Promise<{ error?:
       pipeline={pipeline}
       ranked={ranked}
       failures={failures}
+      staleNotes={staleNotes}
       firstName={firstName}
       packets={splitPackets(await listPackets(), all).review.map((p) => ({ slug: p.slug, title: p.title, verdictLabel: p.verdictLabel }))}
       today={today}
