@@ -241,3 +241,25 @@ describe("round 3 copy fixes", () => {
     expect(html).toContain("Couldn&#x27;t read your job list just now, so these counts are not shown.");
   });
 });
+
+describe("dashboard: stated pay and a crowded Today", () => {
+  const ctx = { now: new Date("2026-11-16T12:00:00Z"), warm: new Map(), applied: new Set<string>(), trackedKeys: new Set<string>(), postings: new Map() };
+
+  it("shows a stated pay range on a found job, and nothing where the board states none", () => {
+    const jobs = [listing({ title: "Senior Product Designer", url: "https://jobs.ashbyhq.com/rula/1", source: "Company careers page", pay: "$180k–$221k" }), listing({ title: "UX Researcher", url: "https://jobs.ashbyhq.com/rula/2", family: "UX Researcher", source: "Company careers page" })];
+    const html = render({ alerts: { data: { jobs, suspicious: 0, issues: 0 } }, ranked: rankListings(jobs, ctx) });
+    expect(html).toContain("$180k–$221k");
+    expect(html).not.toContain("undefined");
+    const none = [listing({ title: "UX Researcher", url: "https://jobs.ashbyhq.com/rula/2", family: "UX Researcher", source: "Company careers page" })];
+    const bare = render({ alerts: { data: { jobs: none, suspicious: 0, issues: 0 } }, ranked: rankListings(none, ctx) });
+    expect(bare).not.toMatch(/\$\d/); // no range is made up for a role that states none
+  });
+
+  it("folds many overdue follow-ups into one Today line and leads the numbers with zero replies", () => {
+    const applied = Array.from({ length: 10 }, (_, i) => rec({ id: i + 1, jobKey: `k${i}`, postingUrl: `https://x.com/${i}`, stage: "applied", appliedOn: "2026-10-01", nextFollowUp: "2026-10-11", updatedAt: "2026-11-25" }));
+    const html = render({ pipeline: { data: { all: applied, stale: [] } } });
+    expect(html).toContain("10 follow-ups are due. The oldest is Co, 51 days overdue.");
+    expect(html).not.toContain("Follow up with Co about Designer");
+    expect(html).toContain("None of your 10 applications has had a real reply yet.");
+  });
+});

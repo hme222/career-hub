@@ -463,7 +463,7 @@ function NewJobs({ jobs, ranked, tracked, failures }: { jobs: Loaded<Discovery>;
                   <br />
                   <span className="badge badge-peach mr-2">Interim</span>
                   <span className="text-xs text-[var(--muted)]">
-                    {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+                    {j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}{j.pay ? ` · ${j.pay}` : ""}
                   </span>
                 </span>
                 <SaveButton job={j} />
@@ -487,7 +487,7 @@ function NewJobs({ jobs, ranked, tracked, failures }: { jobs: Loaded<Discovery>;
                     <span className="text-[var(--muted)]"> · {j.company || "Company not listed"}</span>
                     <br />
                     <span className="text-xs text-[var(--muted)]">
-                      {j.employment === "interim" ? "Interim · " : ""}{j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}
+                      {j.employment === "interim" ? "Interim · " : ""}{j.source} · {j.emailDate.slice(0, 10)} · {host(j.url)}{j.pay ? ` · ${j.pay}` : ""}
                     </span>
                     {scoreOf.get(j.url) ? (
                       <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
