@@ -17,6 +17,7 @@ export function JobFilterBar({
   values,
   types,
   modes,
+  sort,
 }: {
   categories: JobCategory[];
   values: JobFilters;
@@ -24,8 +25,10 @@ export function JobFilterBar({
   types: EmploymentType[];
   /** Work modes that at least one listed role states. */
   modes: WorkMode[];
+  /** Owner-only "Best match" sort. Leave out for visitors: the option is not offered and not read. */
+  sort?: { value: "newest" | "best-match" };
 }) {
-  const hasFilters = Boolean(values.q || values.category || values.type || values.mode);
+  const hasFilters = Boolean(values.q || values.category || values.type || values.mode || sort?.value === "best-match");
 
   return (
     <form
@@ -93,7 +96,18 @@ export function JobFilterBar({
       </div>
       ) : null}
 
-      <div className="flex items-center gap-3 sm:col-span-2 lg:col-span-1">
+      <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-1">
+        {sort ? (
+          <>
+            <label htmlFor="sort" className="sr-only">
+              Sort by
+            </label>
+            <select id="sort" name="sort" defaultValue={sort.value} className="field w-auto">
+              <option value="newest">Newest first</option>
+              <option value="best-match">Best match</option>
+            </select>
+          </>
+        ) : null}
         <button type="submit" className="btn btn-primary">
           Search
         </button>

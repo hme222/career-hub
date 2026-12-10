@@ -1,6 +1,6 @@
 import { getBoardListings, resolveOriginalLinks } from "@/lib/discovery/board";
 import { getPostings } from "@/lib/discovery/postings";
-import { CATEGORIES, listingsToJobs } from "./board-jobs";
+import { CATEGORIES, listingsToJobsWithText } from "./board-jobs";
 import { isPostingExpired } from "./constants";
 import type { Job, JobCategory, JobFilters } from "./types";
 
@@ -12,11 +12,7 @@ import type { Job, JobCategory, JobFilters } from "./types";
  * them (this module stays free of Next.js imports for the MCP server).
  */
 
-function sortNewestFirst(jobs: Job[]): Job[] {
-  return [...jobs].sort((a, b) => b.postedAt.localeCompare(a.postedAt));
-}
-
-async function allJobs(): Promise<Job[]> {
+async function loadBoard(): Promise<{ job: Job; text: string }[]> {
   try {
     const { listings } = await getBoardListings();
     // Posting text is cached on this Mac for a week; unread postings are fetched a few at a time and picked up on later loads.
@@ -25,10 +21,24 @@ async function allJobs(): Promise<Job[]> {
     const texts = await getPostings(urls, { max: 70, budgetMs: 8000 }).catch(() => new Map<string, string>());
     const today = new Date().toISOString().slice(0, 10);
     // Roles posted more than 30 days ago are left off the board.
-    return sortNewestFirst(listingsToJobs(listings, texts, originals)).filter((job) => !isPostingExpired(job.postedAt, today));
+    return listingsToJobsWithText(listings, texts, originals)
+      .toSorted((a, b) => b.job.postedAt.localeCompare(a.job.postedAt))
+      .filter((r) => !isPostingExpired(r.job.postedAt, today));
   } catch {
     return [];
   }
+}
+
+async function allJobs(): Promise<Job[]> {
+  return (await loadBoard()).map((r) => r.job);
+}
+
+/**
+ * Roles with their posting text, for scoring against the owner's profile only. Never pass `text` to a
+ * public page or to the browser; callers keep it on the server and show only a score and reasons.
+ */
+export async function getJobsWithText(filters: JobFilters = {}): Promise<{ job: Job; text: string }[]> {
+  return (await loadBoard()).filter((r) => matchesFilters(r.job, filters));
 }
 
 export async function getCategories(): Promise<JobCategory[]> {
@@ -43,22 +53,22 @@ export async function getCategoryCounts(): Promise<Record<string, number>> {
   return counts;
 }
 
-export async function getJobs(filters: JobFilters = {}): Promise<Job[]> {
+function matchesFilters(job: Job, filters: JobFilters): boolean {
   const q = filters.q?.trim().toLowerCase();
-
-  return (await allJobs()).filter((job) => {
-    if (filters.category && job.categorySlug !== filters.category) return false;
-    if (filters.type && job.employmentType !== filters.type) return false;
-    if (filters.mode && job.workMode !== filters.mode) return false;
-    if (q) {
-      const haystack = `${job.title} ${job.company} ${job.location ?? ""}`.toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    return true;
-  });
+  if (filters.category && job.categorySlug !== filters.category) return false;
+  if (filters.type && job.employmentType !== filters.type) return false;
+  if (filters.mode && job.workMode !== filters.mode) return false;
+  if (q) {
+    const haystack = `${job.title} ${job.company} ${job.location ?? ""}`.toLowerCase();
+    if (!haystack.includes(q)) return false;
+  }
+  return true;
 }
 
-/** The newest roles (the board states no ranking of its own). */
+export async function getJobs(filters: JobFilters = {}): Promise<Job[]> {
+  return (await allJobs()).filter((job) => matchesFilters(job, filters));
+}
+
 export async function getFeaturedJobs(limit = 3): Promise<Job[]> {
   return (await allJobs()).slice(0, limit);
 }

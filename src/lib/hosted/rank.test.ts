@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PipelineRecord } from "@/lib/jobs/types";
 import { emptyProfile } from "./profile";
-import { hasRankableProfile, matchSummary, rankRoles } from "./rank";
+import { hasRankableProfile, matchSummary, rankRoles, scoreFit } from "./rank";
 
 const profile = { ...emptyProfile("a@b.co"), skills: ["figma", "user research", "accessibility"], experience: [] };
 const rec = (o: Partial<PipelineRecord> & { id: number }): PipelineRecord => ({
@@ -113,5 +113,20 @@ describe("matchSummary", () => {
     expect(matchSummary({ matchedCount: 0, totalCount: 4 })).toBe("0 strong matches of 4 listed requirements");
     expect(matchSummary({ matchedCount: 0, totalCount: 0 })).toBe("No listed requirements found");
     expect(matchSummary({ matchedCount: 2, totalCount: 5 })).not.toMatch(/^Matches/);
+  });
+});
+
+describe("scoreFit", () => {
+  it("gives a board role the same score a saved role with the same text gets", () => {
+    const [ranked] = rankRoles(profile, [rec({ id: 1, description: GOOD })]);
+    const { score, reasons, gaps } = scoreFit(profile, { title: "Designer", company: "Co", description: GOOD });
+    expect({ score, reasons, gaps }).toEqual({ score: ranked.score, reasons: ranked.reasons, gaps: ranked.gaps });
+  });
+
+  it("scores 0 and says the text is missing when the posting was not read", () => {
+    const r = scoreFit(profile, { title: "Designer", company: "Co", description: "  " });
+    expect(r.score).toBe(0);
+    expect(r.totalCount).toBe(0);
+    expect(r.gaps.join(" ")).toMatch(/posting text is missing/i);
   });
 });

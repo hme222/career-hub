@@ -25,11 +25,14 @@ export const hasRankableProfile = (profile: Profile | undefined): boolean => !!p
 
 const NO_TEXT_GAP = "The posting text is missing, so fit cannot be judged. Add it to the job.";
 
-function rankOne(profile: Profile, record: PipelineRecord): RankedRole {
-  const description = record.description ?? "";
-  if (!description.trim()) return { record, score: 0, reasons: [], gaps: [NO_TEXT_GAP], matchedCount: 0, totalCount: 0 };
+/** What a score shows: the same fields for a saved role and for a board role. */
+export type FitScore = Pick<RankedRole, "score" | "reasons" | "gaps" | "matchedCount" | "totalCount">;
 
-  const fit = fitCheck({ title: record.title, company: record.company, description }, profile);
+/** Score one posting against a profile. The number comes from the scorecard in code, never from a model. */
+export function scoreFit(profile: Profile, job: { title: string; company: string; description: string }): FitScore {
+  if (!job.description.trim()) return { score: 0, reasons: [], gaps: [NO_TEXT_GAP], matchedCount: 0, totalCount: 0 };
+
+  const fit = fitCheck(job, profile);
   const totalCount = fit.scorecard.length;
   const matchedCount = fit.scorecard.filter((r) => r.rating === "strong").length;
   const weighted = fit.scorecard.reduce((sum, row) => sum + RATING_WEIGHTS[row.rating], 0);
@@ -39,13 +42,16 @@ function rankOne(profile: Profile, record: PipelineRecord): RankedRole {
   const missing = fit.scorecard.filter((r) => r.rating === "missing").map((r) => `Not in your profile: ${r.line}`);
   const partial = fit.scorecard.filter((r) => r.rating === "partial").map((r) => `Only partly shown: ${r.line}`);
   return {
-    record,
     score,
     matchedCount,
     totalCount,
     reasons: [...matched, ...fit.strengths].slice(0, MAX_NOTES),
     gaps: [...missing, ...partial, ...fit.gaps].slice(0, MAX_NOTES),
   };
+}
+
+function rankOne(profile: Profile, record: PipelineRecord): RankedRole {
+  return { record, ...scoreFit(profile, { title: record.title, company: record.company, description: record.description ?? "" }) };
 }
 
 /** Higher score first; ties go to the newer updatedAt, then the higher id so the order never depends on input order. */

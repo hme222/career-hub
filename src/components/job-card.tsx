@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Badge, WORK_MODE_TONES } from "@/components/badge";
+import { matchSummary } from "@/lib/hosted/rank";
 import {
   EMPLOYMENT_TYPE_LABELS,
   WORK_MODE_LABELS,
@@ -12,7 +13,9 @@ import {
  * when. Colour is kept for work mode, because it changes the decision; the area is a quiet neutral chip, and
  * callers leave it out when the whole list is already one area (pass no `categoryName`).
  */
-export function JobCard({ job, categoryName }: { job: Job; categoryName?: string }) {
+export type CardMatch = { score: number; matchedCount: number; totalCount: number; reasons: string[]; gaps: string[] };
+
+export function JobCard({ job, categoryName, match }: { job: Job; categoryName?: string; match?: CardMatch }) {
   const chips = categoryName || job.workMode || job.employmentType;
   return (
     <article className="glass iri-ring group relative flex h-full flex-col rounded-3xl p-6 transition-transform duration-300 hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
@@ -33,6 +36,18 @@ export function JobCard({ job, categoryName }: { job: Job; categoryName?: string
           {job.workMode ? <Badge tone={WORK_MODE_TONES[job.workMode]}>{WORK_MODE_LABELS[job.workMode]}</Badge> : null}
           {job.employmentType ? <Badge>{EMPLOYMENT_TYPE_LABELS[job.employmentType]}</Badge> : null}
           {categoryName ? <Badge>{categoryName}</Badge> : null}
+        </div>
+      ) : null}
+
+      {match ? (
+        <div className="mt-3 text-sm">
+          <p className="font-medium text-foreground">
+            {match.totalCount ? `${match.score}% match` : "Match not scored"}
+            <span className="font-normal text-muted">{` · ${matchSummary(match)}`}</span>
+          </p>
+          {(match.reasons[0] ?? match.gaps[0]) ? (
+            <p className="mt-1 line-clamp-2 text-muted">{match.reasons[0] ?? match.gaps[0]}</p>
+          ) : null}
         </div>
       ) : null}
 

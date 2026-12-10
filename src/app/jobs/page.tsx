@@ -2,16 +2,19 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { JobFilterBar } from "@/components/job-filters";
-import { JobCard } from "@/components/job-card";
+import { JobCard, type CardMatch } from "@/components/job-card";
 import { SectionHeading } from "@/components/section-heading";
 import { SparkleField } from "@/components/sparkle";
 import { getAlertJobs, type AlertJob } from "@/lib/dashboard/gmail";
 import { isOwnerSignedIn } from "@/lib/dashboard/session";
+import { hasRankableProfile, scoreFit } from "@/lib/hosted/rank";
+import { readProfile } from "@/lib/profile/store";
 import {
   EMPLOYMENT_TYPE_LABELS,
   WORK_MODE_LABELS,
   getCategories,
   getJobs,
+  getJobsWithText,
   type EmploymentType,
   type JobFilters,
   type WorkMode,
@@ -90,7 +93,24 @@ async function JobsBrowser({ searchParams }: { searchParams: Promise<SearchParam
   await connection();
   const categories = await getCategories();
   const filters = parseFilters(await searchParams, categories.map((c) => c.slug));
-  const [jobs, everyJob] = await Promise.all([getJobs(filters), getJobs()]);
+  const params = await searchParams;
+  const everyJob = await getJobs();
+  // Scores use the owner's own profile, so they exist only for the signed-in owner and only on the server.
+  const profile = (await isOwnerSignedIn()) ? await readProfile().catch(() => undefined) : undefined;
+  const canScore = hasRankableProfile(profile);
+  const bestMatch = canScore && first(params.sort) === "best-match";
+  let rows: { job: (typeof everyJob)[number]; match?: CardMatch }[];
+  if (profile && canScore) {
+    rows = (await getJobsWithText(filters)).map(({ job, text }) => ({
+      job,
+      match: scoreFit(profile, { title: job.title, company: job.company, description: text }),
+    }));
+    // Same tie-break as the saved-role ranking: higher score first, then the newer role; the list is already newest first.
+    if (bestMatch) rows = rows.toSorted((a, b) => (b.match?.score ?? 0) - (a.match?.score ?? 0));
+  } else {
+    rows = (await getJobs(filters)).map((job) => ({ job }));
+  }
+  const jobs = rows;
   // Only offer filters the board's roles actually state; it does not list employment type for any role.
   const types = [...new Set(everyJob.flatMap((j) => (j.employmentType ? [j.employmentType] : [])))];
   const modes = [...new Set(everyJob.flatMap((j) => (j.workMode ? [j.workMode] : [])))];
@@ -99,7 +119,7 @@ async function JobsBrowser({ searchParams }: { searchParams: Promise<SearchParam
   return (
     <>
       <div className="mt-8">
-        <JobFilterBar categories={categories} values={filters} types={types} modes={modes} />
+        <JobFilterBar categories={categories} values={filters} types={types} modes={modes} sort={canScore ? { value: bestMatch ? "best-match" : "newest" } : undefined} />
       </div>
 
       <Suspense fallback={null}>
@@ -112,9 +132,9 @@ async function JobsBrowser({ searchParams }: { searchParams: Promise<SearchParam
 
       {jobs.length > 0 ? (
         <ul className="mt-4 grid gap-4 lg:grid-cols-2">
-          {jobs.map((job) => (
+          {jobs.map(({ job, match }) => (
             <li key={job.id}>
-              <JobCard job={job} categoryName={filters.category ? undefined : categoryNames[job.categorySlug]} />
+              <JobCard job={job} match={match} categoryName={filters.category ? undefined : categoryNames[job.categorySlug]} />
             </li>
           ))}
         </ul>

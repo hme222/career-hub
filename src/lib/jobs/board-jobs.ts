@@ -65,12 +65,22 @@ export function listingToJob(l: Listing, postingText?: string | null, originalUr
   };
 }
 
-export function listingsToJobs(listings: Listing[], texts: Map<string, string> = new Map(), originals: Map<string, string> = new Map()): Job[] {
-  const jobs = listings.map((l) => {
+/** Each role with the posting text it was read from (empty when unread). The text never goes on `Job`, so public pages cannot show it. */
+export function listingsToJobsWithText(
+  listings: Listing[],
+  texts: Map<string, string> = new Map(),
+  originals: Map<string, string> = new Map(),
+): { job: Job; text: string }[] {
+  const rows = listings.map((l) => {
     const original = originals.get(l.url);
     // Prefer the original posting's own text; fall back to the board copy of the same posting.
-    return listingToJob(l, (original && texts.get(original)) || texts.get(l.url), original);
+    const text = (original && texts.get(original)) || texts.get(l.url) || "";
+    return { job: listingToJob(l, text || null, original), text };
   });
   const seen = new Set<string>();
-  return jobs.filter((j) => !seen.has(j.slug) && seen.add(j.slug));
+  return rows.filter((r) => !seen.has(r.job.slug) && seen.add(r.job.slug));
+}
+
+export function listingsToJobs(listings: Listing[], texts: Map<string, string> = new Map(), originals: Map<string, string> = new Map()): Job[] {
+  return listingsToJobsWithText(listings, texts, originals).map((r) => r.job);
 }
